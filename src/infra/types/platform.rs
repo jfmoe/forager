@@ -638,8 +638,6 @@ pub struct TranscriptInfo {
     pub source: TranscriptSource,
     /// The timed cues the document renders.
     pub cues: usize,
-    /// The paragraphs the cues were merged into.
-    pub paragraphs: usize,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]

@@ -304,7 +304,7 @@ fn a_full_text_fetch_returns_the_rendered_transcript_and_reports_it_on_the_item(
     assert_eq!(
         (&item["transcript"], outcome.content_source),
         (
-            &json!({"language": "en", "source": "manual", "cues": 6, "paragraphs": 2}),
+            &json!({"language": "en", "source": "manual", "cues": 6}),
             FullTextSource::Native(ZOO_TRANSCRIPT.to_owned())
         )
     );
