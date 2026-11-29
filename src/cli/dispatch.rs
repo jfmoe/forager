@@ -130,12 +130,29 @@ pub enum CommandOutput {
 impl CommandOutput {
     /// The successful result of an operator command with `fields`.
     pub(super) fn report(fields: impl Serialize) -> Result<Self, AppError> {
+        Self::warned_report(fields, Vec::new())
+    }
+
+    /// The successful result of an operator command with `fields` and `warnings`.
+    pub(super) fn warned_report(
+        fields: impl Serialize,
+        warnings: Vec<String>,
+    ) -> Result<Self, AppError> {
         Ok(Self::Report {
             fields: serde_json::to_value(fields)
                 .map_err(|error| AppError::Runtime(error.to_string()))?,
-            warnings: Vec::new(),
+            warnings,
             failure: None,
         })
+    }
+
+    /// An operator command that ran and failed with `failure`.
+    pub(super) fn failed(failure: ErrorReport) -> Self {
+        Self::Report {
+            fields: serde_json::json!({}),
+            warnings: Vec::new(),
+            failure: Some(failure),
+        }
     }
 }
 
@@ -577,14 +594,13 @@ pub fn run(cli: Cli) -> Result<CommandOutput, AppError> {
             command: ConfigCommand::Unset { key },
         } => {
             let overridden = config::unset_file_value(&key)?;
-            Ok(CommandOutput::Report {
-                warnings: overridden
+            CommandOutput::warned_report(
+                serde_json::json!({ "key": key }),
+                overridden
                     .then(|| format!("environment override for `{key}` is still effective"))
                     .into_iter()
                     .collect(),
-                fields: serde_json::json!({ "key": key }),
-                failure: None,
-            })
+            )
         }
         Command::Setup {
             non_interactive: true,
@@ -675,14 +691,10 @@ fn run_supplemental_web_search(
             "results": outcome.sources,
             "provider_attempts": outcome.attempts,
         })),
-        Err(_) => Ok(CommandOutput::Report {
-            fields: serde_json::json!({}),
-            warnings: Vec::new(),
-            failure: Some(ErrorReport::new(
-                ErrorKind::Runtime,
-                "the supplemental web search failed",
-            )),
-        }),
+        Err(_) => Ok(CommandOutput::failed(ErrorReport::new(
+            ErrorKind::Runtime,
+            "the supplemental web search failed",
+        ))),
     }
 }
 
