@@ -258,3 +258,19 @@ fn a_transcript_longer_than_five_minutes_without_chapters_is_divided_every_five_
         )
     );
 }
+
+#[test]
+fn a_description_line_that_reads_as_a_heading_stays_text() {
+    let rendered = rendered(
+        "en",
+        TranscriptSource::Manual,
+        vec![cue(1.0, 2.0, "Hello.")],
+        "Links:\n## Merch\nshop.test",
+        &[],
+    );
+
+    assert!(
+        rendered.contains("## Description\n\nLinks:\n\\## Merch\nshop.test\n\n## Transcript\n"),
+        "{rendered}"
+    );
+}
