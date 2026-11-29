@@ -182,7 +182,7 @@ const OPT_INS: &[OptIn] = &[
     OptIn {
         route: ProviderId::YoutubeWeb,
         catalog: YOUTUBE,
-        risk: "youtube_web reads YouTube's undocumented web endpoints anonymously, which YouTube's terms do not allow, so it is off by default; its risk is a temporary block of your egress IP, never your account",
+        risk: "youtube_web reads YouTube's undocumented web endpoints anonymously, which YouTube's terms do not allow, so it is off by default; its risk is a temporary block of your egress IP, never your account; with a youtube_api key also configured, Google may also suspend that key's Cloud project, since its Developer Policies forbid obtaining scraped data",
     },
     OptIn {
         route: ProviderId::RedditBrowser,
