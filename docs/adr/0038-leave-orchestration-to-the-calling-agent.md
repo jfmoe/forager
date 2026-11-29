@@ -27,8 +27,12 @@ The agent layer follows these rules:
 - **Bounded recovery.** The ordinary-search recovery chain (retry, Exa fallback, fetch) has small
   fixed caps on each step, and an error that is not a timeout or a network failure leaves it at
   once.
-- **A main-search answer is never evidence.** A claim that needs a source is backed by fetched
-  content; the answer only orients the next step.
+- **Graded verification.** The agent fetches and checks against their sources the conclusions
+  that matter: core claims, figures, versions and API names, quotations, contested points and
+  what the user will act on. Background may cite a Primary Search Source unfetched, marked
+  unverified. Nothing unfetched is quoted, and the answer says which conclusions were verified.
+- **A main-search answer is never evidence**, and neither is a Search Candidate's summary; the
+  answer only orients the next step.
 
 ## Why
 
@@ -50,7 +54,15 @@ The agent layer follows these rules:
   configuration or quota error cannot succeed, and an uncapped chain spends quota and time on a
   search that already failed.
 - **Main-search answers are model-synthesized.** Citing one as evidence would let unverified text
-  pose as a source.
+  pose as a source. In the fresh-agent trial of 0.23.2 on 2026-11-29, fetching the official
+  release notes caught the answer naming the wrong method of a newly stabilised Rust API
+  (`into_inner` where the notes say `dismiss`): an API name, which graded verification still
+  fetches.
+- **Fetching every cited source cost the most context.** In that trial the skill asked for
+  fetched content behind every claim that needed a source; the two investigation agents fetched
+  9 and 17 pages before citing them, and reading and cleaning the fetched files was 66%
+  and 60% of their final contexts of 120k and 104k tokens. Grading keeps the fetches for the
+  claims whose error would mislead the user.
 - **The classifier decided for almost nobody.** Over the same 30 days, 159 of the 171 searches
   declared their capabilities and the classifier planned the other 12, at a median of 7.7 s
   (at most 11.6 s) before main search could start. Its callers are agents that the product skill
@@ -74,6 +86,10 @@ The agent layer follows these rules:
 
 ## Rejected alternatives
 
+- **Fetching every source an answer cites.** It spends most of an investigation's context on
+  background that a Primary Search Source already supports well enough when marked unverified.
+- **Trusting a Primary Search Source without marking it.** The answer that cites it is
+  model-synthesized, and a cited page need not say what the answer attributes to it.
 - **Keeping research and requiring a caller plan.** It removes only classifier planning and keeps
   the whole evidence contract, its files and its documentation for one run a month, with the same
   count-based coverage status.
@@ -97,6 +113,8 @@ The agent layer follows these rules:
   skips main search is the next option, not a planner.
 - Agents are seen escalating to an investigation, or looping in recovery, despite the ladder and
   the caps.
+- A claim left unverified as background turns out wrong in a way that misled the user, or agents
+  mark as background the kinds of claim graded verification fetches.
 - Undeclared searches become a large share of the journal and their answers show capabilities the
   request needed and did not get, for example because callers other than agents taught by the
   product skill start using `search`.

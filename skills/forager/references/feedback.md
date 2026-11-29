@@ -11,8 +11,8 @@ File an issue only for a forager defect, and only after the user has seen the dr
   as its files describe. Tell the user what failed and that it lies outside forager; nothing to
   file.
 - **Expected behaviour**: first check whether the platform's file or the branch file lists what
-  you saw as expected, such as rank gaps, lagging counts, a field that is `null`, an empty result
-  or a cut-off list. If it does, explain it to the user; nothing to file.
+  you saw as expected, such as rank gaps, lagging counts, an absent field, an empty result or a
+  cut-off list. If it does, explain it to the user; nothing to file.
 - **forager defect**: forager contradicts its skill files or `--help` (a missing or mistyped
   field, a wrong exit code, a ref it returned and then refuses), crashes (exit 101), or fails the
   same way again when the upstream answers normally elsewhere, such as in a browser.
@@ -24,10 +24,9 @@ The step is done when the problem has exactly one class. Only a defect goes on.
 - `forager --version` and the operating system.
 - The exact command, with keys, tokens (an `xsec_token` in a URL included) and anything private
   removed, and its exit code.
-- The failure payload from stdout.
-- The attempt log of one rerun with `FORAGER_LOG__LEVEL=attempts` (it goes to stderr) and
-  `--verbose`. Rerun only a route that costs no quota and risks no account; for any other, ask the
-  user first.
+- The whole stdout object, `error` and `warnings` included.
+- One rerun with `--verbose`, which adds every provider attempt to the result. Rerun only a route
+  that costs no quota and risks no account; for any other, ask the user first.
 - The affected provider's entry from `forager doctor --health`.
 - Where the records are, for the maintainer to ask about: a search's `journal_ref` in the Search
   Result Journal, and the Invocation Telemetry in the `telemetry` directory of the state
@@ -39,7 +38,7 @@ The step is done when every item is collected or noted as unavailable.
 ## 3. Search existing issues
 
 `gh issue list --repo jfmoe/forager --state all --search 'KEYWORDS'`, with the command, the error
-kind and the provider as keywords. When an open issue matches, the draft becomes a comment on it
+code and the provider as keywords. When an open issue matches, the draft becomes a comment on it
 with what is new.
 
 ## 4. Draft, show, file

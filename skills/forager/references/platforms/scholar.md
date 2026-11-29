@@ -38,16 +38,14 @@ the answer rests on is read from its source.
 
 ## Result fields
 
-- Items: `ref`, `url`, `depth` (`snippet`, or `metadata` without an excerpt), `title`,
-  `authors`, `published` (the year), `snippet`, `link`, `source`, `cited_by`, `version_count`,
-  `resources` (`{title, file_format, url}` copies) and `result_type`.
+- Items: `published` is the year; `resources` are readable copies, each with a `url`.
 - `authors` and `source` copy Google Scholar's byline: names are often initials and the list may
   end in `…`. Never present it as the complete author list.
-- Results without a verifiable cluster ID are skipped and named on stderr.
-- `next_cursor` is `null` before result 1,000, the most Google Scholar serves.
+- Results without a verifiable cluster ID are skipped and named in `warnings`.
+- `next_cursor` stops before result 1,000, the most Google Scholar serves.
 - A fetch lists at most 20 `versions` in Google Scholar's order; the first is often not the
   published version, so choose by `link` and `source`. That count is not `version_count`, which
-  is the search's figure; report neither as the other. stderr says when more versions exist.
+  is the search's figure; report neither as the other. `warnings` says when more versions exist.
 - With `--sort date`, each `snippet` starts with an indexing age such as `6 days ago - `: when
   Google Scholar indexed the citation, not when the paper was published.
 - An empty cited-by list means nobody cites the paper or Google Scholar does not know the ref.
@@ -58,6 +56,6 @@ the answer rests on is read from its source.
 - Exit 4 `quota_exhausted`: every key has used its month's searches. Tell the user and continue
   with `forager search`, arXiv or SSRN; do not retry Scholar.
 - Exit 4 `rate_limited`: SerpApi's hourly limit. Tell the user and retry later, not in a loop.
-- Exit 4 `parameter` saying Google Scholar has no cluster: the ref is wrong or gone.
+- Exit 4 `upstream_rejected` saying Google Scholar has no cluster: the ref is wrong or gone.
 - Exit 2 on `--sort date` with years: Google Scholar ignores years when it sorts by date; drop one.
 - A cited-by cursor works only with `cited-by`, a search cursor only with `search`.

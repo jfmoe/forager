@@ -35,15 +35,13 @@ none.
 
 ## Result fields
 
-- Items: `ref`, `url` (the abstract page), `depth` (`abstract` with an abstract, else
-  `metadata`), `title`, `authors`, `published`, `abstract`, `doi`, `crossref_type` and
-  `crossref_created`. A field Crossref lacks is `null`.
+- Items: `url` is the abstract page; `depth` is `abstract` with an abstract, else `metadata`.
 - `published` keeps Crossref's precision: `2012`, `2012-04` or `2012-04-19`. Quote it at that
   precision.
 - `crossref_created` is when Crossref registered the DOI, never when SSRN posted the paper.
-- Records whose DOI is not an SSRN DOI are dropped and named on stderr; fewer items than
+- Records whose DOI is not an SSRN DOI are dropped and named in `warnings`; fewer items than
   `--limit` can mean that, not the end.
-- Paging stops at result 10,000, where `next_cursor` becomes `null` even if Crossref holds more;
+- Paging stops at result 10,000, where `next_cursor` disappears even if Crossref holds more;
   narrow the criteria instead.
 
 ## Failures
@@ -51,8 +49,8 @@ none.
 - Exit 2: a blank query, an invalid date or a range that ends before it starts, a cursor passed
   with any criterion or `--limit` (even its default value), a download link, or `--depth
   full_text`. Fix the input.
-- Exit 4 `parameter` saying the paper was not found in Crossref: the paper may still exist on
+- Exit 4 `upstream_rejected` saying the paper was not found in Crossref: the paper may still exist on
   SSRN. Say that Crossref has no record of it, not that the paper does not exist.
 - Exit 4 `rate_limited`: Crossref refused the pace; wait before the next request.
-- Exit 5 on `--depth abstract`: Crossref has no abstract for the paper. Fetch at the default depth
+- Exit 5 `empty_content` on `--depth abstract`: Crossref has no abstract for the paper. Fetch at the default depth
   and say the abstract is unavailable.

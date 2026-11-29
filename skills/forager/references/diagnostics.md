@@ -1,9 +1,11 @@
 # Configure and diagnose
 
-Exit codes: `2` input forager refused before sending anything, `3` configuration (including a
-missing key or an empty order), `4` a provider or transport failure (`auth`, `rate_limited`,
-`quota_exhausted`, `parameter`, `network`, `timeout`, `runtime`), `5` content too thin or
-missing. The message names the key, provider or fix; start from it.
+A failure's `error.code` decides its exit code: `argument` exits 2; `config`, `opt_in_disabled`
+and `browser_not_ready` exit 3; a provider or transport failure (`auth`, `rate_limited`,
+`quota_exhausted`, `not_found`, `upstream_rejected`, `network`, `timeout`, `profile_busy`,
+`runtime`) exits 4; missing content (`thin_content`, `empty_content`, `no_captions`,
+`filtered_or_truncated`) exits 5. Start from `message`, `hint` and `causes`, which name the key,
+provider or fix.
 
 ## Keys stay out of the conversation
 
@@ -14,15 +16,17 @@ current value).
 
 ## Find and repair configuration
 
-1. `forager config path` prints the configuration file's path, even when the file is broken.
-2. `forager config list` prints every effective value with its source, keys masked. When the file
-   cannot be parsed, it names the path, the bad key and the location.
+1. `forager config path` prints the configuration file's `path`, even when the file is broken.
+2. `forager config list PREFIX` prints the effective values under a key prefix (`providers.exa`)
+   with their sources, keys masked; `--changed` keeps only values the file or the environment
+   set. When the file cannot be parsed, it names the path, the bad key
+   and the location.
 3. Repair a parseable file with `forager config set KEY VALUE` (plain text for strings, numbers
    and booleans; a TOML literal such as `'["a","b"]'` for an array) or `forager config unset KEY`.
    Edit the file at the printed path only when its TOML syntax is broken.
 
 - A `FORAGER_*` environment variable overrides the file; `config list` shows it as the source and
-  `config unset` warns when one still applies. An unknown key in the file, or an unknown
+  `config unset` adds a warning when one still applies. An unknown key in the file, or an unknown
   `FORAGER_*` variable, exits 3 naming it.
 - `capabilities.<capability>.order` lists the providers for `web_search`, `web_fetch` and
   `docs_search`; a provider left out is never used. An empty `web_search` or `docs_search` order
@@ -34,12 +38,12 @@ The step is done when `forager config list` loads and shows the value the failed
 
 ## Check providers
 
-- `forager doctor`: configuration, permissions, state directories and whether every configured
-  provider answers. Exit 4 when one does not; its entry says which.
+- `forager doctor`: which providers are configured and answer, permissions and state
+  directories. When one does not answer, its `error` names it and the `hint` the next check.
 - `forager doctor --offline`: the same without any request.
 - `forager doctor --provider PROVIDER`: one provider's configuration, prerequisites and, where
-  the provider offers a free account check, each key's state (SerpApi reports each key's
-  searches left). It sends no billed request and opens no page.
+  the provider offers a free account check, each key's state. It sends no billed request and
+  opens no page.
 - `forager doctor --health`: from local records alone, how each provider behaved in the user's
   real use over recent days, including failures a fallback hid. A `failing` or `degraded` finding
   names a provider to check with `--provider`. With `telemetry_enabled: false` no new records

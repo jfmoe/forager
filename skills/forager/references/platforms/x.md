@@ -39,17 +39,17 @@ checked or marked as relayed.
 
 ## Result fields
 
-- Search items: `ref`, `url`, `depth: snippet`, `title: null`, `authors`, `published`,
-  `author_handle` and `text`. `published` comes from the post ID, not the model; it is `null` for
-  posts from before November 2010.
+- Search items have no `title`; `published` comes from the post ID, not the model, and is absent
+  for posts from before November 2010.
 - Posts the model did not cite as read, and posts outside `--from`/`--to`, are dropped with one
-  stderr note; fewer posts than `--limit` can mean that. An empty list means the model found none.
+  note in `warnings`; fewer posts than `--limit` can mean that. An empty list means the model
+  found none.
 - A fetch's `thread` lists every post with its `role`: `parent`, `root`, `reply` or `quoted`. The
   root is checked to be the requested post; replies are not, so treat them with more caution.
-- An `ask` returns `answer` and `sources`; a cited post has a `ref`, a profile or other page has
-  `ref: null`. An answer without sources is unverified.
+- An `ask` returns `answer`, `sources` and `relayed: true`; a cited post has a `ref`, a profile
+  or other page has none. An answer without sources is unverified.
 - A verbatim `forager fetch` of x.com may fail while Jina refuses anonymous access to x.com for a
-  while; its attempt names the unblock time. A configured Jina key is more reliable.
+  while; its entry in `causes` names the unblock time. A configured Jina key is more reliable.
 
 ## Failures
 
@@ -57,7 +57,8 @@ checked or marked as relayed.
 - Exit 3 naming `platforms.x.order`: the user turned X off. Leave it off; use `forager search`.
 - Exit 4 `runtime` saying no post could be verified, or the posts are not the requested JSON:
   retry once; when it fails again, use `ask` or `forager search` and say so.
-- Exit 4 `parameter` saying the post was not found or is not visible: it may be deleted, private,
+- Exit 4 `upstream_rejected` saying the post was not found or is not visible: it may be deleted, private,
   or out of the model's reach. Report it rather than retrying.
 - Exit 4 `rate_limited` or `quota_exhausted`: every xAI key is out; tell the user.
-- Exit 5: xAI stopped the answer at a content filter or the output limit. Report it.
+- Exit 5 `filtered_or_truncated`: xAI stopped the answer at a content filter or the output
+  limit. Report it.

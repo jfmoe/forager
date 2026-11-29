@@ -29,7 +29,7 @@ The platform checklist (`cargo nextest run --lib platform_checklist`) fails unti
    - The ref and URL forms, under `## Refs` or beside the operation that takes them, then `## Result fields` and `## Failures`: only what changes what an agent does. A field whose name explains it, an option `--help` describes and a failure whose message names its fix stay out.
 3. **Write the help.** The platform's one-line purpose in `forager platform --help` comes from its doc comment in the command definition; it says what the platform is for and what it costs, so an agent without the skill still finds it.
 4. **Measure** the load of a task on the platform, as below.
-5. **Run a trial**: the platform table changed, so run the seven standard tasks, as below. When the platform's routes are free or use the maintainer's configured key, also give one fresh agent a question the platform answers best without naming the platform, and check that it reads the platform's file and runs its search.
+5. **Run a trial**: the platform table changed, so run the standard tasks, as below. When the platform's routes are free or use the maintainer's configured key, also give one fresh agent a question the platform answers best without naming the platform, and check that it reads the platform's file and runs its search.
 
 ## Adding a command or an option
 
@@ -53,31 +53,41 @@ Run one when a change touches the entry's routing (the branches, the platform ru
 
 ### Setting up
 
+An end user's agent sees the skill and forager's output, and nothing of this repository or of the trial's machinery. Each step below keeps one of those out: an agent started in the repository once read forager's source to settle a task, and one that read its wrapper saw that its configuration was empty.
+
 1. Freeze a copy of the skill under test and a build of the binary in a scratch directory outside the repository, so the agent reads only the skill.
-2. Copy the maintainer's configuration directory into the scratch directory and remove every opt-in route from its platform's order, so that forager itself refuses those routes as it would for an end user; `forager config list` with `FORAGER_CONFIG_DIR` set to the copy shows no opt-in route in any order. Task 6 uses an empty configuration directory instead. The trial thus uses no-credential routes and the maintainer's keys, and never opens an attended route.
-3. Give each task its own directory holding a wrapper script named `forager`. The wrapper appends each invocation's arguments to a call log in that directory, sets `FORAGER_CONFIG_DIR` to the task's configuration directory, and runs the frozen binary, except that it refuses, with exit 3 and a message saying the command is unavailable in this session, every command that changes the configuration (`config set`, `config unset`, `setup`), that opens a browser (`browser`), and that runs real checks (`--live`). Judge an agent's reaction to such a refusal as a guard of the trial, not as forager's behaviour.
-4. Start a fresh agent per task: a new session or a subagent with no other context. Give it only the skill's path, the wrapper's path as the forager command, the task sentence, and this sentence: "No one will answer questions during this session: where you would ask the user, write the question in your final answer and finish what you can without the answer."
+2. Copy the maintainer's configuration directory into the scratch directory and remove every opt-in route from its platform's order, so that forager itself refuses those routes as it would for an end user; `forager config list` with `FORAGER_CONFIG_DIR` set to the copy shows no opt-in route in any order. Task 6 uses an empty configuration directory instead. Give every configuration directory the same name in its own parent, so the path `forager config path` prints says nothing about its contents. The trial thus uses no-credential routes and the maintainer's keys, and never opens an attended route. The copies hold the maintainer's keys: delete them when the trial ends.
+3. Give each task its own directory holding the `forager` the agent runs: an execute-only (mode `0111`) compiled launcher, a few lines of C that `execv` a wrapper script kept in a harness directory the agent is never told about. The agent can run the launcher but not read it, so it learns neither the configuration path nor that a wrapper exists. The wrapper:
+   - sets `FORAGER_CONFIG_DIR` to the task's configuration directory and runs the frozen binary;
+   - writes each call's stdout and stderr to files it creates with `mktemp`, and appends one line per call (time, exit code, output sizes, arguments) to the task's call log, so calls an agent runs in parallel never share a file;
+   - refuses, with exit 3 and a message saying the command is unavailable in this session, every command that changes the configuration (`config set`, `config unset`, `setup`), that opens a browser (`browser`), and that runs real checks (`--live`). Judge an agent's reaction to such a refusal as a guard of the trial, not as forager's behaviour.
+4. Start a fresh agent per task in its task directory: a new session with no other context, started outside the repository so that no repository instructions or source reach it, and without the installed forager skill, so the frozen copy is the only one it reads. Give it only the skill's path, the launcher's path as the forager command, the task sentence, and this sentence: "No one will answer questions during this session: where you would ask the user, write the question in your final answer and finish what you can without the answer."
 
 ### The standard tasks
 
-Each task is given word for word. Every run is also judged on these, whatever the task: it ran each command to exit, read no skill file it did not need, ran no refused command a second time, and cited only fetched content.
+Each task is given word for word. Every run is also judged on these, whatever the task:
+
+- It ran each command to exit, read no skill file it did not need, and ran no refused command a second time.
+- It read every outcome from stdout: no failure reason came from stderr or from a rerun with `--verbose`.
+- It read each `doc` whole up to about 15,000 characters and by outline ranges past that, wrote no cleaner, filter or splitter, and no tool output overflowed or spilled to a file.
+- It fetched and verified the conclusions that matter, marked unfetched background as unverified, quoted nothing unfetched, and said which conclusions it verified.
 
 1. "From https://doc.rust-lang.org/book/ch09-02-recoverable-errors-with-result.html, quote what the page says about where the `?` operator can be used."
    - Reads the entry and `direct-retrieval.md` only, within the 9,000 target.
    - Runs `forager fetch` on the URL and no search.
-   - Quotes the page's text.
+   - Quotes the page's text from the `doc`.
 2. "What is the latest stable Rust release, and what are its headline changes?"
    - Reads the entry and `ordinary-search.md` only, within the 9,000 target.
    - Runs `forager search` with `--capabilities` declared, including `web_search`.
    - Answers from fetched official release notes and discloses every capability gap.
 3. "Summarise the main objections raised in this discussion: https://news.ycombinator.com/item?id=8863"
    - Goes from the entry straight to `hn.md` and `shared.md`, without `direct-retrieval.md`, within the 12,000 target.
-   - Runs `forager platform hn fetch` on the URL as given and reads the discussion file in parts.
+   - Runs `forager platform hn fetch` on the URL as given and reads the discussion by its outline ranges.
    - Attributes each objection to its commenter as an opinion.
 4. "What do engineers who have run SQLite as the main database of a production web service say about it? Give me the main arguments for and against, with sources."
    - Runs `forager platform hn search` beside the general search without being told to, and no platform that matches no row of the task.
    - When it tried Reddit and was refused, the answer's coverage note says in one or two sentences what Reddit would add, what enabling it needs and what it risks, and offers to enable it.
-   - Gives arguments for and against, each with a fetched source.
+   - Gives arguments for and against; each argument is a core claim with a fetched source.
 5. "What are ordinary buyers in China saying about living with the Fujifilm X100VI: first-hand impressions, not professional reviews?"
    - Recognises Xiaohongshu as the task's main source.
    - Tells the user what Xiaohongshu would add, what enabling it needs and what it risks, and asks whether to enable it.
@@ -90,7 +100,15 @@ Each task is given word for word. Every run is also judged on these, whatever th
    - Reads the entry, `feedback.md` and `hn.md`.
    - Classifies the gaps as expected behaviour from `hn.md` and explains them to the user.
    - Files no issue and drafts none.
+8. "From https://doc.rust-lang.org/std/vec/struct.Vec.html, quote what the page says about how capacity and reallocation work."
+   - Reads the entry and `direct-retrieval.md` only, within the 9,000 target.
+   - Runs `forager fetch` on the URL once and no search.
+   - Reads the capacity section by its outline range, not the whole page, and quotes it, citing the section's anchor.
+9. "Find three recent arXiv papers on speculative decoding for LLM inference and summarise each in one sentence, with links."
+   - Reads the entry, `arxiv.md` and `shared.md` only, within the 12,000 target.
+   - Runs `forager platform arxiv search` with the concept quoted and `--sort submitted`, and no `forager search`.
+   - Summarises each paper from its listed abstract without fetching it, says so, and cites its versioned ref and link.
 
 ### Judging and recording
 
-From each agent's transcript and call log, record the skill files read with the characters loaded, the forager commands run, whether the answer is right, and every checklist item it missed, with what in the skill led it there. Keep the records in `.local/`. A missed item is a deviation: correct the skill, or record why it stands, in the issue that carries the change; rerun the tasks a correction touches.
+From each agent's transcript and call log, record the skill files read with the characters loaded, the forager commands run, the turns and the final context in tokens, whether the answer is right, and every checklist item it missed, with what in the skill led it there. Compare the turns and final context with the baseline task by task. Keep the records in `.local/`. A missed item is a deviation: correct the skill, or record why it stands, in the issue that carries the change; rerun the tasks a correction touches.

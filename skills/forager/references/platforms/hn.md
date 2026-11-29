@@ -8,10 +8,11 @@ platform shares, and Failures below after a non-zero exit.
   phrase and `-word` excludes a word. `--type`, `--author`, `--from`/`--to`, `--min-points` and
   `--min-comments` only when the task implies them; `--type story --min-points 100` keeps the
   discussions many people joined.
-- **A discussion**: `forager platform hn fetch 'REF_OR_URL'` writes the item and its whole
-  discussion to a file; read it as [`shared.md`](shared.md) says. A discussion can run to a
-  million characters: read the start, which holds the most upvoted threads, and only the parts
-  you need.
+- **A discussion**: `forager platform hn fetch 'REF_OR_URL'` delivers the item and its discussion
+  as a `doc`. Each top-level comment, in HN's rank order, is an outline section titled with its
+  author, date, ref and reply count, its replies inside it. To read the first N comments, read
+  from the first one's `line` to the Nth one's `end`; past the outline's last entry, continue by
+  line ranges.
 - **Comments inside one big discussion**: search with `--story ID` rather than reading the whole
   file.
 - **The HN discussion of a web page**: search its title or URL words with `--type story`, then
@@ -33,27 +34,27 @@ author and ref.
 
 ## Result fields
 
-- Items: `ref`, `url`, `depth` (`snippet` for an item with its own text, else `metadata`),
-  `title` (`null` for a comment), `authors`, `published`, `item_type`, `link_url`, `points`,
-  `comments`, `text` (the item's own body, never its comments), and for a comment `story_ref`,
-  `story_title` and `parent_ref`.
+- `depth` is `snippet` for an item with its own text, else `metadata`. `text` is the item's own
+  body, never its comments. A comment has no `title`, and adds `story_ref`, `story_title` and
+  `parent_ref`.
 - Search and `stories` counts can lag the site by a few minutes; a fetch's counts are live.
 - `stories` items add `rank`, the position in the list. Deleted, dead and missing items are
-  skipped, so ranks can have gaps; that is expected, not a defect.
+  skipped, so ranks can have gaps; that is expected, not a defect. `has_more: true` means a larger
+  `--limit` would list more.
 - A search reaches its first 1,000 results; past them no cursor is issued.
-- A discussion file's `order` is `ranked_top_level` when top-level comments follow HN's rank, or
-  `chronological` when the rank was unavailable (stderr says why). Replies are always in time
-  order. `comments_delivered` counts the comments in the file.
-- A discussion file is not a full mirror of the page: deleted and dead comments are absent, and
+- A discussion's `order` is `ranked_top_level` when top-level comments follow HN's rank, or
+  `chronological` when the rank was unavailable (`warnings` says why). Replies are always in time
+  order.
+- A discussion is not a full mirror of the page: deleted and dead comments are absent, and
   comments from the last few minutes may be missing. When `comments_delivered` is below
   `comments`, that is why.
 
 ## Failures
 
-- Exit 4 `parameter` saying the item was not found, or is deleted or dead: report it.
-- Exit 4 `parameter` on `--depth full_text` of a comment: fetch it at the default depth.
+- Exit 4 `upstream_rejected` saying the item was not found, or is deleted or dead: report it.
+- Exit 4 `upstream_rejected` on `--depth full_text` of a comment: fetch it at the default depth.
 - Exit 4 `rate_limited`: the search service allows 10,000 requests an hour from one address; wait
   rather than retry.
 - Exit 3 at `full_text`: no Web Fetch provider is configured; see
   [`diagnostics.md`](../diagnostics.md).
-- Exit 5: the post has neither a title nor text.
+- Exit 5 `empty_content`: the post has neither a title nor text.

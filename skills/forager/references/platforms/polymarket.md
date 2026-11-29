@@ -42,15 +42,13 @@ The step is done when each probability the answer cites has its basis and the ti
 
 ## Result fields
 
-- Search items are events: `ref`, `url`, `title`, `status` (`open`, `closed`, `resolved`),
-  `end_date`, `volume`, `volume_24h`, `liquidity`, `neg_risk`, `market_count`, and
-  `top_markets`, its five most probable markets.
-- A fetch adds `prices_as_of` and `markets`: each with `question`, `label`, `status`,
-  `probability` (the Yes price of a Yes/No market, else `null`), `outcomes` (`name`, `price`,
-  `basis`, `best_bid`, `best_ask`), `spread`, `last_trade_price`, the 1-day, 1-week and 1-month
-  changes, `volume` and `liquidity`.
-- `price_source: gamma` on a fetch means live quotes were unavailable (stderr says so) or no
-  market trades; `last_trade_price` is then `null`.
+- Search items are events with a `status` (`open`, `closed`, `resolved`) and `top_markets`,
+  their five most probable markets.
+- A fetch adds `prices_as_of` and `markets`, each with its `outcomes` (`name`, `price`, `basis`,
+  `best_bid`, `best_ask`); `probability` is the Yes price of a Yes/No market and absent
+  otherwise.
+- `price_source: gamma` on a fetch means live quotes were unavailable (`warnings` says so) or no
+  market trades; `last_trade_price` is then absent.
 - The probabilities of a `neg_risk` event's markets need not sum to 1, and forager does not
   normalize them.
 - Search issues no cursor past page 100; narrow the query instead.
@@ -60,8 +58,9 @@ The step is done when each probability the answer cites has its basis and the ti
 
 ## Failures
 
-- Exit 4 `parameter` saying the event or market was not found: slugs change; search again.
-- Exit 4 `parameter` on `history` of an event with several markets: stderr lists their refs; pass
-  one market. An unknown `--outcome` names the outcomes that exist.
-- Exit 5 on `--depth abstract`: the event or market has no rules.
-- A history cut at five pages says so on stderr; pass a larger `--bucket`.
+- Exit 4 `upstream_rejected` saying the event or market was not found: slugs change; search
+  again.
+- Exit 4 `upstream_rejected` on `history` of an event with several markets: `warnings` lists
+  their refs; pass one market. An unknown `--outcome` names the outcomes that exist.
+- Exit 5 `empty_content` on `--depth abstract`: the event or market has no rules.
+- A history cut at five pages says so in `warnings`; pass a larger `--bucket`.
