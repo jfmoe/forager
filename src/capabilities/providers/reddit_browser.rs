@@ -48,8 +48,6 @@ mod markup;
 mod post;
 #[path = "reddit_browser_search.rs"]
 mod search;
-#[path = "reddit_browser_thread.rs"]
-mod thread;
 
 pub(crate) use login::LOGIN_PAGE;
 use post::fetch_support;

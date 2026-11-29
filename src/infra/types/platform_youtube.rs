@@ -6,6 +6,7 @@ use std::fmt;
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 
+use super::body::TranscriptChapter;
 use super::platform::{
     ContentDepth, Platform, PlatformRef, PlatformRefError, TranscriptInfo, TranscriptSource,
 };
@@ -535,6 +536,17 @@ impl From<YoutubeCaptionSource> for TranscriptSource {
 pub struct YoutubeChapter {
     pub start_seconds: u64,
     pub title: String,
+}
+
+/// The chapters a transcript document of the video carries.
+pub(crate) fn transcript_chapters(chapters: &[YoutubeChapter]) -> Vec<TranscriptChapter> {
+    chapters
+        .iter()
+        .map(|chapter| TranscriptChapter {
+            start_seconds: chapter.start_seconds,
+            title: chapter.title.clone(),
+        })
+        .collect()
 }
 
 /// Reads the chapters a description defines, by YouTube's own rule: lines that start with a

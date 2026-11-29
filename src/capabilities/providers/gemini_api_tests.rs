@@ -4,6 +4,7 @@ use serde_json::{Value, json};
 
 use super::{GeminiApi, GenerateResponse, decode_answer, decode_generated, failure_message};
 use crate::config::ModelRouteRuntimeConfig;
+use crate::delivery;
 use crate::fixture_server::{Fixture, Response, block_on, header, ok_json, path, request_json};
 use crate::gemini_api_samples::{error, generated};
 use crate::net::{RetryPolicy, build_client};
@@ -11,7 +12,7 @@ use crate::providers::RouteContext;
 use crate::providers::test_projection::failure;
 use crate::samples::sample_json;
 use crate::types::{
-    AttemptDisposition, AttemptErrorKind, AttemptTarget, ContentDepth, Deadline, ModelUsage,
+    AttemptDisposition, AttemptErrorKind, AttemptTarget, Body, ContentDepth, Deadline, ModelUsage,
     PlatformItem, PlatformItemData, PlatformRef, ProviderAttempt, TranscriptSource, YoutubeChapter,
     YoutubeItemData, YoutubeRef,
 };
@@ -425,9 +426,9 @@ fn a_transcription_asks_for_the_transcript_schema_and_renders_the_model_transcri
     assert_eq!(
         (
             (
-                outcome.transcript.language.as_str(),
-                outcome.transcript.source,
-                outcome.transcript.cues,
+                outcome.transcript.language(),
+                outcome.transcript.source(),
+                outcome.transcript.cues().len(),
             ),
             outcome.diagnostic.as_deref(),
             outcome.model.as_deref(),
@@ -455,14 +456,14 @@ fn a_transcription_asks_for_the_transcript_schema_and_renders_the_model_transcri
             )],
         )
     );
+    let markdown = delivery::render(&zoo(Some(19)), &Body::Transcript(outcome.transcript));
     assert!(
-        outcome.markdown.contains(
+        markdown.contains(
             "### Intro\n\n[00:01](https://www.youtube.com/watch?v=jNQXAC9IVRw&t=1s) All right, so here we are, in front of the elephants. The cool thing"
-        ) && outcome.markdown.contains(
+        ) && markdown.contains(
             "\n\n[00:16](https://www.youtube.com/watch?v=jNQXAC9IVRw&t=16s) And that's pretty much"
-        ) && !outcome.markdown.contains("past the end"),
-        "{}",
-        outcome.markdown
+        ) && !markdown.contains("past the end"),
+        "{markdown}"
     );
 }
 

@@ -32,7 +32,7 @@ use crate::platform_chain::{
 use crate::platform_precheck::{PrecheckDepth, PrecheckPlan, plan_precheck, run_precheck};
 use crate::providers::{self, OperationRoute, RouteContext};
 use crate::types::{
-    ASK, AskedVideo, CITED_BY, COMMENTS, ContentDepth, Deadline, HISTORY, HnStoriesOutcome,
+    ASK, AskedVideo, Body, CITED_BY, COMMENTS, ContentDepth, Deadline, HISTORY, HnStoriesOutcome,
     HnStoriesRequest, HnStoriesResult, ModelAnswerOutcome, ModelTranscriptOutcome, Platform,
     PlatformAskRequest, PlatformAskResult, PlatformCollection, PlatformCommentsPage,
     PlatformCommentsRequest, PlatformContent, PlatformFetchResult, PlatformItem, PlatformItemData,
@@ -531,9 +531,13 @@ fn transcribed(
     if let PlatformItemData::Youtube(data) = &mut item.data {
         data.description = None;
         data.chapters = None;
-        data.transcript = Some(outcome.transcript);
+        data.transcript = Some(outcome.transcript.info());
     }
-    let content = PlatformContent::new(item.url.clone(), route.name(), outcome.markdown);
+    let content = PlatformContent::new(
+        item.url.clone(),
+        route.name(),
+        Body::Transcript(outcome.transcript),
+    );
     PlatformTranscribeResult {
         fetched: PlatformFetchResult {
             platform: Platform::Youtube,
@@ -1088,10 +1092,10 @@ mod tests {
             .expect("a video without a description is transcribed");
             api.finish();
             gemini.finish();
-            let document = transcribed
-                .fetched
+            let fetched = transcribed.fetched;
+            let document = fetched
                 .content
-                .map_or_default(|content| content.text);
+                .map_or_default(|content| crate::delivery::render(&fetched.item, &content.body));
 
             assert!(
                 document.starts_with("# Me at the zoo\n")

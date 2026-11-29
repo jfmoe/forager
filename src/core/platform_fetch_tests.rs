@@ -12,8 +12,8 @@ use crate::fixture_server::{Fixture, Response, block_on};
 use crate::net::{RetryPolicy, build_client};
 use crate::samples::{sample, sample_json};
 use crate::types::{
-    AttemptErrorKind, ContentDepth, Deadline, Platform, PlatformFetchRequest, PlatformFetchResult,
-    PlatformRef, ProviderError,
+    AttemptErrorKind, Body, ContentDepth, Deadline, Platform, PlatformFetchRequest,
+    PlatformFetchResult, PlatformRef, ProviderError,
 };
 use crate::web_samples::jina;
 
@@ -113,12 +113,12 @@ fn a_full_text_url_whose_body_is_too_thin_gives_way_to_the_next() {
                 .map(|request| fetched_url(request))
                 .collect::<Vec<_>>(),
             content.url,
-            content.text,
+            content.body,
         ),
         (
             vec![HTML.to_owned(), PDF.to_owned()],
             PDF.to_owned(),
-            paper("PDF")
+            Body::Markdown(paper("PDF"))
         )
     );
 }
@@ -166,11 +166,11 @@ fn each_full_text_url_runs_the_global_web_fetch_order() {
             jina_request.lines().next(),
             result
                 .content
-                .map(|content| (content.provider, content.text)),
+                .map(|content| (content.provider, content.body)),
         ),
         (
             Some("GET /https://arxiv.org/html/2401.01234v2 HTTP/1.1"),
-            Some(("jina", paper("Jina"))),
+            Some(("jina", Body::Markdown(paper("Jina")))),
         )
     );
 }

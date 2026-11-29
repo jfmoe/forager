@@ -1,11 +1,9 @@
-//! Hacker News discussions: the Algolia item tree, its comment order, and its Markdown file.
-
-use std::fmt::Write as _;
+//! Hacker News discussions: the Algolia item tree, its comment order, and its comments.
 
 use serde::Deserialize;
 
 use super::hn_markup::hn_markdown;
-use crate::types::{HnItemData, HnThreadOrder, PlatformItem, PlatformItemData};
+use crate::types::{HnThreadOrder, Thread, ThreadComment};
 
 // Each comment level nests an object in an array. Real discussions stay far below 250 levels;
 // the bound keeps decoding and rendering off the end of the stack.
@@ -113,94 +111,29 @@ impl ThreadRoot {
         count(&self.node) - 1
     }
 
-    /// Renders the discussion file: the root's metadata and body, then every comment indented
-    /// by depth with its author, time, and ref.
-    pub(super) fn render(&self, item: &PlatformItem) -> String {
-        let PlatformItemData::Hn(data) = &item.data else {
-            unreachable!("the hn route builds hn items")
-        };
-        let mut markdown = String::new();
-        let author = item.authors.first().map(String::as_str);
-        match &item.title {
-            Some(title) => {
-                let _ = writeln!(markdown, "# {title}\n");
-            }
-            None => {
-                let _ = writeln!(
-                    markdown,
-                    "# Comment by {}\n",
-                    author.unwrap_or("an unknown user")
-                );
-            }
-        }
-        let _ = writeln!(markdown, "- Ref: `{}` <{}>", item.reference, item.url);
-        write_metadata(&mut markdown, item, data);
-        if let Some(text) = &data.text {
-            let _ = writeln!(markdown, "\n{text}");
-        }
-        markdown.push_str("\n## Comments\n");
-        if self.node.children.is_empty() {
-            markdown.push_str("\nNo comments.\n");
-        }
+    /// The discussion's comments in reading order, each reply after its parent, with their
+    /// bodies as Markdown.
+    pub(super) fn thread(&self) -> Thread {
+        let mut comments = Vec::with_capacity(self.comment_count());
         for child in &self.node.children {
-            write_comment(&mut markdown, child, 0);
+            push_comment(&mut comments, child, 0);
         }
-        markdown
+        Thread { comments }
     }
 }
 
-fn write_metadata(markdown: &mut String, item: &PlatformItem, data: &HnItemData) {
-    if let Some(link) = &data.link_url {
-        let _ = writeln!(markdown, "- Link: <{link}>");
-    }
-    if let Some(story) = &data.story_ref {
-        match &data.story_title {
-            Some(title) => {
-                let _ = writeln!(markdown, "- Story: {title} `{story}`");
-            }
-            None => {
-                let _ = writeln!(markdown, "- Story: `{story}`");
-            }
-        }
-    }
-    if let Some(author) = item.authors.first() {
-        let _ = writeln!(markdown, "- Author: {author}");
-    }
-    if let Some(points) = data.points {
-        let _ = writeln!(markdown, "- Points: {points}");
-    }
-    if let Some(comments) = data.comments {
-        let _ = writeln!(markdown, "- Comments: {comments}");
-    }
-    if let Some(published) = &item.published {
-        let _ = writeln!(markdown, "- Published: {published}");
-    }
-}
-
-fn write_comment(markdown: &mut String, node: &ThreadNode, depth: usize) {
-    let indent = "  ".repeat(depth);
-    let published = super::published(node.created_at_i);
-    let _ = writeln!(
-        markdown,
-        "\n{indent}- **{}** · {} · `hn:{}`\n",
-        node.author.as_deref().unwrap_or("[unknown]"),
-        published.as_deref().unwrap_or("undated"),
-        node.id
-    );
-    let text = node
-        .text
-        .as_deref()
-        .and_then(hn_markdown)
-        .unwrap_or_else(|| "*[no text]*".to_owned());
-    for line in text.lines() {
-        if line.is_empty() {
-            markdown.push('\n');
-        } else {
-            let _ = writeln!(markdown, "{indent}  {line}");
-        }
-    }
+fn push_comment(comments: &mut Vec<ThreadComment>, node: &ThreadNode, depth: usize) {
+    comments.push(ThreadComment {
+        id: node.id.to_string(),
+        depth,
+        author: node.author.clone(),
+        published: super::published(node.created_at_i),
+        score: None,
+        permalink: None,
+        text: node.text.as_deref().and_then(hn_markdown),
+    });
     for child in &node.children {
-        write_comment(markdown, child, depth + 1);
+        push_comment(comments, child, depth + 1);
     }
 }
 

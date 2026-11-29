@@ -5,7 +5,7 @@ use reqwest::Url;
 use serde::Deserialize;
 
 use crate::providers::markup::markup_text;
-use crate::providers::transcript::Cue;
+use crate::types::TranscriptCue as Cue;
 use crate::types::{YoutubeCaptionSource, YoutubeCaptionTrack};
 
 /// Names the operation that reads a video without a qualifying caption track.
@@ -321,8 +321,8 @@ fn root_name(xml: &str) -> Option<String> {
 mod tests {
     use super::super::tests::caption_tracks;
     use super::{Srv1Error, TRANSCRIBE_HINT, TrackList, srv1_cues, srv1_url};
-    use crate::providers::transcript::Cue;
     use crate::samples::sample;
+    use crate::types::TranscriptCue as Cue;
 
     fn tracks(tracks: &[(&str, bool)], default_track: Option<usize>) -> TrackList {
         serde_json::from_value(caption_tracks(

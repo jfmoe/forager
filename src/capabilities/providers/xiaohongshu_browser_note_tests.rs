@@ -4,6 +4,7 @@
 use serde_json::{Value, json};
 
 use super::{NoteData, note_outcome, without_token};
+use crate::delivery;
 use crate::redact::CREDENTIAL_MASK;
 use crate::samples::sample_json;
 use crate::types::{AccessToken, AttemptErrorKind, FullTextSource, XiaohongshuRef};
@@ -64,7 +65,7 @@ fn judge(
     note_outcome(&data, &requested(), &token(), full_text)
         .map(|(item, source)| {
             let body = match source {
-                FullTextSource::Native(body) => Some(body),
+                FullTextSource::Native(body) => Some(delivery::render(&item, &body)),
                 FullTextSource::Urls(_) => None,
             };
             (serde_json::to_value(&item).expect("item JSON"), body)

@@ -11,7 +11,6 @@ use scraper::Html;
 use serde::Deserialize;
 
 use super::markup::reddit_markdown;
-use super::thread::{Comment, render};
 use super::{
     Observation, POLL, PageFacts, Projection, ROUTE, RedditBrowser, SITE_ORIGIN, blocked, capture,
     document_status, ended_without_content, project, projection_script, runtime, server_failure,
@@ -24,9 +23,9 @@ use crate::providers::browser_route::PageReading;
 use crate::providers::execution::execute_anonymous;
 use crate::providers::shared::{other_platform_message, parameter_error};
 use crate::types::{
-    AttemptErrorKind, ContentDepth, FullTextSource, PlatformFetchOutcome, PlatformFetchRequest,
-    PlatformItem, PlatformItemData, PlatformRef, ProviderError, RedditItemData, RedditRef,
-    RedditThreadOrder,
+    AttemptErrorKind, Body, ContentDepth, FullTextSource, PlatformFetchOutcome,
+    PlatformFetchRequest, PlatformItem, PlatformItemData, PlatformRef, ProviderError,
+    RedditItemData, RedditRef, RedditThreadOrder, Thread, ThreadComment,
 };
 
 /// The post types the platform's fields describe; any other is passed through as the site
@@ -302,7 +301,7 @@ fn post_outcome(
                 data.has_more_comments = Some(projection.more_comments);
                 data.order = Some(order);
             }
-            FullTextSource::Native(render(&item, &comments, order))
+            FullTextSource::Native(Body::Thread(Thread { comments }))
         }
         ContentDepth::FullText => full_text_source(reference, &item)?,
         _ => FullTextSource::Urls(Vec::new()),
@@ -438,12 +437,12 @@ fn order(projection: &PostProjection) -> Result<RedditThreadOrder, AttemptFailur
 
 /// Reads the comments in reading order; an element that names no comment is left out. A
 /// deleted or removed comment keeps its place without text, so its replies keep their parent.
-fn decode_comments(records: &[CommentRecord]) -> Vec<Comment> {
+fn decode_comments(records: &[CommentRecord]) -> Vec<ThreadComment> {
     records
         .iter()
         .filter_map(|record| {
             let id = record.id.as_deref()?.strip_prefix("t1_")?;
-            Some(Comment {
+            Some(ThreadComment {
                 id: id.to_owned(),
                 depth: record
                     .depth
@@ -522,7 +521,9 @@ fn full_text_source(
     }
     if known && let Some(text) = &data.text {
         let title = item.title.as_deref().unwrap_or_default();
-        return Ok(FullTextSource::Native(format!("# {title}\n\n{text}")));
+        return Ok(FullTextSource::Native(Body::Markdown(format!(
+            "# {title}\n\n{text}"
+        ))));
     }
     let media = data
         .link_url

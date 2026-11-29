@@ -5,6 +5,7 @@ use super::super::projection_script;
 #[cfg(unix)]
 use super::POST_PROJECTION;
 use super::{PostObservation, PostProjection, PostTarget, post_outcome};
+use crate::delivery;
 use crate::samples::sample;
 use crate::types::{AttemptErrorKind, ContentDepth, FullTextSource, RedditRef};
 
@@ -31,13 +32,25 @@ fn observed(projection: PostProjection) -> PostObservation {
 }
 
 /// The fetched item as the command prints it, with the content source beside it.
+/// Where a fetch's full text lives: the file of the native body the route read, or the URLs
+/// to read.
+#[derive(Debug, PartialEq)]
+enum Source {
+    Native(String),
+    Urls(Vec<String>),
+}
+
 fn fetched(
     observation: &PostObservation,
     id: &str,
     depth: ContentDepth,
-) -> Result<(Value, FullTextSource), (AttemptErrorKind, String)> {
+) -> Result<(Value, Source), (AttemptErrorKind, String)> {
     post_outcome(observation, &reference(id), depth)
         .map(|(item, source)| {
+            let source = match source {
+                FullTextSource::Native(body) => Source::Native(delivery::render(&item, &body)),
+                FullTextSource::Urls(urls) => Source::Urls(urls),
+            };
             (
                 serde_json::to_value(item).expect("an item serializes"),
                 source,
@@ -83,7 +96,7 @@ fn metadata_reads_the_post_element_and_its_text() {
                 "snippet_source": null,
                 "text": POST_TEXT,
             }),
-            FullTextSource::Urls(Vec::new())
+            Source::Urls(Vec::new())
         )
     );
 }
@@ -164,7 +177,7 @@ fn thread_writes_the_post_and_the_page_comments_nested_by_depth_in_the_page_orde
                 &serde_json::json!(false),
                 &serde_json::json!("best"),
             ],
-            FullTextSource::Native(POST_THREAD.to_owned()),
+            Source::Native(POST_THREAD.to_owned()),
         )
     );
 }
@@ -178,7 +191,7 @@ fn a_page_that_marks_more_comments_says_the_thread_holds_only_its_first_batch() 
     )
     .expect("a post page");
 
-    let FullTextSource::Native(markdown) = source else {
+    let Source::Native(markdown) = source else {
         panic!("a discussion file")
     };
     assert_eq!(
@@ -250,7 +263,7 @@ fn full_text_of_a_post_with_text_is_its_title_and_text() {
 
     assert_eq!(
         source,
-        FullTextSource::Native(format!(
+        Source::Native(format!(
             "# Learning the example runtime feels slow\n\n{POST_TEXT}"
         ))
     );
@@ -271,7 +284,7 @@ fn full_text_of_a_link_post_is_the_page_it_links() {
         (&item["link_url"], source),
         (
             &serde_json::json!("https://example.org/article"),
-            FullTextSource::Urls(vec!["https://example.org/article".to_owned()])
+            Source::Urls(vec!["https://example.org/article".to_owned()])
         )
     );
 }

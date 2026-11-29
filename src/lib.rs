@@ -21,6 +21,8 @@ mod chain;
 pub mod config;
 #[path = "capabilities/credentials.rs"]
 mod credentials;
+#[path = "delivery/mod.rs"]
+mod delivery;
 #[path = "ops/doctor.rs"]
 mod doctor;
 #[path = "core/engine.rs"]

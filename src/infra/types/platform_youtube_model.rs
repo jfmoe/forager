@@ -5,7 +5,8 @@
 use serde::Serialize;
 
 use super::attempt::ProviderAttempt;
-use super::platform::{Platform, PlatformFetchResult, PlatformRef, TranscriptInfo};
+use super::body::Transcript;
+use super::platform::{Platform, PlatformFetchResult, PlatformRef};
 use super::platform_youtube::YoutubeRef;
 
 /// The attempt-target name of the transcribe operation.
@@ -100,11 +101,9 @@ pub(crate) struct ModelAnswerOutcome {
     pub(crate) diagnostic: Option<String>,
 }
 
-/// One route's rendered transcript before the chain attaches the route and the planning
-/// attempts.
+/// One route's transcript before the chain attaches the route and the planning attempts.
 pub(crate) struct ModelTranscriptOutcome {
-    pub(crate) markdown: String,
-    pub(crate) transcript: TranscriptInfo,
+    pub(crate) transcript: Transcript,
     pub(crate) model: Option<String>,
     pub(crate) usage: Option<ModelUsage>,
     pub(crate) attempts: Vec<ProviderAttempt>,

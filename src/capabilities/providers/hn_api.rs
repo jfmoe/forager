@@ -30,10 +30,10 @@ use crate::providers::shared::{
 use crate::providers::{PlatformFetch, PlatformSearch, route_limiter};
 use crate::rate_limit::RateLimiter;
 use crate::types::{
-    AttemptErrorKind, AttemptTarget, ContentDepth, Deadline, FullTextSource, HnItemData,
+    AttemptErrorKind, AttemptTarget, Body, ContentDepth, Deadline, FullTextSource, HnItemData,
     HnItemType, HnRef, HnStoriesOutcome, HnStoriesRequest, Platform, PlatformFetchOutcome,
     PlatformFetchRequest, PlatformItem, PlatformItemData, PlatformRef, PlatformSearchOutcome,
-    PlatformSearchRequest, ProviderError,
+    PlatformSearchRequest, ProviderError, Thread,
 };
 
 #[path = "hn_markup.rs"]
@@ -248,7 +248,7 @@ impl HnApi {
         }
     }
 
-    /// Reads the discussion rooted at the item and renders it as Markdown. Top-level comments
+    /// Reads the discussion rooted at the item and its comments. Top-level comments
     /// follow the Firebase rank; without it, every comment is in time order.
     async fn read_thread(
         &self,
@@ -301,7 +301,7 @@ impl HnApi {
                 )),
             }
         }
-        let (item, markdown) = thread_item(
+        let (item, thread) = thread_item(
             reference,
             item_type,
             tree,
@@ -309,7 +309,7 @@ impl HnApi {
             story_id,
             story_title,
         );
-        Ok((item, FullTextSource::Native(markdown)))
+        Ok((item, FullTextSource::Native(Body::Thread(thread))))
     }
 
     /// Searches Algolia for the items with these IDs, of any type, in one request.
@@ -441,7 +441,7 @@ impl HnApi {
     }
 }
 
-/// Builds the discussion item and its Markdown file from the Algolia tree of `item_type`, the
+/// Builds the discussion item and its comments from the Algolia tree of `item_type`, the
 /// root's Firebase item when Firebase has it, and the ID and title of a comment's story.
 fn thread_item(
     reference: HnRef,
@@ -450,7 +450,7 @@ fn thread_item(
     live: Option<&FirebaseItem>,
     story_id: Option<u64>,
     story_title: Option<String>,
-) -> (PlatformItem, String) {
+) -> (PlatformItem, Thread) {
     let (root, order) = ThreadRoot::new(tree, live.map(|live| live.kids.as_slice()));
     let delivered = root.comment_count();
     let comments = live.and_then(|live| live.descendants).or_else(|| {
@@ -480,8 +480,8 @@ fn thread_item(
             order: Some(order),
         }),
     };
-    let markdown = root.render(&item);
-    (item, markdown)
+    let thread = root.thread();
+    (item, thread)
 }
 
 /// Says where the full text of an item lives: the page a link item points to, or the item's
@@ -523,7 +523,7 @@ fn full_text_source(
             format!("hn:{reference} has no title or text to read"),
         ));
     }
-    Ok(FullTextSource::Native(body))
+    Ok(FullTextSource::Native(Body::Markdown(body)))
 }
 
 /// One Firebase item. Firebase omits every absent field, so each one is optional.
