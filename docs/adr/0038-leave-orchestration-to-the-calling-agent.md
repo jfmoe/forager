@@ -90,10 +90,12 @@ The agent layer follows these rules:
   fetched 13 to 14 pages against 9, and four of six runs opened files by a filename pattern. With
   the passage each claim needs restored as the default, a whole read kept for an answer that rests
   on a page's whole structure, and one way to read the path given as an example, the first task's
-  median fell to 50k with no file opened by a pattern. The second stayed at 66k, 3% above the
-  bound set for it, at a median of 21 pages fetched and 30k tokens spent stripping Chinese
-  community pages, the cost earlier rounds showed. A task that needs one documentation page's
-  whole structure read that page whole, in two bounded parts, in all six runs, at a median of 16k.
+  median fell to 50k with no file opened by a pattern. The second stayed at 66k, 3% above its limit
+  of a 10% rise over the previous rounds' 59k, at a median of 21 pages fetched and 30k tokens spent
+  stripping Chinese community pages, the cost earlier rounds showed. A task that needs one
+  documentation page's whole structure read that page whole, in two parts split at its section
+  boundaries, in all six runs, at a median of 16k; the second part came to 15,329 characters, 2%
+  over the per-command bound, without overflowing.
 - **The classifier decided for almost nobody.** Over the same 30 days, 159 of the 171 searches
   declared their capabilities and the classifier planned the other 12, at a median of 7.7 s
   (at most 11.6 s) before main search could start. Its callers are agents that the product skill
