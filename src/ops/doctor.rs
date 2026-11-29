@@ -17,7 +17,7 @@ use crate::providers::{self, KeyAccount, KeyQuota};
 use crate::rate_limit::RateLimiter;
 use crate::redact::{Secret, redact_credentials};
 use crate::state_file;
-use crate::types::{AttemptErrorKind, Deadline, ErrorCode, ErrorReport, Platform};
+use crate::types::{AttemptErrorKind, Deadline, ErrorKind, ErrorReport, Platform};
 
 static PROBE_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
@@ -133,7 +133,7 @@ impl DoctorReport {
         if let Some(first) = unreachable.first() {
             return Some(
                 ErrorReport::new(
-                    ErrorCode::Network,
+                    ErrorKind::Network,
                     &format!(
                         "configured providers did not answer: {}",
                         unreachable.join(", ")
@@ -145,7 +145,7 @@ impl DoctorReport {
             );
         }
         Some(ErrorReport::new(
-            ErrorCode::Runtime,
+            ErrorKind::Runtime,
             "a state directory is not writable; see `state_directories`",
         ))
     }
@@ -302,7 +302,7 @@ pub(crate) fn one_provider(
             deadline_seconds: timeout_seconds,
             checks: Vec::new(),
             keys: None,
-            failure: Some(ErrorReport::new(ErrorCode::Config, &reason)),
+            failure: Some(ErrorReport::new(ErrorKind::Config, &reason)),
         });
     }
     let outcome = match catalog::registration(provider).account_check {
@@ -325,7 +325,7 @@ pub(crate) fn one_provider(
         keys: outcome.keys,
         failure: outcome
             .failure
-            .map(|failure| ErrorReport::new(ErrorCode::from(failure.kind), &failure.message)),
+            .map(|failure| ErrorReport::new(ErrorKind::from(failure.kind), &failure.message)),
     })
 }
 

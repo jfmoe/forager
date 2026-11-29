@@ -9,7 +9,7 @@ use forager::app::{
     provider_failure,
 };
 use forager::types::{
-    ErrorCode, ErrorReport, JournalOutcome, ProviderAttempt, SearchCandidate, SearchOutcome,
+    ErrorKind, ErrorReport, JournalOutcome, ProviderAttempt, SearchCandidate, SearchOutcome,
 };
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -79,7 +79,7 @@ fn argument_failure(error: &clap::Error) -> ErrorReport {
             | ParseErrorKind::MissingSubcommand
     ) {
         return ErrorReport::new(
-            ErrorCode::Argument,
+            ErrorKind::Argument,
             &format!("`{command}` needs a subcommand"),
         )
         .with_hint(format!("run `{command} --help` to list its subcommands"));
@@ -99,7 +99,7 @@ fn argument_failure(error: &clap::Error) -> ErrorReport {
             || format!("run `{command} --help` for its arguments"),
             str::to_owned,
         );
-    ErrorReport::new(ErrorCode::Argument, message).with_hint(hint)
+    ErrorReport::new(ErrorKind::Argument, message).with_hint(hint)
 }
 
 /// The command a parser message is about, from its usage line, or `forager` when it has none.
@@ -158,7 +158,7 @@ impl Rendered {
     fn unrenderable(error: &serde_json::Error) -> Self {
         Self::failure(
             &ErrorReport::new(
-                ErrorCode::Runtime,
+                ErrorKind::Runtime,
                 &format!("cannot render the result: {error}"),
             ),
             Map::new(),

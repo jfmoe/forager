@@ -10,7 +10,7 @@ use serde::Serialize;
 
 use super::record::{PastCheck, PastRun};
 use crate::catalog::ProviderId;
-use crate::types::ErrorCode;
+use crate::types::ErrorKind;
 
 /// What happens to a provider's monitoring issue.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
@@ -159,7 +159,8 @@ fn rerun_command(provider: &str) -> String {
 fn error_kind(check: &PastCheck) -> &'static str {
     match check.error_kind.as_deref() {
         Some("contract") => "contract",
-        Some(code) => ErrorCode::parse(code).map_or("unrecognised", ErrorCode::as_str),
+        Some(code) => serde_json::from_value::<ErrorKind>(code.into())
+            .map_or("unrecognised", ErrorKind::as_str),
         None => "unrecognised",
     }
 }
