@@ -52,11 +52,14 @@ fn an_empty_order_is_a_configuration_error_before_any_request() {
     let output = run(&environment, &["search", "fed rate"]);
     gamma.finish_all();
 
+    let error = payload(&output)["error"].clone();
+
     assert_eq!(
-        (output.status.code(), stderr(&output).trim().to_owned()),
+        (output.status.code(), &error["code"], &error["message"]),
         (
             Some(3),
-            "config_error: platforms.polymarket.order has no configured route for polymarket search".to_owned()
+            &json!("config"),
+            &json!("platforms.polymarket.order has no configured route for polymarket search"),
         )
     );
 }

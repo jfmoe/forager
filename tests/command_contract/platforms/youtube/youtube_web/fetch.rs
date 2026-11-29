@@ -49,18 +49,33 @@ fn full_text_without_youtube_web_fails_before_any_request_and_names_the_order_th
     ));
 
     let default_depth = fetch(&environment, &[]);
+    let error = payload(&default_depth)["error"].clone();
 
     assert_eq!(
-        (default_depth.status.code(), data_api.finish_all().len()),
-        (Some(2), 0)
-    );
-    let message = stderr(&default_depth);
-    assert!(
-        message.contains("the Data API does not serve captions")
-            && message.contains("never your account")
-            && message.contains(
+        (
+            default_depth.status.code(),
+            data_api.finish_all().len(),
+            &error["code"],
+            &error["route"],
+            &error["enable_steps"],
+            error["message"]
+                .as_str()
+                .is_some_and(|message| message.contains("the Data API does not serve captions")),
+            error["risk"]
+                .as_str()
+                .is_some_and(|risk| risk.contains("never your account")),
+        ),
+        (
+            Some(3),
+            0,
+            &json!("opt_in_disabled"),
+            &json!("youtube_web"),
+            &json!([
                 r#"forager config set platforms.youtube.order '["youtube_api", "youtube_web", "gemini_api"]'"#
-            ),
-        "{message}"
+            ]),
+            true,
+            true,
+        ),
+        "{error}"
     );
 }

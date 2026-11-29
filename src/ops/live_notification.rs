@@ -10,7 +10,7 @@ use serde::Serialize;
 
 use super::record::{PastCheck, PastRun};
 use crate::catalog::ProviderId;
-use crate::types::AttemptErrorKind;
+use crate::types::ErrorCode;
 
 /// What happens to a provider's monitoring issue.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
@@ -154,14 +154,12 @@ fn rerun_command(provider: &str) -> String {
     }
 }
 
-/// The failure's error kind when it is one forager names; the record's text comes from the
-/// check's command, so anything else is shown as `unrecognised`.
+/// The failure's code when it is one forager names; the record's text comes from the check's
+/// command, so anything else is shown as `unrecognised`.
 fn error_kind(check: &PastCheck) -> &'static str {
     match check.error_kind.as_deref() {
         Some("contract") => "contract",
-        Some("config") => "config",
-        Some(kind) => serde_json::from_value::<AttemptErrorKind>(kind.into())
-            .map_or("unrecognised", AttemptErrorKind::as_str),
+        Some(code) => ErrorCode::parse(code).map_or("unrecognised", ErrorCode::as_str),
         None => "unrecognised",
     }
 }

@@ -108,8 +108,6 @@ pub(crate) enum LocalKind {
     Argument,
     /// A configuration error before any request.
     Config,
-    /// The `--output` copy of a result could not be written.
-    Output,
 }
 
 impl Invocation {
@@ -146,19 +144,6 @@ impl Invocation {
         Self {
             error_kind: Some(kind),
             ..Self::default()
-        }
-    }
-
-    /// The same invocation, whose `--output` copy could not be written. A run that failed keeps
-    /// the kind of its failure; one that answered ends with [`LocalKind::Output`] and still names
-    /// the provider that answered.
-    #[must_use]
-    pub fn with_unwritten_output(self) -> Self {
-        Self {
-            error_kind: self
-                .error_kind
-                .or(Some(TerminalKind::Local(LocalKind::Output))),
-            ..self
         }
     }
 

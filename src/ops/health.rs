@@ -360,7 +360,7 @@ struct Tally {
 /// Tallies each provider that ran in `records`, oldest first. A provider made one call per
 /// record in which it ran, which succeeded when any of its attempts did. Only an attempt's
 /// failure counts, and every attempt error kind is of the transport or the content family:
-/// forager's own errors (an argument, the configuration, the `--output` copy) end a record
+/// forager's own errors (an argument, the configuration) end a record
 /// without failing an attempt, so they never count.
 fn tally(records: Vec<&Record>) -> BTreeMap<ProviderUse, Tally> {
     let mut tallies = BTreeMap::<ProviderUse, Tally>::new();

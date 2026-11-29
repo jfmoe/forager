@@ -15,7 +15,7 @@ already in the request; fetch the URLs a search returns with `forager fetch` aft
 search already reads X; for X posts as items, use the X platform.
 
 ```console
-forager search "QUERY" --capabilities CAPABILITIES --format json
+forager search "QUERY" --capabilities CAPABILITIES
 ```
 
 `--extra-sources N` changes how many supplemental candidates are gathered; leave it out unless the
@@ -33,7 +33,6 @@ This step is done when the command has exited with a declaration chosen from the
 - Tell the user about every `capability_gaps` entry and what it leaves uncovered.
 - For a high-risk, time-sensitive or source-backed claim, fetch the key URLs and answer from their
   content.
-- To keep a long result out of context, add `--output FILE --receipt` and read the file in parts.
 
 ## Recover
 
@@ -45,7 +44,7 @@ to [`diagnostics.md`](diagnostics.md) instead.
 2. Still failing: take candidates from the failure's `extra_sources`, kept without their
    summaries; when it has none, run `forager exa search QUERY --include-domains CSV` once,
    restricted to known authoritative domains.
-3. Fetch at most two of the strongest candidates with `forager fetch 'URL' --format json`.
+3. Fetch at most two of the strongest candidates with `forager fetch 'URL'`.
 
 Run each step only when the previous one failed. Answer from fetched content alone and say it came
 from this fallback chain and how many rounds it took; when the chain ends without evidence, report

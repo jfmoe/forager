@@ -8,9 +8,9 @@ When design goals conflict, they rank in this order: distribution and startup ex
 
 ## Shape
 
-The project is one crate with a binary and a library. The library exposes exactly three facade modules, `app`, `config` and `types`; every other module is private to the crate. The binary parses arguments, renders output and maps errors to exit codes. Output formatting stays on the binary side, and only the CLI layer, the binary and `cli/`, writes to stdout and stderr; a repository rule enforces it.
+The project is one crate with a binary and a library. The library exposes exactly three facade modules, `app`, `config` and `types`; every other module is private to the crate. The binary parses arguments, renders output and maps errors to exit codes. Every command, on every path, prints one JSON object on stdout, with one shape for success and one for failure; only help and version print text. stderr carries only interactive prompts and the attempt log. Output formatting stays on the binary side, and only the CLI layer, the binary and `cli/`, writes to stdout and stderr; a repository rule enforces it.
 
-Every command ends on the binary side once its exit code and its `--output` copy are settled, and only there does a retrieval command write its Invocation Telemetry record; an operator command writes none.
+Every command ends on the binary side once its exit code is settled, and only there does a retrieval command write its Invocation Telemetry record; an operator command writes none.
 
 `src/` holds six groups, each owning one kind of responsibility:
 
@@ -80,13 +80,15 @@ Every failure has one error kind, which is the code a caller branches on. Each k
 - before any request: the argument family exits 2, and the configuration family, which also covers an opt-in route that is off and a Managed Browser that is not ready, exits 3;
 - after requests: the transport family, which also covers a target that does not exist and a provider's refusal, exits 4, and the content family exits 5.
 
+A failure reports its causes as a safe projection of the attempt chain, one bounded entry per provider that ran and failed, without keys, billing URLs or account identifiers; `--verbose` adds the full attempts.
+
 Attribution stays inside one chain. It takes each provider's final attempt and picks the highest by one total order of kinds. A provider's definitive judgement about the target (that it does not exist, that it answered with a status other than success, or that the provider refused it or could not read it) ranks above every content judgement and every generic runtime error, and content judgements rank above the other transport kinds. A target that does not exist ends its chain at once; every other failure moves the chain to the next step. The order and the stop are defined once, in `core/`.
 
 Invariants that hold for every command:
 
 - An invocation reaches exactly one terminal state.
-- The exit code is chosen by the error family.
-- A failure in side work (the journal, telemetry, a credential cursor, the `--output` copy) does not change the main terminal state, except that an explicitly requested output file that cannot be written exits 3.
+- The exit code is chosen by the error family, and the failure object repeats it.
+- A failure in side work (the journal, telemetry, a credential cursor) does not change the main terminal state; a journal record that could not be written is reported in the result's `warnings`.
 - Success and failure payloads each have a bound.
 - A caller's capability declaration is authoritative.
 

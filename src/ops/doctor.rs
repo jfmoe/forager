@@ -17,7 +17,7 @@ use crate::providers::{self, KeyAccount, KeyQuota};
 use crate::rate_limit::RateLimiter;
 use crate::redact::{Secret, redact_credentials};
 use crate::state_file;
-use crate::types::{AttemptErrorKind, Deadline, Platform};
+use crate::types::{AttemptErrorKind, Deadline, ErrorCode, ErrorReport, Platform};
 
 static PROBE_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
@@ -29,7 +29,6 @@ pub(crate) struct DoctorReport {
     providers: Vec<ProviderStatus>,
     state_directories: StateDirectories,
     permission_warnings: Vec<String>,
-    config: Value,
     /// What the health summary found failing, degraded or overdue, when it found anything.
     #[serde(skip_serializing_if = "Option::is_none")]
     health: Option<String>,
@@ -106,10 +105,50 @@ pub(crate) struct ProviderReport {
     /// One entry per configured key, only for a provider that declares an account check.
     #[serde(skip_serializing_if = "Option::is_none")]
     keys: Option<Vec<KeyStatus>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    error_kind: Option<&'static str>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    message: Option<String>,
+    /// Why the report failed; the binary prints it as the standard `error`.
+    #[serde(skip)]
+    failure: Option<ErrorReport>,
+}
+
+impl ProviderReport {
+    /// Why the report failed, or `None` when the provider is ready.
+    pub(crate) fn failure(&self) -> Option<&ErrorReport> {
+        self.failure.as_ref()
+    }
+}
+
+impl DoctorReport {
+    /// Why the report failed, or `None` when every configured provider answered and every
+    /// state directory is writable.
+    pub(crate) fn failure(&self) -> Option<ErrorReport> {
+        if self.ok {
+            return None;
+        }
+        let unreachable = self
+            .providers
+            .iter()
+            .filter(|provider| provider.configured && provider.reachable == Some(false))
+            .map(|provider| provider.provider)
+            .collect::<Vec<_>>();
+        if let Some(first) = unreachable.first() {
+            return Some(
+                ErrorReport::new(
+                    ErrorCode::Network,
+                    &format!(
+                        "configured providers did not answer: {}",
+                        unreachable.join(", ")
+                    ),
+                )
+                .with_hint(format!(
+                    "run `forager doctor --provider {first}` for its detail"
+                )),
+            );
+        }
+        Some(ErrorReport::new(
+            ErrorCode::Runtime,
+            "a state directory is not writable; see `state_directories`",
+        ))
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -166,25 +205,19 @@ fn report(
     providers: Vec<ProviderStatus>,
     providers_ok: bool,
     runtime: &RuntimeConfig,
-    effective: Value,
-) -> Result<(DoctorReport, u8), config::ConfigError> {
+) -> Result<DoctorReport, config::ConfigError> {
     let state_directories = state_directories(runtime);
-    let ok = providers_ok && state_directories.writable();
-    Ok((
-        DoctorReport {
-            mode,
-            ok,
-            providers,
-            state_directories,
-            permission_warnings: permission_warnings()?,
-            config: effective,
-            health: health::report(health::DEFAULT_DAYS, Utc::now()).attention(),
-        },
-        if ok { 0 } else { 4 },
-    ))
+    Ok(DoctorReport {
+        mode,
+        ok: providers_ok && state_directories.writable(),
+        providers,
+        state_directories,
+        permission_warnings: permission_warnings()?,
+        health: health::report(health::DEFAULT_DAYS, Utc::now()).attention(),
+    })
 }
 
-pub(crate) fn shallow(timeout_seconds: u64) -> Result<(DoctorReport, u8), config::ConfigError> {
+pub(crate) fn shallow(timeout_seconds: u64) -> Result<DoctorReport, config::ConfigError> {
     let (effective, runtime_config) = load_configuration()?;
     let deadline = Deadline::new(Duration::from_secs(timeout_seconds));
     let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -210,12 +243,12 @@ pub(crate) fn shallow(timeout_seconds: u64) -> Result<(DoctorReport, u8), config
         .iter()
         .filter(|provider| provider.configured)
         .all(|provider| provider.reachable == Some(true));
-    report("shallow", providers, reachable, &runtime_config, effective)
+    report("shallow", providers, reachable, &runtime_config)
 }
 
 /// Runs the shallow report's checks that send nothing. No provider needs to be configured, so
 /// `ok` depends only on the state directories.
-pub(crate) fn offline() -> Result<(DoctorReport, u8), config::ConfigError> {
+pub(crate) fn offline() -> Result<DoctorReport, config::ConfigError> {
     let (effective, runtime_config) = load_configuration()?;
     let providers = catalog::registrations()
         .iter()
@@ -224,7 +257,7 @@ pub(crate) fn offline() -> Result<(DoctorReport, u8), config::ConfigError> {
             status(registration.id, &effective, finding, &runtime_config)
         })
         .collect();
-    report("offline", providers, true, &runtime_config, effective)
+    report("offline", providers, true, &runtime_config)
 }
 
 /// The health summary of the `days` before now. It exits 4 when something is failing, degraded
@@ -245,7 +278,7 @@ pub(crate) fn health(days: u32) -> Result<(HealthSummary, u8), config::ConfigErr
 pub(crate) fn one_provider(
     provider: ProviderId,
     timeout_seconds: u64,
-) -> Result<(ProviderReport, u8), config::ConfigError> {
+) -> Result<ProviderReport, config::ConfigError> {
     let (effective, runtime_config) = load_configuration()?;
     let unconfigured = unconfigured_reason(provider, &runtime_config);
     let provider_status = status(
@@ -259,22 +292,18 @@ pub(crate) fn one_provider(
         &runtime_config,
     );
     if let Some(reason) = unconfigured {
-        return Ok((
-            ProviderReport {
-                mode: "provider",
-                ok: false,
-                provider: provider.name(),
-                configured: false,
-                key_count: 0,
-                source: provider_status.source,
-                deadline_seconds: timeout_seconds,
-                checks: Vec::new(),
-                keys: None,
-                error_kind: Some("config"),
-                message: Some(reason),
-            },
-            3,
-        ));
+        return Ok(ProviderReport {
+            mode: "provider",
+            ok: false,
+            provider: provider.name(),
+            configured: false,
+            key_count: 0,
+            source: provider_status.source,
+            deadline_seconds: timeout_seconds,
+            checks: Vec::new(),
+            keys: None,
+            failure: Some(ErrorReport::new(ErrorCode::Config, &reason)),
+        });
     }
     let outcome = match catalog::registration(provider).account_check {
         Some(check) => run_account_check(provider, check, &runtime_config, timeout_seconds)?,
@@ -284,27 +313,20 @@ pub(crate) fn one_provider(
             failure: None,
         },
     };
-    let ok = outcome.failure.is_none();
-    let (error_kind, message) = outcome
-        .failure
-        .map(|failure| (failure.kind.as_str(), failure.message))
-        .unzip();
-    Ok((
-        ProviderReport {
-            mode: "provider",
-            ok,
-            provider: provider.name(),
-            configured: true,
-            key_count: provider_status.key_count,
-            source: provider_status.source,
-            deadline_seconds: timeout_seconds,
-            checks: outcome.checks,
-            keys: outcome.keys,
-            error_kind,
-            message,
-        },
-        if ok { 0 } else { 4 },
-    ))
+    Ok(ProviderReport {
+        mode: "provider",
+        ok: outcome.failure.is_none(),
+        provider: provider.name(),
+        configured: true,
+        key_count: provider_status.key_count,
+        source: provider_status.source,
+        deadline_seconds: timeout_seconds,
+        checks: outcome.checks,
+        keys: outcome.keys,
+        failure: outcome
+            .failure
+            .map(|failure| ErrorReport::new(ErrorCode::from(failure.kind), &failure.message)),
+    })
 }
 
 fn run_account_check(

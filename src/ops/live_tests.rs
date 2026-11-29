@@ -48,10 +48,10 @@ fn passed() -> Execution {
     }
 }
 
-fn failed(error_kind: &str, message: &str) -> Execution {
+fn failed(code: &str, message: &str) -> Execution {
     Execution::Exited {
         code: Some(4),
-        stdout: json!({"error_kind": error_kind, "message": message})
+        stdout: json!({"ok": false, "error": {"code": code, "message": message}})
             .to_string()
             .into_bytes(),
     }
@@ -780,8 +780,8 @@ fn failed_with_status(error_kind: &str, http_status: u16) -> Execution {
     Execution::Exited {
         code: Some(4),
         stdout: json!({
-            "error_kind": error_kind,
-            "message": "upstream refused",
+            "ok": false,
+            "error": {"code": error_kind, "message": "upstream refused"},
             "provider_attempts": [
                 {"provider": "exa", "error_kind": error_kind, "http_status": http_status},
             ],
@@ -934,7 +934,7 @@ fn an_authentication_failure_or_upstream_rejection_is_confirmed_without_a_rerun(
         ProviderId::Exa,
         check("exa:docs_search", LiveTier::Metered),
     )];
-    for error_kind in ["auth", "upstream_rejected"] {
+    for error_kind in ["auth", "upstream_rejected", "argument"] {
         let (results, started, exit, waited) = run_with(
             &declared,
             vec![failed(error_kind, "rejected")],
@@ -951,7 +951,14 @@ fn an_authentication_failure_or_upstream_rejection_is_confirmed_without_a_rerun(
                 exit,
                 waited
             ),
-            (Some("failed"), None, Some(true), 1, 4, Vec::new()),
+            (
+                Some("failed"),
+                Some(&json!(false)),
+                Some(true),
+                1,
+                4,
+                Vec::new()
+            ),
             "{error_kind}"
         );
     }
@@ -975,7 +982,7 @@ fn a_run_that_is_not_unattended_reruns_nothing() {
             exit,
             waited
         ),
-        (None, None, 1, 4, Vec::new())
+        (Some(&json!(false)), None, 1, 4, Vec::new())
     );
 }
 
@@ -991,7 +998,7 @@ fn a_browser_check_is_not_rerun_in_an_unattended_run() {
 
     assert_eq!(
         (results[0].get("rerun"), started.len(), exit, waited),
-        (None, 1, 4, Vec::new())
+        (Some(&json!(false)), 1, 4, Vec::new())
     );
 }
 
@@ -1016,7 +1023,14 @@ fn a_failure_the_time_limit_leaves_no_room_to_rerun_fails_unconfirmed_without_wa
             exit,
             waited
         ),
-        (Some("failed"), None, Some(false), 1, 4, Vec::new())
+        (
+            Some("failed"),
+            Some(&json!(false)),
+            Some(false),
+            1,
+            4,
+            Vec::new()
+        )
     );
 }
 

@@ -10,7 +10,6 @@ use super::{
     ContentInput, PageInput, PlatformCommonArgs, PlatformInput, ask, comments, content_file_stem,
     deliver, fetch, parse_date, preflight_error, run_page, search,
 };
-use crate::app::args::{ContentOutputFormat, OutputArgs, OutputFormat};
 use crate::app::dispatch::{
     AppError, CommandOutput, NetworkDependencies, Presentation, provider_attempt_log,
 };
@@ -80,8 +79,6 @@ pub(in crate::app) struct YoutubeSearchArgs {
     /// Opaque `next_cursor` from a previous page; it restores the complete original request.
     #[arg(long)]
     cursor: Option<String>,
-    #[arg(long, value_enum, default_value_t = OutputFormat::Json)]
-    format: OutputFormat,
     #[command(flatten)]
     common: PlatformCommonArgs,
 }
@@ -104,9 +101,6 @@ pub(in crate::app) struct YoutubeFetchArgs {
     /// temporary directory.
     #[arg(long, value_name = "DIR")]
     content_dir: Option<PathBuf>,
-    /// `content` prints the description (or the full text) to stdout and writes no file.
-    #[arg(long, value_enum, default_value_t = ContentOutputFormat::Json)]
-    format: ContentOutputFormat,
     #[command(flatten)]
     common: PlatformCommonArgs,
 }
@@ -121,8 +115,6 @@ pub(in crate::app) struct YoutubeCommentsArgs {
     /// Comment order; `time` is newest first, though a pinned comment may still lead.
     #[arg(long, value_enum, default_value_t = YoutubeCommentSortArg::Relevance)]
     sort: YoutubeCommentSortArg,
-    #[arg(long, value_enum, default_value_t = OutputFormat::Json)]
-    format: OutputFormat,
     #[command(flatten)]
     common: PlatformCommonArgs,
 }
@@ -139,8 +131,6 @@ pub(in crate::app) struct YoutubeVideosArgs {
     /// Opaque `next_cursor` from a previous page; it restores the collection and the limit.
     #[arg(long)]
     cursor: Option<String>,
-    #[arg(long, value_enum, default_value_t = OutputFormat::Json)]
-    format: OutputFormat,
     #[command(flatten)]
     common: PlatformCommonArgs,
 }
@@ -151,8 +141,6 @@ pub(in crate::app) struct YoutubeAskArgs {
     reference: String,
     /// The question to answer from the video.
     question: String,
-    #[arg(long, value_enum, default_value_t = OutputFormat::Json)]
-    format: OutputFormat,
     #[command(flatten)]
     common: ModelCommonArgs,
 }
@@ -165,9 +153,6 @@ pub(in crate::app) struct YoutubeTranscribeArgs {
     /// temporary directory.
     #[arg(long, value_name = "DIR")]
     content_dir: Option<PathBuf>,
-    /// `content` prints the transcript to stdout and writes no file.
-    #[arg(long, value_enum, default_value_t = ContentOutputFormat::Json)]
-    format: ContentOutputFormat,
     #[command(flatten)]
     common: ModelCommonArgs,
 }
@@ -180,8 +165,6 @@ struct ModelCommonArgs {
     /// first and waits for the platform request window.
     #[arg(long, default_value_t = MODEL_TIMEOUT_SECONDS, value_parser = clap::value_parser!(u64).range(1..))]
     timeout: u64,
-    #[command(flatten)]
-    output: OutputArgs,
     /// Include every provider attempt, including skipped routes and the precheck.
     #[arg(long)]
     verbose: bool,
@@ -191,7 +174,6 @@ impl From<ModelCommonArgs> for PlatformCommonArgs {
     fn from(common: ModelCommonArgs) -> Self {
         Self {
             timeout: common.timeout,
-            output: common.output,
             verbose: common.verbose,
         }
     }
@@ -293,16 +275,15 @@ pub(in crate::app) fn run(command: YoutubeCommand) -> Result<CommandOutput, AppE
 fn youtube_search(arguments: YoutubeSearchArgs) -> Result<CommandOutput, AppError> {
     let PlatformInput {
         request: input,
-        format,
         common,
     } = youtube_search_input(arguments)?;
-    search(Platform::Youtube, input, format, &common)
+    search(Platform::Youtube, input, &common)
 }
 
 /// Builds the page a search asks for and checks its cross-field rules before any request.
 fn youtube_search_input(
     arguments: YoutubeSearchArgs,
-) -> Result<PlatformInput<PageInput<PlatformSearchRequest>, OutputFormat>, AppError> {
+) -> Result<PlatformInput<PageInput<PlatformSearchRequest>>, AppError> {
     let YoutubeSearchArgs {
         query,
         sort,
@@ -313,7 +294,6 @@ fn youtube_search_input(
         has_captions,
         limit,
         cursor,
-        format,
         common,
     } = arguments;
     let input = if let Some(cursor) = cursor {
@@ -337,7 +317,6 @@ fn youtube_search_input(
     };
     Ok(PlatformInput {
         request: input,
-        format,
         common,
     })
 }
@@ -345,11 +324,10 @@ fn youtube_search_input(
 fn youtube_fetch(arguments: YoutubeFetchArgs) -> Result<CommandOutput, AppError> {
     let ContentInput {
         request,
-        format,
         content_dir,
         common,
     } = youtube_fetch_input(arguments)?;
-    fetch(Platform::Youtube, request, format, content_dir, &common)
+    fetch(Platform::Youtube, request, content_dir, &common)
 }
 
 /// The fetch a YouTube fetch asks for, checked before any configuration is read.
@@ -361,7 +339,6 @@ fn youtube_fetch_input(
         depth,
         languages,
         content_dir,
-        format,
         common,
     } = arguments;
     let video = parse_video(&reference, "fetch")?;
@@ -375,30 +352,24 @@ fn youtube_fetch_input(
     request.validate().map_err(AppError::Argument)?;
     Ok(ContentInput {
         request,
-        format,
         content_dir,
         common,
     })
 }
 
 fn youtube_comments(arguments: YoutubeCommentsArgs) -> Result<CommandOutput, AppError> {
-    let PlatformInput {
-        request,
-        format,
-        common,
-    } = youtube_comments_input(arguments)?;
-    comments(PlatformCommentsRequest::Youtube(request), format, &common)
+    let PlatformInput { request, common } = youtube_comments_input(arguments)?;
+    comments(PlatformCommentsRequest::Youtube(request), &common)
 }
 
 /// The comments page a command asks for, checked before any configuration is read.
 fn youtube_comments_input(
     arguments: YoutubeCommentsArgs,
-) -> Result<PlatformInput<YoutubeCommentsRequest, OutputFormat>, AppError> {
+) -> Result<PlatformInput<YoutubeCommentsRequest>, AppError> {
     let YoutubeCommentsArgs {
         reference,
         limit,
         sort,
-        format,
         common,
     } = arguments;
     let request = YoutubeCommentsRequest {
@@ -406,17 +377,12 @@ fn youtube_comments_input(
         limit,
         sort: sort.into(),
     };
-    Ok(PlatformInput {
-        request,
-        format,
-        common,
-    })
+    Ok(PlatformInput { request, common })
 }
 
 fn youtube_videos(arguments: YoutubeVideosArgs) -> Result<CommandOutput, AppError> {
     let PlatformInput {
         request: input,
-        format,
         common,
     } = youtube_videos_input(arguments)?;
     run_page(
@@ -428,7 +394,6 @@ fn youtube_videos(arguments: YoutubeVideosArgs) -> Result<CommandOutput, AppErro
             }
         },
         platform_operation::run_videos,
-        format,
         &common,
     )
 }
@@ -436,12 +401,11 @@ fn youtube_videos(arguments: YoutubeVideosArgs) -> Result<CommandOutput, AppErro
 /// The page of videos a command asks for, checked before any configuration is read.
 fn youtube_videos_input(
     arguments: YoutubeVideosArgs,
-) -> Result<PlatformInput<PageInput<YoutubeVideosRequest>, OutputFormat>, AppError> {
+) -> Result<PlatformInput<PageInput<YoutubeVideosRequest>>, AppError> {
     let YoutubeVideosArgs {
         collection,
         limit,
         cursor,
-        format,
         common,
     } = arguments;
     let input = if let Some(cursor) = cursor {
@@ -457,27 +421,21 @@ fn youtube_videos_input(
     };
     Ok(PlatformInput {
         request: input,
-        format,
         common,
     })
 }
 
 fn youtube_ask(arguments: YoutubeAskArgs) -> Result<CommandOutput, AppError> {
-    let PlatformInput {
-        request,
-        format,
-        common,
-    } = youtube_ask_input(arguments)?;
-    ask(PlatformAskRequest::Youtube(request), format, &common)
+    let PlatformInput { request, common } = youtube_ask_input(arguments)?;
+    ask(PlatformAskRequest::Youtube(request), &common)
 }
 
 fn youtube_ask_input(
     arguments: YoutubeAskArgs,
-) -> Result<PlatformInput<YoutubeAskRequest, OutputFormat>, AppError> {
+) -> Result<PlatformInput<YoutubeAskRequest>, AppError> {
     let YoutubeAskArgs {
         reference,
         question,
-        format,
         common,
     } = arguments;
     let request = YoutubeAskRequest {
@@ -487,7 +445,6 @@ fn youtube_ask_input(
     request.validate().map_err(AppError::Argument)?;
     Ok(PlatformInput {
         request,
-        format,
         common: common.into(),
     })
 }
@@ -497,7 +454,6 @@ fn youtube_ask_input(
 fn youtube_transcribe(arguments: YoutubeTranscribeArgs) -> Result<CommandOutput, AppError> {
     let ContentInput {
         request,
-        format,
         content_dir,
         common,
     } = youtube_transcribe_input(arguments)?;
@@ -526,12 +482,10 @@ fn youtube_transcribe(arguments: YoutubeTranscribeArgs) -> Result<CommandOutput,
                 model,
                 usage,
             } = transcribed;
-            deliver(fetched, format, content_dir, &file_name).map(|fetched| {
-                PlatformTranscribeResult {
-                    fetched,
-                    model,
-                    usage,
-                }
+            deliver(fetched, content_dir, &file_name).map(|fetched| PlatformTranscribeResult {
+                fetched,
+                model,
+                usage,
             })
         });
     let attempt_log = provider_attempt_log(dependencies.config.log_level, &result, |transcribed| {
@@ -540,8 +494,6 @@ fn youtube_transcribe(arguments: YoutubeTranscribeArgs) -> Result<CommandOutput,
     Ok(CommandOutput::PlatformTranscribe {
         result: Box::new(result),
         presentation: Presentation {
-            format,
-            output: common.output.target(),
             verbose: common.verbose,
             attempt_log,
         },
@@ -554,13 +506,11 @@ fn youtube_transcribe_input(
     let YoutubeTranscribeArgs {
         reference,
         content_dir,
-        format,
         common,
     } = arguments;
     let video = parse_video(&reference, "transcribe")?;
     Ok(ContentInput {
         request: YoutubeTranscribeRequest { video },
-        format,
         content_dir,
         common: common.into(),
     })
@@ -902,7 +852,6 @@ mod gemini_api_tests {
     use super::super::{PlatformCommand, parse_platform};
     use super::{YoutubeCommand, youtube_ask_input, youtube_transcribe_input};
     use crate::app::AppError;
-    use crate::app::args::{ContentOutputFormat, OutputFormat};
     use crate::types::YoutubeRef;
 
     const ZOO: &str = "jNQXAC9IVRw";
@@ -919,7 +868,7 @@ mod gemini_api_tests {
     }
 
     /// The video and question an ask reads, with its deadline, or its argument error.
-    fn ask(arguments: &[&str]) -> Result<(YoutubeRef, String, OutputFormat, u64), AppError> {
+    fn ask(arguments: &[&str]) -> Result<(YoutubeRef, String, u64), AppError> {
         let ask = std::iter::once("ask").chain(arguments.iter().copied());
         let YoutubeCommand::Ask(parsed) = parsed(&ask.collect::<Vec<_>>()) else {
             unreachable!("the arguments name youtube ask")
@@ -928,29 +877,20 @@ mod gemini_api_tests {
             (
                 input.request.video,
                 input.request.question,
-                input.format,
                 input.common.timeout,
             )
         })
     }
 
-    /// The video a transcription reads, its content directory, format and deadline, or its
-    /// argument error.
-    fn transcribe(
-        arguments: &[&str],
-    ) -> Result<(YoutubeRef, Option<PathBuf>, ContentOutputFormat, u64), AppError> {
+    /// The video a transcription reads, its content directory and deadline, or its argument
+    /// error.
+    fn transcribe(arguments: &[&str]) -> Result<(YoutubeRef, Option<PathBuf>, u64), AppError> {
         let transcribe = std::iter::once("transcribe").chain(arguments.iter().copied());
         let YoutubeCommand::Transcribe(parsed) = parsed(&transcribe.collect::<Vec<_>>()) else {
             unreachable!("the arguments name youtube transcribe")
         };
-        youtube_transcribe_input(parsed).map(|input| {
-            (
-                input.request.video,
-                input.content_dir,
-                input.format,
-                input.common.timeout,
-            )
-        })
+        youtube_transcribe_input(parsed)
+            .map(|input| (input.request.video, input.content_dir, input.common.timeout))
     }
 
     fn video() -> YoutubeRef {
@@ -965,30 +905,16 @@ mod gemini_api_tests {
     fn an_ask_reads_the_video_of_a_short_url_and_its_question_with_the_model_deadline() {
         let asked = ask(&[&format!("https://youtu.be/{ZOO}?t=3"), QUESTION]);
 
-        assert_eq!(
-            asked.ok(),
-            Some((video(), QUESTION.to_owned(), OutputFormat::Json, 600))
-        );
+        assert_eq!(asked.ok(), Some((video(), QUESTION.to_owned(), 600)));
     }
 
     #[test]
-    fn a_transcription_reads_its_video_content_directory_and_format_with_the_model_deadline() {
-        let transcribed = transcribe(&[
-            &format!("youtube:{ZOO}"),
-            "--content-dir",
-            "transcripts",
-            "--format",
-            "content",
-        ]);
+    fn a_transcription_reads_its_video_and_content_directory_with_the_model_deadline() {
+        let transcribed = transcribe(&[&format!("youtube:{ZOO}"), "--content-dir", "transcripts"]);
 
         assert_eq!(
             transcribed.ok(),
-            Some((
-                video(),
-                Some(PathBuf::from("transcripts")),
-                ContentOutputFormat::Content,
-                600
-            ))
+            Some((video(), Some(PathBuf::from("transcripts")), 600))
         );
     }
 

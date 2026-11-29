@@ -29,11 +29,11 @@ fn a_fetch_with_a_logged_in_profile_launches_one_browser_on_that_profile() {
     assert_eq!(
         (
             output.status.code(),
-            payload["error_kind"].clone(),
-            payload["attempts"]["providers"].clone(),
+            payload["error"]["code"].clone(),
+            payload["error"]["causes"][0]["provider"].clone(),
             launches.len(),
         ),
-        (Some(4), json!("runtime"), json!(["reddit_browser"]), 1),
+        (Some(4), json!("runtime"), json!("reddit_browser"), 1),
         "{payload}"
     );
     assert!(
@@ -48,17 +48,18 @@ fn a_fetch_with_a_profile_that_never_logged_in_launches_no_browser() {
     let environment = RunEnvironment::new(&stand_in.reddit_config(ENABLED));
 
     let output = environment.run(&["platform", "reddit", "fetch", "reddit:1q2w3e4"]);
-    let stderr = String::from_utf8_lossy(&output.stderr);
+    let error = payload(&output)["error"].clone();
 
     assert_eq!(
         (
             output.status.code(),
             stand_in.launches().len(),
-            stderr.contains(
+            &error["code"],
+            error["message"].as_str().is_some_and(|message| message.contains(
                 "reddit_browser cannot run: the reddit Browser Profile has never been logged in; run `forager browser login reddit`"
-            ),
+            )),
         ),
-        (Some(3), 0, true),
-        "{stderr}"
+        (Some(3), 0, &json!("browser_not_ready"), true),
+        "{error}"
     );
 }

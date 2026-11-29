@@ -130,7 +130,7 @@ fn a_retry_waits_for_the_window_again() {
     assert_eq!(
         (
             output.status.code(),
-            &payload["error_kind"],
+            &payload["error"]["code"],
             fixture.finish_all().len()
         ),
         (Some(4), &Value::String("timeout".into()), 1),

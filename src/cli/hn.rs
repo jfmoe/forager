@@ -10,7 +10,6 @@ use super::{
     ContentInput, PageInput, PlatformCommonArgs, PlatformInput, fetch, parse_date, preflight_error,
     search,
 };
-use crate::app::args::{ContentOutputFormat, OutputFormat};
 use crate::app::dispatch::{
     AppError, CommandOutput, NetworkDependencies, Presentation, provider_attempt_log,
 };
@@ -73,8 +72,6 @@ pub(in crate::app) struct HnSearchArgs {
     /// Opaque `next_cursor` from a previous page; it restores the complete original request.
     #[arg(long)]
     cursor: Option<String>,
-    #[arg(long, value_enum, default_value_t = OutputFormat::Json)]
-    format: OutputFormat,
     #[command(flatten)]
     common: PlatformCommonArgs,
 }
@@ -91,9 +88,6 @@ pub(in crate::app) struct HnFetchArgs {
     /// under the system temporary directory.
     #[arg(long, value_name = "DIR")]
     content_dir: Option<PathBuf>,
-    /// `content` prints the discussion or the full text to stdout and writes no file.
-    #[arg(long, value_enum, default_value_t = ContentOutputFormat::Json)]
-    format: ContentOutputFormat,
     #[command(flatten)]
     common: PlatformCommonArgs,
 }
@@ -106,8 +100,6 @@ pub(in crate::app) struct HnStoriesArgs {
     /// Maximum items. The list has no cursor; it changes constantly.
     #[arg(long, default_value_t = 30, value_parser = clap::value_parser!(u16).range(1..=100))]
     limit: u16,
-    #[arg(long, value_enum, default_value_t = OutputFormat::Json)]
-    format: OutputFormat,
     #[command(flatten)]
     common: PlatformCommonArgs,
 }
@@ -217,16 +209,15 @@ pub(in crate::app) fn run(command: HnCommand) -> Result<CommandOutput, AppError>
 fn hn_search(arguments: HnSearchArgs) -> Result<CommandOutput, AppError> {
     let PlatformInput {
         request: input,
-        format,
         common,
     } = hn_search_input(arguments)?;
-    search(Platform::Hn, input, format, &common)
+    search(Platform::Hn, input, &common)
 }
 
 /// Builds the page a search asks for and checks its cross-field rules before any request.
 fn hn_search_input(
     arguments: HnSearchArgs,
-) -> Result<PlatformInput<PageInput<PlatformSearchRequest>, OutputFormat>, AppError> {
+) -> Result<PlatformInput<PageInput<PlatformSearchRequest>>, AppError> {
     let HnSearchArgs {
         query,
         sort,
@@ -239,7 +230,6 @@ fn hn_search_input(
         min_comments,
         limit,
         cursor,
-        format,
         common,
     } = arguments;
     let input = if let Some(cursor) = cursor {
@@ -266,7 +256,6 @@ fn hn_search_input(
     };
     Ok(PlatformInput {
         request: input,
-        format,
         common,
     })
 }
@@ -274,11 +263,10 @@ fn hn_search_input(
 fn hn_fetch(arguments: HnFetchArgs) -> Result<CommandOutput, AppError> {
     let ContentInput {
         request,
-        format,
         content_dir,
         common,
     } = hn_fetch_input(arguments)?;
-    fetch(Platform::Hn, request, format, content_dir, &common)
+    fetch(Platform::Hn, request, content_dir, &common)
 }
 
 /// Reads the item ref before any request.
@@ -287,7 +275,6 @@ fn hn_fetch_input(arguments: HnFetchArgs) -> Result<ContentInput<PlatformFetchRe
         reference,
         depth,
         content_dir,
-        format,
         common,
     } = arguments;
     let reference = PlatformRef::parse(Platform::Hn, &reference)
@@ -295,7 +282,6 @@ fn hn_fetch_input(arguments: HnFetchArgs) -> Result<ContentInput<PlatformFetchRe
     let request = PlatformFetchRequest::new(reference, depth.into());
     Ok(ContentInput {
         request,
-        format,
         content_dir,
         common,
     })
@@ -305,7 +291,6 @@ fn hn_stories(arguments: HnStoriesArgs) -> Result<CommandOutput, AppError> {
     let HnStoriesArgs {
         list,
         limit,
-        format,
         common,
     } = arguments;
     let request = HnStoriesRequest {
@@ -333,8 +318,6 @@ fn hn_stories(arguments: HnStoriesArgs) -> Result<CommandOutput, AppError> {
     Ok(CommandOutput::HnStories {
         result,
         presentation: Presentation {
-            format,
-            output: common.output.target(),
             verbose: common.verbose,
             attempt_log,
         },

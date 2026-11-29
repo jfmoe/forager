@@ -6,85 +6,6 @@ use crate::support::main_search_samples::{answer_with, completed_events, failed_
 use crate::support::{Fixture, Response, RunEnvironment, record_files, request_json};
 
 #[test]
-fn search_formats_content_and_markdown_and_marks_json_tee_failures() {
-    let body = completed_body(
-        concat!(
-            "<think>hidden</think>\n",
-            "Rendered answer\n\n",
-            "References:\n",
-            "- [Text source](https://example.test/text)"
-        ),
-        "Rendered source",
-    );
-    let fixture = Fixture::start_sequence(vec![
-        Response::new(200, "text/event-stream", &body),
-        Response::new(200, "text/event-stream", &body),
-        Response::new(200, "text/event-stream", &body),
-    ]);
-    let environment = RunEnvironment::new(&search_config(&fixture.url, false));
-    fs::create_dir_all(&environment.state_dir).expect("create state directory");
-    let markdown_tee = environment.state_dir.join("result.md");
-    let markdown_tee_argument = markdown_tee.to_string_lossy().into_owned();
-
-    let markdown = environment.run(&[
-        "search",
-        "Markdown",
-        "--capabilities",
-        "none",
-        "--format",
-        "markdown",
-        "--output",
-        &markdown_tee_argument,
-    ]);
-    let content = environment.run(&[
-        "search",
-        "Content",
-        "--capabilities",
-        "none",
-        "--format",
-        "content",
-    ]);
-    let invalid_output = environment.state_dir.to_string_lossy().into_owned();
-    let failed_tee = environment.run(&[
-        "search",
-        "JSON",
-        "--capabilities",
-        "none",
-        "--output",
-        &invalid_output,
-    ]);
-    let failed_payload: Value =
-        serde_json::from_slice(&failed_tee.stdout).expect("parse failed tee JSON");
-
-    assert_eq!(markdown.status.code(), Some(0));
-    assert!(String::from_utf8_lossy(&markdown.stdout).contains("## Primary Sources"));
-    assert!(String::from_utf8_lossy(&markdown.stdout).contains("[Text source]"));
-    assert_eq!(
-        fs::read(&markdown_tee).expect("read markdown tee"),
-        markdown.stdout
-    );
-    assert_eq!(
-        (content.status.code(), content.stdout.as_slice()),
-        (Some(0), &b"Rendered answer\n"[..])
-    );
-    assert_eq!(
-        (
-            failed_tee.status.code(),
-            &failed_payload["answer"],
-            &failed_payload["output_status"],
-            String::from_utf8_lossy(&failed_tee.stderr).contains("cannot write output"),
-        ),
-        (
-            Some(3),
-            &Value::String("Rendered answer".into()),
-            &Value::String("failed".into()),
-            true,
-        )
-    );
-    fixture.finish_all();
-}
-
-#[test]
 fn a_search_with_the_journal_off_writes_no_journal() {
     let fixture = Fixture::start(
         200,
@@ -100,16 +21,12 @@ fn a_search_with_the_journal_off_writes_no_journal() {
     assert_eq!(
         (
             output.status.code(),
-            &payload["journal_status"],
-            &payload["journal_ref"],
+            &payload["ok"],
+            payload.get("journal_status"),
+            payload.get("journal_ref"),
             environment.state_dir.join("forager/journal").exists(),
         ),
-        (
-            Some(0),
-            &Value::String("disabled".into()),
-            &Value::Null,
-            false
-        ),
+        (Some(0), &Value::Bool(true), None, None, false),
         "stderr: {}",
         String::from_utf8_lossy(&output.stderr)
     );
@@ -141,15 +58,21 @@ fn search_journals_each_success_and_failure_terminal_once() {
     assert_eq!(
         (
             success.status.code(),
-            &success_payload["journal_status"],
+            success_payload["journal_ref"].is_string(),
+            success_payload.get("journal_status"),
             failure.status.code(),
-            &failure_payload["journal_status"],
+            &failure_payload["error"]["code"],
+            failure_payload["journal_ref"].is_string(),
+            failure_payload.get("journal_status"),
         ),
         (
             Some(0),
-            &Value::String("written".into()),
+            true,
+            None,
             Some(4),
-            &Value::String("written".into()),
+            &Value::String("runtime".into()),
+            true,
+            None,
         )
     );
     let journal_dir = environment.state_dir.join("forager/journal");
@@ -229,14 +152,24 @@ fn search_resolves_relative_journal_directories_from_the_config_directory() {
     let output = environment.run(&["search", "Relative", "--capabilities", "none"]);
     let payload: Value = serde_json::from_slice(&output.stdout).expect("parse JSON stdout");
 
+    let records = record_files(&environment.config_dir.join("records"));
     assert_eq!(
-        (output.status.code(), &payload["journal_status"]),
-        (Some(0), &Value::String("written".into()))
+        (
+            output.status.code(),
+            payload["journal_ref"]
+                .as_str()
+                .and_then(|reference| std::path::Path::new(reference).file_name())
+                .map(ToOwned::to_owned),
+        ),
+        (
+            Some(0),
+            records
+                .first()
+                .and_then(|record| record.file_name())
+                .map(ToOwned::to_owned)
+        )
     );
-    assert_eq!(
-        record_files(&environment.config_dir.join("records")).len(),
-        1
-    );
+    assert_eq!(records.len(), 1);
     fixture.finish();
 }
 
@@ -254,15 +187,11 @@ fn search_canary_exempts_answer_content_but_redacts_protected_outputs() {
     );
     let config = search_config(&main.url, true).replace("xai-key", secret);
     let environment = RunEnvironment::new(&config);
-    let tee = environment.state_dir.join("result.json");
-    let tee_argument = tee.to_string_lossy().into_owned();
 
     let output = environment.run(&[
         "search",
         &format!("Canary https://example.test/query?token={query_secret}"),
         "--verbose",
-        "--output",
-        &tee_argument,
     ]);
     let payload: Value = serde_json::from_slice(&output.stdout).expect("parse verbose JSON");
     assert_eq!(
@@ -286,9 +215,12 @@ fn search_canary_exempts_answer_content_but_redacts_protected_outputs() {
         })
         .expect("journal record");
 
-    let tee_payload: Value =
-        serde_json::from_slice(&fs::read(&tee).expect("read tee")).expect("parse tee JSON");
-    assert_eq!(tee_payload, payload);
+    assert!(
+        !serde_json::to_string(&payload)
+            .expect("encode payload")
+            .contains(query_secret),
+        "stdout leaked the query canary"
+    );
     assert_eq!(
         &journal["result"]["answer"],
         &Value::String(format!("answer with {secret}"))

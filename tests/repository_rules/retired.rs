@@ -36,6 +36,13 @@ pub const RETIRED: &[&str] = &[
     "capability-vocabulary.json",
     "references/cli.md",
     "references/platforms.md",
+    "--format",
+    "--output",
+    "--receipt",
+    "output_status",
+    "output_error",
+    "by_kind",
+    "providers_truncated",
 ];
 
 /// Paths where a retired identifier legitimately appears, each with its reason. A `*` matches
@@ -43,6 +50,10 @@ pub const RETIRED: &[&str] = &[
 pub const ALLOWED: &[(&str, &str)] = &[
     ("docs/adr/*", "ADRs record what was retired and why"),
     ("tests/repository_rules/retired.rs", "this list"),
+    (
+        ".github/workflows/release.yml",
+        "cargo-dist's own `--output-format` option",
+    ),
 ];
 
 pub fn allowed(path: &str) -> bool {

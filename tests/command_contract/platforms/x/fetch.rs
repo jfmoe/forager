@@ -4,30 +4,44 @@
 use crate::support::main_search_samples::completed;
 use crate::support::samples::sample_json;
 use crate::support::x::config;
-use crate::support::{Fixture, RunEnvironment};
+use serde_json::json;
+
+use crate::support::{Fixture, RunEnvironment, payload};
 
 const KEY: &str = "test-xai-key-a";
 const ROOT: &str = "x:2110126570233094527";
 
 #[test]
-fn content_format_prints_the_thread_as_markdown() {
+fn a_fetch_prints_the_post_with_its_thread() {
     let fixture = Fixture::start_sequence(vec![completed(&sample_json("xai/x-thread.json"))]);
     let environment = RunEnvironment::new(&config(&fixture.url, &[KEY]));
 
-    let output = environment.run(&["platform", "x", "fetch", ROOT, "--format", "content"]);
+    let output = environment.run(&["platform", "x", "fetch", ROOT]);
     fixture.finish_all();
-    let stdout = String::from_utf8_lossy(&output.stdout);
+    let payload = payload(&output);
+    let thread = payload["thread"].as_array().cloned().unwrap_or_default();
 
     assert_eq!(
         (
             output.status.code(),
-            stdout
-                .starts_with("- **@SpaceX** (root, 2026-10-13T21:52:33Z) `x:2110126570233094527`"),
-            stdout.contains(
-                "- **@example_fan3** (reply, 2026-10-13T22:41:44Z) `x:2110138949233267915`\n\n  Nice!"
-            ),
+            &payload["ok"],
+            &thread[0]["ref"],
+            &thread[0]["author_handle"],
+            &thread[0]["role"],
+            thread
+                .iter()
+                .any(|post| post["author_handle"] == "example_fan3"
+                    && post["role"] == "reply"
+                    && post["text"] == "Nice!"),
         ),
-        (Some(0), true, true),
-        "stdout: {stdout}"
+        (
+            Some(0),
+            &json!(true),
+            &json!(ROOT),
+            &json!("SpaceX"),
+            &json!("root"),
+            true,
+        ),
+        "{payload}"
     );
 }

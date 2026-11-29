@@ -39,7 +39,8 @@ const DETACH_LIMIT: Duration = Duration::from_secs(15);
 /// Why a browser setup command failed.
 #[derive(Debug)]
 pub(crate) enum SetupFailure {
-    /// The browser to launch cannot be found; a preflight failure.
+    /// No browser can run: the one to launch cannot be found, or the host has no package to
+    /// install; a preflight failure.
     Config(String),
     /// The command started and failed, with the error kind its exit code follows.
     Failed(AttemptFailure),
@@ -126,16 +127,17 @@ pub(crate) trait Unpack {
 ///
 /// # Errors
 ///
-/// Returns Runtime when the host has no package or no cache directory, when the download does
-/// not match its SHA256, or when unpacking fails; Network when the download fails; Timeout when
-/// the deadline passes first.
+/// Returns Config when the host has no package, so no Managed Browser can run on it; Runtime
+/// when there is no cache directory, when the download does not match its SHA256, or when
+/// unpacking fails; Network when the download fails; Timeout when the deadline passes first.
 pub(crate) async fn install(
     client: &Client,
     deadline: Deadline,
     progress: &mut dyn FnMut(&str),
 ) -> Result<Installed, SetupFailure> {
-    let package = managed_browser::host_package()
-        .ok_or_else(|| runtime(managed_browser::LocateError::NoHostPackage.to_string()))?;
+    let package = managed_browser::host_package().ok_or_else(|| {
+        SetupFailure::Config(managed_browser::LocateError::NoHostPackage.to_string())
+    })?;
     let cache = crate::cache_dir::cache_directory()
         .ok_or_else(|| runtime(managed_browser::LocateError::NoCacheDirectory.to_string()))?;
     let install_directory = managed_browser::install_directory(&cache);

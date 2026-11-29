@@ -1,6 +1,8 @@
 use super::{
     PlatformPreflightError, RouteCandidate, RoutePlan, plan_cursor_search, plan_routes, plan_search,
 };
+use serde_json::{Value, json};
+
 use crate::catalog::{self, PlatformOperation, ProviderId};
 use crate::config::{RuntimeConfig, runtime_config_from_toml};
 use crate::page_cursor::{self, PagedRequest as _};
@@ -203,48 +205,83 @@ fn plan_youtube_full_text(
     )
 }
 
-const YOUTUBE_WEB_ADDED: &str = r#"`forager config set platforms.youtube.order '["youtube_api", "youtube_web", "gemini_api"]'`"#;
+const YOUTUBE_WEB_ADDED: &str =
+    r#"forager config set platforms.youtube.order '["youtube_api", "youtube_web", "gemini_api"]'"#;
+
+/// The opt-in refusal planning answered with, as `(message, platform, route, steps)`.
+fn refusal(result: Result<RoutePlan<()>, PlatformPreflightError>) -> (String, Value) {
+    let Some(PlatformPreflightError::OptIn { message, refusal }) = result.err() else {
+        panic!("expected an opt-in refusal");
+    };
+    let mut refusal = serde_json::to_value(refusal).expect("refusal JSON");
+    let risk = refusal
+        .as_object_mut()
+        .and_then(|fields| fields.remove("risk"))
+        .and_then(|risk| risk.as_str().map(ToOwned::to_owned))
+        .unwrap_or_default();
+    assert!(risk.contains("off by default"), "{risk}");
+    (message, refusal)
+}
 
 #[test]
-fn options_only_an_omitted_opt_in_route_supports_name_the_order_that_adds_it() {
-    let result = plan_youtube_full_text(&[
+fn options_only_an_omitted_opt_in_route_supports_are_its_opt_in_refusal() {
+    let (message, refusal) = refusal(plan_youtube_full_text(&[
         candidate(ProviderId::YoutubeApi, true),
         candidate(ProviderId::GeminiApi, true),
-    ]);
+    ]));
 
-    let Some(PlatformPreflightError::Argument(message)) = result.err() else {
-        panic!("expected an argument error");
-    };
-    assert!(
-        message.starts_with(
-            "no configured youtube route supports the requested options (configured routes: youtube_api): youtube_api does not serve captions; youtube_web reads"
-        ) && message.ends_with(YOUTUBE_WEB_ADDED),
-        "{message}"
+    assert_eq!(
+        (message.as_str(), refusal),
+        (
+            "no configured youtube route supports the requested options (configured routes: youtube_api): youtube_api does not serve captions; only youtube_web serves it, and it is off until the user enables it",
+            json!({"platform": "youtube", "route": "youtube_web", "enable_steps": [YOUTUBE_WEB_ADDED]}),
+        )
     );
 }
 
 #[test]
-fn an_order_without_configured_routes_names_the_order_that_adds_the_opt_in_route() {
-    let result = plan_youtube_full_text(&[
+fn an_order_whose_keyless_routes_could_not_serve_the_request_is_the_opt_in_refusal() {
+    let (message, refusal) = refusal(plan_youtube_full_text(&[
         candidate(ProviderId::YoutubeApi, false),
         candidate(ProviderId::GeminiApi, true),
-    ]);
+    ]));
+
+    assert_eq!(
+        (message.as_str(), &refusal["route"]),
+        (
+            "platforms.youtube.order has no enabled route for youtube fetch; only youtube_web serves it, and it is off until the user enables it",
+            &json!("youtube_web"),
+        )
+    );
+}
+
+#[test]
+fn a_keyless_route_that_could_serve_the_request_is_a_configuration_error_naming_the_opt_in_route() {
+    let result = plan_routes(
+        PlatformOperation::Fetch.as_str(),
+        Platform::Youtube,
+        "platforms.youtube.order",
+        catalog::YOUTUBE.routes(PlatformOperation::Fetch),
+        &[candidate(ProviderId::YoutubeApi, false)],
+        None,
+        |_| Some(Ok(())),
+    );
 
     let Some(PlatformPreflightError::Config(message)) = result.err() else {
         panic!("expected a configuration error");
     };
     assert!(
         message.starts_with(
-            "platforms.youtube.order has no configured route for youtube fetch; set providers.youtube_api.keys; youtube_web reads"
-        ) && message.ends_with(YOUTUBE_WEB_ADDED),
+            "platforms.youtube.order has no configured route for youtube fetch; set providers.youtube_api.keys; to use youtube_web, run `forager config set platforms.youtube.order"
+        ),
         "{message}"
     );
 }
 
-fn empty_order_message(platform: Platform) -> String {
+fn empty_order_refusal(platform: Platform) -> (String, Value) {
     let catalog = catalog::platform(platform);
     let order_key = format!("platforms.{platform}.order");
-    let result = plan_routes::<()>(
+    refusal(plan_routes::<()>(
         PlatformOperation::Search.as_str(),
         platform,
         &order_key,
@@ -252,25 +289,41 @@ fn empty_order_message(platform: Platform) -> String {
         &[],
         None,
         |_| Some(Ok(())),
-    );
-    let Some(PlatformPreflightError::Config(message)) = result.err() else {
-        panic!("expected a configuration error");
-    };
-    message
+    ))
 }
 
 #[test]
-fn an_empty_order_gives_each_browser_route_its_steps_and_its_account_risk() {
-    let reddit = empty_order_message(Platform::Reddit);
-    let xiaohongshu = empty_order_message(Platform::Xiaohongshu);
+fn an_empty_order_refuses_each_browser_platform_with_its_browser_steps() {
+    let refusals = [Platform::Reddit, Platform::Xiaohongshu].map(empty_order_refusal);
 
     assert_eq!(
-        reddit,
-        "platforms.reddit.order has no configured route for reddit search; to use reddit_browser, run `forager browser install`, run `forager browser login reddit` and log in, then add `reddit_browser` to platforms.reddit.order. reddit_browser reads Reddit in a browser logged into your account, which Reddit's User Agreement does not allow for automated access, so it is off by default; its risk falls on the Reddit account you log in with, not your egress IP"
-    );
-    assert_eq!(
-        xiaohongshu,
-        "platforms.xiaohongshu.order has no configured route for xiaohongshu search; to use xiaohongshu_browser, run `forager browser install`, run `forager browser login xiaohongshu` and log in, then add `xiaohongshu_browser` to platforms.xiaohongshu.order. xiaohongshu_browser reads Xiaohongshu in a browser logged into your account, which Xiaohongshu forbids for crawlers, so it is off by default; its risk falls on the Xiaohongshu account you log in with, which the site may rate-limit or block"
+        refusals,
+        [
+            (
+                "platforms.reddit.order has no enabled route for reddit search; only reddit_browser serves it, and it is off until the user enables it".to_owned(),
+                json!({
+                    "platform": "reddit",
+                    "route": "reddit_browser",
+                    "enable_steps": [
+                        "forager browser install",
+                        "forager browser login reddit",
+                        r#"forager config set platforms.reddit.order '["reddit_browser"]'"#,
+                    ],
+                }),
+            ),
+            (
+                "platforms.xiaohongshu.order has no enabled route for xiaohongshu search; only xiaohongshu_browser serves it, and it is off until the user enables it".to_owned(),
+                json!({
+                    "platform": "xiaohongshu",
+                    "route": "xiaohongshu_browser",
+                    "enable_steps": [
+                        "forager browser install",
+                        "forager browser login xiaohongshu",
+                        r#"forager config set platforms.xiaohongshu.order '["xiaohongshu_browser"]'"#,
+                    ],
+                }),
+            ),
+        ]
     );
 }
 

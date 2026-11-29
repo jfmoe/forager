@@ -43,7 +43,7 @@ forager setup
 Check the configuration and provider status:
 
 ```sh
-forager doctor --format markdown
+forager doctor
 ```
 
 The configuration is written to `~/.config/forager/config.toml` by default and respects `XDG_CONFIG_HOME`. View and change it with:
@@ -51,6 +51,7 @@ The configuration is written to `~/.config/forager/config.toml` by default and r
 ```sh
 forager config path
 forager config list
+forager config list providers.exa --changed
 forager config set providers.exa.keys '["YOUR_API_KEY"]'
 ```
 
@@ -59,24 +60,25 @@ forager config set providers.exa.keys '["YOUR_API_KEY"]'
 Ordinary search:
 
 ```sh
-forager search "latest progress on Rust async drop" --format markdown
+forager search "latest progress on Rust async drop"
 ```
 
 Declare the capabilities the caller needs:
 
 ```sh
 forager search "what changed in the OpenAI API recently" \
-  --capabilities docs_search,web_search \
-  --format markdown
+  --capabilities docs_search,web_search
 ```
 
 Read a known web page:
 
 ```sh
-forager fetch https://doc.rust-lang.org/cargo/ --format markdown
+forager fetch https://doc.rust-lang.org/cargo/
 ```
 
-`fetch` reads URLs and PDFs through the configured Web Fetch chain, and on success returns only provider-independent Markdown; diagnostics and provider attempts are kept out of the body.
+`fetch` reads URLs and PDFs through the configured Web Fetch chain; the page body is provider-independent Markdown, and provider attempts are kept out of it.
+
+Every command prints one JSON object on stdout, so `jq` reads any of them. A success carries `"ok": true` and the command's fields; a failure carries `"ok": false` and an `error` with its `code`, `exit_code`, `message`, a `hint` when forager knows the next step, and the `causes` reported by each provider that failed. Only `--help` and `--version` print text.
 
 See every command:
 

@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use std::fs;
 
 use crate::support::doctor::{SHALLOW_PROVIDERS, reachable_responses, shallow_config};
-use crate::support::{Fixture, RunEnvironment, object_keys};
+use crate::support::{Fixture, RunEnvironment, object_keys, payload};
 
 /// The providers of a doctor report that `field` marks true.
 fn providers_where<'a>(payload: &'a Value, field: &str) -> Vec<&'a str> {
@@ -26,7 +26,7 @@ fn providers_where<'a>(payload: &'a Value, field: &str) -> Vec<&'a str> {
 }
 
 #[test]
-fn shallow_doctor_reports_all_registry_providers_and_reuses_the_config_list_view() {
+fn shallow_doctor_reports_all_registry_providers_with_their_key_sources_and_no_configuration() {
     let fixture = Fixture::start_sequence(reachable_responses(SHALLOW_PROVIDERS.len()));
     let environment = RunEnvironment::new(&shallow_config(&format!(
         "{}?token=url-secret",
@@ -54,7 +54,7 @@ fn shallow_doctor_reports_all_registry_providers_and_reuses_the_config_list_view
                 .iter()
                 .map(|provider| provider["provider"].as_str().expect("provider name"))
                 .collect::<std::collections::BTreeSet<_>>(),
-            &payload["config"],
+            payload.get("config"),
             providers_where(&payload, "reachable")
                 .into_iter()
                 .collect::<std::collections::BTreeSet<_>>(),
@@ -67,8 +67,10 @@ fn shallow_doctor_reports_all_registry_providers_and_reuses_the_config_list_view
             Some(0),
             &Value::String("shallow".into()),
             &Value::Bool(true),
-            object_keys(&config["providers"]).into_iter().collect(),
-            &config,
+            object_keys(&config["config"]["providers"])
+                .into_iter()
+                .collect(),
+            None,
             SHALLOW_PROVIDERS
                 .iter()
                 .map(|(provider, _)| *provider)
@@ -104,13 +106,18 @@ fn doctor_provider_rejects_values_outside_the_compiled_registry() {
     let environment = RunEnvironment::new("");
 
     let output = environment.run(&["doctor", "--provider", "not_a_provider"]);
+    let payload = payload(&output);
 
-    assert_eq!(output.status.code(), Some(2));
-    assert_eq!(String::from_utf8_lossy(&output.stdout), "");
-    assert!(
-        String::from_utf8_lossy(&output.stderr).contains("invalid provider"),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
+    assert_eq!(
+        (
+            output.status.code(),
+            &payload["error"]["code"],
+            payload["error"]["message"]
+                .as_str()
+                .is_some_and(|message| message.contains("invalid provider")),
+        ),
+        (Some(2), &json!("argument"), true),
+        "{payload}"
     );
 }
 
@@ -127,8 +134,8 @@ fn one_provider_doctor_reports_missing_credentials_as_a_json_config_failure() {
             &payload["mode"],
             &payload["ok"],
             &payload["configured"],
-            &payload["error_kind"],
-            &payload["message"],
+            &payload["error"]["code"],
+            &payload["error"]["message"],
         ),
         (
             Some(3),
@@ -139,35 +146,6 @@ fn one_provider_doctor_reports_missing_credentials_as_a_json_config_failure() {
             &json!("providers.exa.keys has no configured credentials"),
         )
     );
-}
-
-#[test]
-fn doctor_markdown_preserves_the_json_status_and_effective_configuration() {
-    let environment = RunEnvironment::new(&shallow_config("http://127.0.0.1:9"));
-
-    let json_output = environment.run(&["doctor", "--offline"]);
-    let markdown_output = environment.run(&["doctor", "--offline", "--format", "markdown"]);
-    let payload: Value = serde_json::from_slice(&json_output.stdout).expect("parse doctor JSON");
-    let markdown = String::from_utf8(markdown_output.stdout).expect("UTF-8 markdown");
-    let config = serde_json::to_string_pretty(&payload["config"]).expect("render config");
-
-    assert_eq!(
-        (json_output.status.code(), markdown_output.status.code()),
-        (Some(0), Some(0))
-    );
-    assert!(markdown.contains("# forager doctor"), "{markdown}");
-    assert!(markdown.contains("ok: true"), "{markdown}");
-    assert!(
-        markdown.contains("exa: configured=true, key_count=1, source=file"),
-        "{markdown}"
-    );
-    assert!(
-        markdown.contains(&format!(
-            "## Effective configuration\n\n```json\n{config}\n```"
-        )),
-        "{markdown}"
-    );
-    assert!(!markdown.contains("exa-secret"));
 }
 
 #[test]
@@ -198,19 +176,15 @@ fn shallow_doctor_probes_reachability_with_get_requests() {
 
 #[test]
 fn shallow_doctor_reports_a_well_formed_but_dead_endpoint_as_unreachable() {
-    let fixture = Fixture::start_sequence(reachable_responses(2 * (SHALLOW_PROVIDERS.len() - 1)));
+    let fixture = Fixture::start_sequence(reachable_responses(SHALLOW_PROVIDERS.len() - 1));
     let config = shallow_config(&fixture.url).replace(
         &format!("[providers.xai]\nurl = {:?}", fixture.url),
         "[providers.xai]\nurl = \"http://127.0.0.1:9\"",
     );
     let environment = RunEnvironment::new(&config);
-    let markdown_environment = RunEnvironment::new(&config);
 
     let output = environment.run(&["doctor", "--timeout", "2"]);
-    let markdown_output =
-        markdown_environment.run(&["doctor", "--timeout", "2", "--format", "markdown"]);
     let payload: Value = serde_json::from_slice(&output.stdout).expect("parse doctor JSON");
-    let markdown = String::from_utf8(markdown_output.stdout).expect("UTF-8 markdown");
 
     assert_eq!(
         (
@@ -218,17 +192,18 @@ fn shallow_doctor_reports_a_well_formed_but_dead_endpoint_as_unreachable() {
             &payload["ok"],
             &payload["providers"][0]["provider"],
             &payload["providers"][0]["reachable"],
-            markdown_output.status.code(),
+            &payload["error"]["code"],
+            &payload["error"]["hint"],
         ),
         (
             Some(4),
             &Value::Bool(false),
             &Value::String("xai".into()),
             &Value::Bool(false),
-            Some(4),
+            &json!("network"),
+            &json!("run `forager doctor --provider xai` for its detail"),
         )
     );
-    assert!(markdown.contains("ok: false"), "{markdown}");
     fixture.finish_all();
 }
 
@@ -304,13 +279,18 @@ fn doctor_rejects_bad_configuration_before_any_probe() {
     let environment = RunEnvironment::new("[providers.exa]\nunknown = true\n");
 
     let output = environment.run(&["doctor", "--provider", "exa"]);
+    let payload = payload(&output);
 
-    assert_eq!(output.status.code(), Some(3));
-    assert_eq!(String::from_utf8_lossy(&output.stdout), "");
-    assert!(
-        String::from_utf8_lossy(&output.stderr).contains("unknown"),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
+    assert_eq!(
+        (
+            output.status.code(),
+            &payload["error"]["code"],
+            payload["error"]["message"]
+                .as_str()
+                .is_some_and(|message| message.contains("unknown")),
+        ),
+        (Some(3), &json!("config"), true),
+        "{payload}"
     );
 }
 

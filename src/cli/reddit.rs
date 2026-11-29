@@ -5,7 +5,6 @@ use std::path::PathBuf;
 use clap::{Args, Subcommand, ValueEnum};
 
 use super::{PageInput, PlatformCommonArgs, fetch, search};
-use crate::app::args::{ContentOutputFormat, OutputFormat};
 use crate::app::dispatch::{AppError, CommandOutput};
 use crate::types::{
     ContentDepth, Platform, PlatformFetchRequest, PlatformRef, PlatformSearchOptions,
@@ -41,8 +40,6 @@ pub(in crate::app) struct RedditSearchArgs {
     /// continue later.
     #[arg(long, default_value_t = 10, value_parser = clap::value_parser!(u16).range(1..=25))]
     limit: u16,
-    #[arg(long, value_enum, default_value_t = OutputFormat::Json)]
-    format: OutputFormat,
     #[command(flatten)]
     common: PlatformCommonArgs,
 }
@@ -60,9 +57,6 @@ pub(in crate::app) struct RedditFetchArgs {
     /// under the system temporary directory.
     #[arg(long, value_name = "DIR")]
     content_dir: Option<PathBuf>,
-    /// `content` prints the discussion or the full text to stdout and writes no file.
-    #[arg(long, value_enum, default_value_t = ContentOutputFormat::Json)]
-    format: ContentOutputFormat,
     #[command(flatten)]
     common: PlatformCommonArgs,
 }
@@ -147,7 +141,6 @@ fn reddit_search(arguments: RedditSearchArgs) -> Result<CommandOutput, AppError>
         sort,
         time,
         limit,
-        format,
         common,
     } = arguments;
     let options = RedditSearchOptions {
@@ -169,12 +162,7 @@ fn reddit_search(arguments: RedditSearchArgs) -> Result<CommandOutput, AppError>
         page: None,
     };
     request.validate().map_err(AppError::Argument)?;
-    search(
-        Platform::Reddit,
-        PageInput::Request(request),
-        format,
-        &common,
-    )
+    search(Platform::Reddit, PageInput::Request(request), &common)
 }
 
 fn reddit_fetch(arguments: RedditFetchArgs) -> Result<CommandOutput, AppError> {
@@ -182,11 +170,10 @@ fn reddit_fetch(arguments: RedditFetchArgs) -> Result<CommandOutput, AppError> {
         reference,
         depth,
         content_dir,
-        format,
         common,
     } = arguments;
     let reference = PlatformRef::parse(Platform::Reddit, &reference)
         .map_err(|error| AppError::Argument(error.to_string()))?;
     let request = PlatformFetchRequest::new(reference, depth.into());
-    fetch(Platform::Reddit, request, format, content_dir, &common)
+    fetch(Platform::Reddit, request, content_dir, &common)
 }

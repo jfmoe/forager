@@ -9,8 +9,7 @@ use serde::Serialize;
 
 use super::dispatch::{AppError, CommandOutput, NetworkDependencies};
 use crate::browser_setup::{self, SetupFailure};
-use crate::config::ConfigError;
-use crate::types::{Deadline, Platform};
+use crate::types::{Deadline, ErrorCode, ErrorReport, Platform};
 
 #[derive(Clone, Copy, Debug, Subcommand)]
 pub(super) enum BrowserCommand {
@@ -51,19 +50,33 @@ pub(super) fn run(command: BrowserCommand) -> Result<CommandOutput, AppError> {
 
 fn install(timeout: u64) -> Result<CommandOutput, AppError> {
     let dependencies = NetworkDependencies::load()?;
-    if let Some(path) = &dependencies.config.browser.path {
-        eprintln!(
+    let warning = dependencies.config.browser.path.as_ref().map(|path| {
+        format!(
             "browser.path is set, so browser commands launch {} instead of the Managed Browser",
             path.display()
-        );
-    }
+        )
+    });
     let deadline = Deadline::new(Duration::from_secs(timeout));
     let installed = dependencies.runtime.block_on(browser_setup::install(
         &dependencies.client,
         deadline,
         &mut |line| eprintln!("{line}"),
     ));
-    finish(installed)
+    finish(installed).map(|output| match output {
+        CommandOutput::Report {
+            fields,
+            mut warnings,
+            failure,
+        } => {
+            warnings.extend(warning);
+            CommandOutput::Report {
+                fields,
+                warnings,
+                failure,
+            }
+        }
+        other => other,
+    })
 }
 
 fn login(platform: Platform, timeout: u64) -> Result<CommandOutput, AppError> {
@@ -78,20 +91,39 @@ fn login(platform: Platform, timeout: u64) -> Result<CommandOutput, AppError> {
     finish(logged_in)
 }
 
-/// Renders a setup result: the result on stdout, a missing browser as a preflight config
-/// error, and any other failure as the thin failure payload the binary renders.
+/// Renders a setup result: the result, a browser that cannot run as `browser_not_ready`, and
+/// any other failure with the code of its kind.
 fn finish(result: Result<impl Serialize, SetupFailure>) -> Result<CommandOutput, AppError> {
     match result {
-        Ok(value) => Ok(CommandOutput::Text {
-            stdout: serde_json::to_string(&value)
-                .map_err(|error| AppError::Runtime(error.to_string()))?,
-            stderr: None,
-            exit_code: 0,
+        Ok(value) => CommandOutput::report(value),
+        Err(SetupFailure::Config(message)) => Err(AppError::BrowserNotReady(message)),
+        Err(SetupFailure::Failed(failure)) => Ok(CommandOutput::Report {
+            fields: serde_json::json!({}),
+            warnings: Vec::new(),
+            failure: Some(ErrorReport::new(
+                ErrorCode::from(failure.kind),
+                &failure.message,
+            )),
         }),
-        Err(SetupFailure::Config(message)) => Err(AppError::Config(ConfigError::Message(message))),
-        Err(SetupFailure::Failed(failure)) => Ok(CommandOutput::Failure {
-            kind: failure.kind,
-            message: failure.message,
-        }),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::finish;
+    use crate::app::AppError;
+    use crate::browser_setup::SetupFailure;
+
+    #[test]
+    fn a_browser_that_cannot_run_is_browser_not_ready_and_exits_three() {
+        let error = finish(Err::<(), _>(SetupFailure::Config(
+            "this host has no Managed Browser package".into(),
+        )))
+        .expect_err("a preflight failure");
+
+        assert!(
+            matches!(&error, AppError::BrowserNotReady(_)) && error.exit_code() == 3,
+            "{error:?}"
+        );
     }
 }

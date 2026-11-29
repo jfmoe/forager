@@ -70,6 +70,7 @@ fn a_question_reaches_gemini_with_the_video_after_the_metadata_check_and_the_ans
                 "gemini_api ask".to_owned(),
             ]),
             json!({
+                "ok": true,
                 "platform": "youtube",
                 "provider": "gemini_api",
                 "video": {

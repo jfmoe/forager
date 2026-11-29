@@ -1,5 +1,5 @@
 //! What a finished command leaves for Invocation Telemetry, and the write the binary's terminal
-//! function asks for once the exit code and the `--output` copy are settled.
+//! function asks for once the exit code is settled.
 
 use chrono::Utc;
 
@@ -17,8 +17,7 @@ impl CommandOutput {
     #[must_use]
     pub fn invocation(&self) -> Invocation {
         match self {
-            Self::Text { .. } => Invocation::default(),
-            Self::Failure { kind, .. } => Invocation::failed(&[], *kind),
+            Self::Report { .. } => Invocation::default(),
             Self::SearchPreflight { error, .. } => error.invocation(),
             Self::Search { result, .. } => match result {
                 Ok(outcome) => Invocation::succeeded(

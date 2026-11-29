@@ -259,12 +259,11 @@ fn opt_in(route: ProviderId) -> Option<&'static OptIn> {
     OPT_INS.iter().find(|opt_in| opt_in.route == route)
 }
 
-/// Says what a route that users must enable themselves risks and how to enable it with one
-/// `config set`, or `None` for any other provider. It suits an HTTP route; a browser route also
-/// needs the browser and a login first. `order` is the current value of `order_key`: the
-/// suggested order keeps it and places the route right after its last fetch route, so routes
-/// that only serve other operations keep working.
-pub(crate) fn config_set_hint(
+/// The `config set` command that enables a route that users must enable themselves, or `None`
+/// for any other provider. `order` is the current value of `order_key`: the suggested order
+/// keeps it and places the route right after its last fetch route, so routes that only serve
+/// other operations keep working.
+pub(crate) fn enable_order_command(
     route: ProviderId,
     order_key: &str,
     order: &[ProviderId],
@@ -281,10 +280,7 @@ pub(crate) fn config_set_hint(
         .map(|id| format!("\"{}\"", id.name()))
         .collect::<Vec<_>>()
         .join(", ");
-    Some(format!(
-        "{}. To enable it, run `forager config set {order_key} '[{names}]'`",
-        opt_in.risk
-    ))
+    Some(format!("forager config set {order_key} '[{names}]'"))
 }
 
 /// Returns the platform whose catalog lists `route`, whose Browser Profile a browser route uses.
@@ -307,15 +303,11 @@ pub(crate) fn platform(platform: Platform) -> PlatformCatalog {
 mod tests {
     use std::collections::BTreeSet;
 
-    use super::{PLATFORMS, ProviderId, config_set_hint, opt_in_risk};
+    use super::{PLATFORMS, ProviderId, enable_order_command, opt_in_risk};
 
     fn suggested_command(order: &[ProviderId]) -> String {
-        let hint = config_set_hint(ProviderId::YoutubeWeb, "platforms.youtube.order", order)
-            .expect("youtube_web is opt-in");
-        let (_, command) = hint
-            .rsplit_once("run ")
-            .unwrap_or_else(|| panic!("the hint names a command: {hint}"));
-        command.to_owned()
+        enable_order_command(ProviderId::YoutubeWeb, "platforms.youtube.order", order)
+            .expect("youtube_web is opt-in")
     }
 
     #[test]
@@ -340,7 +332,7 @@ mod tests {
     fn the_youtube_web_hint_keeps_the_order_and_adds_the_route_after_the_fetch_routes() {
         assert_eq!(
             suggested_command(&[ProviderId::YoutubeApi, ProviderId::GeminiApi]),
-            r#"`forager config set platforms.youtube.order '["youtube_api", "youtube_web", "gemini_api"]'`"#
+            r#"forager config set platforms.youtube.order '["youtube_api", "youtube_web", "gemini_api"]'"#
         );
     }
 
@@ -377,7 +369,7 @@ mod tests {
     fn the_youtube_web_hint_leads_an_order_without_fetch_routes() {
         assert_eq!(
             suggested_command(&[ProviderId::GeminiApi]),
-            r#"`forager config set platforms.youtube.order '["youtube_web", "gemini_api"]'`"#
+            r#"forager config set platforms.youtube.order '["youtube_web", "gemini_api"]'"#
         );
     }
 }

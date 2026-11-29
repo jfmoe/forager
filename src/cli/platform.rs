@@ -9,7 +9,6 @@ use chrono::NaiveDate;
 use clap::{Args, Subcommand, ValueEnum};
 use reqwest::Client;
 
-use super::args::{ContentOutputFormat, OutputArgs, OutputFormat};
 use super::dispatch::{
     AppError, CommandOutput, NetworkDependencies, Presentation, invocation_temp_dir,
     provider_attempt_log,
@@ -157,8 +156,6 @@ pub(super) struct ArxivSearchArgs {
     /// Opaque `next_cursor` from a previous page; it restores the complete original request.
     #[arg(long)]
     cursor: Option<String>,
-    #[arg(long, value_enum, default_value_t = OutputFormat::Json)]
-    format: OutputFormat,
     #[command(flatten)]
     common: PlatformCommonArgs,
 }
@@ -174,9 +171,6 @@ pub(super) struct ArxivFetchArgs {
     /// temporary directory.
     #[arg(long, value_name = "DIR")]
     content_dir: Option<PathBuf>,
-    /// `content` prints the full text (or the abstract) to stdout and writes no file.
-    #[arg(long, value_enum, default_value_t = ContentOutputFormat::Json)]
-    format: ContentOutputFormat,
     #[command(flatten)]
     common: PlatformCommonArgs,
 }
@@ -198,9 +192,6 @@ pub(super) struct SsrnFetchArgs {
     /// `metadata` returns the abstract too when Crossref has it; `abstract` requires it.
     #[arg(long, value_enum, default_value_t = SsrnDepthArg::Metadata)]
     depth: SsrnDepthArg,
-    /// `content` prints the abstract to stdout.
-    #[arg(long, value_enum, default_value_t = ContentOutputFormat::Json)]
-    format: ContentOutputFormat,
     #[command(flatten)]
     common: PlatformCommonArgs,
 }
@@ -210,8 +201,6 @@ struct PlatformCommonArgs {
     /// Whole-command deadline in seconds, including waits for the platform request window.
     #[arg(long, default_value_t = DEFAULT_TIMEOUT_SECONDS, value_parser = clap::value_parser!(u64).range(1..))]
     timeout: u64,
-    #[command(flatten)]
-    output: OutputArgs,
     /// Include every provider attempt, including skipped routes.
     #[arg(long)]
     verbose: bool,
@@ -386,16 +375,15 @@ pub(super) fn run(command: PlatformCommand) -> Result<CommandOutput, AppError> {
 fn arxiv_search(arguments: ArxivSearchArgs) -> Result<CommandOutput, AppError> {
     let PlatformInput {
         request: input,
-        format,
         common,
     } = arxiv_search_input(arguments)?;
-    search(Platform::Arxiv, input, format, &common)
+    search(Platform::Arxiv, input, &common)
 }
 
 /// The page an arXiv search asks for, checked before any configuration is read.
 fn arxiv_search_input(
     arguments: ArxivSearchArgs,
-) -> Result<PlatformInput<PageInput<PlatformSearchRequest>, OutputFormat>, AppError> {
+) -> Result<PlatformInput<PageInput<PlatformSearchRequest>>, AppError> {
     let ArxivSearchArgs {
         query,
         categories,
@@ -406,7 +394,6 @@ fn arxiv_search_input(
         sort,
         limit,
         cursor,
-        format,
         common,
     } = arguments;
     let input = if let Some(cursor) = cursor {
@@ -430,7 +417,6 @@ fn arxiv_search_input(
     };
     Ok(PlatformInput {
         request: input,
-        format,
         common,
     })
 }
@@ -442,17 +428,15 @@ enum PageInput<R> {
 }
 
 /// A platform command's arguments, checked before any request: what the command asks its
-/// route, how its output is rendered, and the options every platform command shares.
-struct PlatformInput<R, F> {
+/// route, and the options every platform command shares.
+struct PlatformInput<R> {
     request: R,
-    format: F,
     common: PlatformCommonArgs,
 }
 
-/// A [`PlatformInput`] whose content can be written to a directory as well as printed.
+/// A [`PlatformInput`] whose content is written to a directory.
 struct ContentInput<R> {
     request: R,
-    format: ContentOutputFormat,
     content_dir: Option<PathBuf>,
     common: PlatformCommonArgs,
 }
@@ -460,7 +444,6 @@ struct ContentInput<R> {
 fn search(
     platform: Platform,
     input: PageInput<PlatformSearchRequest>,
-    format: OutputFormat,
     common: &PlatformCommonArgs,
 ) -> Result<CommandOutput, AppError> {
     run_page(
@@ -470,14 +453,12 @@ fn search(
             PageInput::Cursor(cursor) => platform_chain::plan_cursor_search(config, &cursor),
         },
         platform_chain::run_search,
-        format,
         common,
     )
 }
 
 fn scholar_cited_by(
     input: PageInput<ScholarCitedByRequest>,
-    format: OutputFormat,
     common: &PlatformCommonArgs,
 ) -> Result<CommandOutput, AppError> {
     run_page(
@@ -491,7 +472,6 @@ fn scholar_cited_by(
             }
         },
         platform_operation::run_cited_by,
-        format,
         common,
     )
 }
@@ -504,7 +484,6 @@ fn run_page<Plan, Page>(
         &PlatformRoutesRuntimeConfig,
     ) -> Result<Plan, PlatformPreflightError>,
     run: impl FnOnce(Plan, Client, RetryPolicy, Deadline) -> Page,
-    format: OutputFormat,
     common: &PlatformCommonArgs,
 ) -> Result<CommandOutput, AppError>
 where
@@ -528,8 +507,6 @@ where
     Ok(CommandOutput::PlatformSearch {
         result,
         presentation: Presentation {
-            format,
-            output: common.output.target(),
             verbose: common.verbose,
             attempt_log,
         },
@@ -539,7 +516,6 @@ where
 /// Plans the comments read over the request platform's configuration and runs it.
 fn comments(
     request: PlatformCommentsRequest,
-    format: OutputFormat,
     common: &PlatformCommonArgs,
 ) -> Result<CommandOutput, AppError> {
     let dependencies = NetworkDependencies::load()?;
@@ -563,8 +539,6 @@ fn comments(
     Ok(CommandOutput::PlatformComments {
         result,
         presentation: Presentation {
-            format,
-            output: common.output.target(),
             verbose: common.verbose,
             attempt_log,
         },
@@ -574,7 +548,6 @@ fn comments(
 /// Plans the ask over the request platform's configuration and runs it.
 fn ask(
     request: PlatformAskRequest,
-    format: OutputFormat,
     common: &PlatformCommonArgs,
 ) -> Result<CommandOutput, AppError> {
     let platform = request.platform();
@@ -595,11 +568,8 @@ fn ask(
         answer.attempts()
     });
     Ok(CommandOutput::PlatformAsk {
-        platform,
         result,
         presentation: Presentation {
-            format,
-            output: common.output.target(),
             verbose: common.verbose,
             attempt_log,
         },
@@ -610,6 +580,7 @@ fn preflight_error(error: PlatformPreflightError) -> AppError {
     match error {
         PlatformPreflightError::Argument(message) => AppError::Argument(message),
         PlatformPreflightError::Config(message) => AppError::Config(ConfigError::Message(message)),
+        PlatformPreflightError::OptIn { message, refusal } => AppError::OptIn { message, refusal },
     }
 }
 
@@ -618,48 +589,37 @@ fn arxiv_fetch(arguments: ArxivFetchArgs) -> Result<CommandOutput, AppError> {
         reference,
         depth,
         content_dir,
-        format,
         common,
     } = arguments;
     let reference = PlatformRef::parse(Platform::Arxiv, &reference)
         .map_err(|error| AppError::Argument(error.to_string()))?;
     let request = PlatformFetchRequest::new(reference, depth.into());
-    fetch(Platform::Arxiv, request, format, content_dir, &common)
+    fetch(Platform::Arxiv, request, content_dir, &common)
 }
 
 fn ssrn_fetch(arguments: SsrnFetchArgs) -> Result<CommandOutput, AppError> {
-    let PlatformInput {
-        request,
-        format,
-        common,
-    } = ssrn_fetch_input(arguments)?;
-    fetch(Platform::Ssrn, request, format, None, &common)
+    let PlatformInput { request, common } = ssrn_fetch_input(arguments)?;
+    fetch(Platform::Ssrn, request, None, &common)
 }
 
 /// Reads the paper ref before any request.
 fn ssrn_fetch_input(
     arguments: SsrnFetchArgs,
-) -> Result<PlatformInput<PlatformFetchRequest, ContentOutputFormat>, AppError> {
+) -> Result<PlatformInput<PlatformFetchRequest>, AppError> {
     let SsrnFetchArgs {
         reference,
         depth,
-        format,
         common,
     } = arguments;
     let reference = PlatformRef::parse(Platform::Ssrn, &reference)
         .map_err(|error| AppError::Argument(error.to_string()))?;
     let request = PlatformFetchRequest::new(reference, depth.into());
-    Ok(PlatformInput {
-        request,
-        format,
-        common,
-    })
+    Ok(PlatformInput { request, common })
 }
 
 fn fetch(
     platform: Platform,
     request: PlatformFetchRequest,
-    format: ContentOutputFormat,
     content_dir: Option<PathBuf>,
     common: &PlatformCommonArgs,
 ) -> Result<CommandOutput, AppError> {
@@ -681,7 +641,7 @@ fn fetch(
     ));
     let result = result.and_then(|fetched| {
         let file_name = content_file_name(&fetched.item.reference);
-        deliver(fetched, format, content_dir, &file_name)
+        deliver(fetched, content_dir, &file_name)
     });
     let attempt_log = provider_attempt_log(dependencies.config.log_level, &result, |fetched| {
         &fetched.attempts
@@ -689,27 +649,20 @@ fn fetch(
     Ok(CommandOutput::PlatformFetch {
         result: Box::new(result),
         presentation: Presentation {
-            format,
-            output: common.output.target(),
             verbose: common.verbose,
             attempt_log,
         },
     })
 }
 
-/// Delivers a fetched full text. The content format prints it and writes no file; every other
-/// format writes it to the Markdown file `file_name` in `content_dir`, or in the invocation's
-/// temporary directory when none is given. A write failure is Runtime and never falls back to
-/// inline output.
+/// Delivers a fetched full text by writing it to the Markdown file `file_name` in
+/// `content_dir`, or in the invocation's temporary directory when none is given. A write
+/// failure is Runtime and never falls back to inline output.
 fn deliver(
     mut fetched: PlatformFetchResult,
-    format: ContentOutputFormat,
     content_dir: Option<PathBuf>,
     file_name: &str,
 ) -> Result<PlatformFetchResult, ProviderError> {
-    if format == ContentOutputFormat::Content {
-        return Ok(fetched);
-    }
     let Some(content) = fetched.content.as_mut() else {
         return Ok(fetched);
     };
@@ -740,7 +693,6 @@ fn content_file_name(reference: &PlatformRef) -> String {
 #[cfg(test)]
 mod tests {
     use super::{content_file_name, deliver, parse_date};
-    use crate::app::args::ContentOutputFormat;
     use crate::types::{
         AttemptErrorKind, ContentDepth, HnItemData, HnItemType, Platform, PlatformContent,
         PlatformFetchResult, PlatformItem, PlatformItemData, PlatformRef,
@@ -782,37 +734,12 @@ mod tests {
     }
 
     #[test]
-    fn the_content_format_writes_no_file_even_into_a_given_content_directory() {
-        let fetched = a_thread_with_its_full_text();
-        let content_dir = tempfile::tempdir().expect("content directory");
-
-        let delivered = deliver(
-            fetched,
-            ContentOutputFormat::Content,
-            Some(content_dir.path().to_path_buf()),
-            "hn-8863.md",
-        )
-        .expect("delivered");
-
-        assert_eq!(
-            (
-                delivered.content.and_then(|content| content.path),
-                std::fs::read_dir(content_dir.path())
-                    .expect("read content directory")
-                    .count()
-            ),
-            (None, 0)
-        );
-    }
-
-    #[test]
     fn a_full_text_that_cannot_be_written_is_a_runtime_failure() {
         let blocker = tempfile::NamedTempFile::new().expect("a file where the directory should be");
         let content_dir = blocker.path().join("threads");
 
         let error = deliver(
             a_thread_with_its_full_text(),
-            ContentOutputFormat::Json,
             Some(content_dir.clone()),
             "hn-8863.md",
         )
@@ -878,7 +805,6 @@ mod arxiv_tests {
         parse_platform,
     };
     use crate::app::AppError;
-    use crate::app::args::OutputFormat;
 
     const CURSOR: &str = "v1.arxiv_api.eyJxdWVyeSI6IngiLCJsaW1pdCI6Miwib3B0aW9ucyI6eyJwbGF0Zm9ybSI6ImFyeGl2In0sInBhZ2UiOiIyIn0";
 
@@ -966,25 +892,15 @@ mod arxiv_tests {
 
     #[test]
     fn a_cursor_takes_the_general_flags_and_names_the_page_to_run() {
-        let arguments = search_args(&[
-            "--cursor",
-            CURSOR,
-            "--timeout",
-            "30",
-            "--format",
-            "markdown",
-        ])
-        .expect("the parser accepts general flags beside a cursor");
+        let arguments = search_args(&["--cursor", CURSOR, "--timeout", "30"])
+            .expect("the parser accepts general flags beside a cursor");
 
         let input = arxiv_search_input(arguments).expect("a page to run");
         let PageInput::Cursor(cursor) = input.request else {
             panic!("a search with --cursor runs the page its cursor names");
         };
 
-        assert_eq!(
-            (cursor.as_str(), input.format, input.common.timeout),
-            (CURSOR, OutputFormat::Markdown, 30)
-        );
+        assert_eq!((cursor.as_str(), input.common.timeout), (CURSOR, 30));
     }
 }
 

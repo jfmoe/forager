@@ -4,7 +4,6 @@ use chrono::NaiveDate;
 use clap::{Args, Subcommand, ValueEnum};
 
 use super::{PageInput, PlatformCommonArgs, PlatformInput, ask, fetch, parse_date, search};
-use crate::app::args::{ContentOutputFormat, OutputFormat};
 use crate::app::dispatch::{AppError, CommandOutput};
 use crate::types::{
     ContentDepth, Platform, PlatformAskRequest, PlatformFetchRequest, PlatformRef,
@@ -61,8 +60,6 @@ pub(in crate::app) struct XSearchArgs {
     /// Maximum posts. X search has no cursor: rewrite the query or raise the limit for more.
     #[arg(long, default_value_t = 10, value_parser = clap::value_parser!(u16).range(1..=20))]
     limit: u16,
-    #[arg(long, value_enum, default_value_t = OutputFormat::Json)]
-    format: OutputFormat,
     #[command(flatten)]
     common: PlatformCommonArgs,
 }
@@ -75,9 +72,6 @@ pub(in crate::app) struct XFetchArgs {
     /// returns the post alone.
     #[arg(long, value_enum, default_value_t = XDepthArg::Thread)]
     depth: XDepthArg,
-    /// `content` prints the post text, or the thread as Markdown.
-    #[arg(long, value_enum, default_value_t = ContentOutputFormat::Json)]
-    format: ContentOutputFormat,
     #[command(flatten)]
     common: PlatformCommonArgs,
 }
@@ -88,8 +82,6 @@ pub(in crate::app) struct XAskArgs {
     query: String,
     #[command(flatten)]
     filters: XFilterArgs,
-    #[arg(long, value_enum, default_value_t = OutputFormat::Json)]
-    format: OutputFormat,
     #[command(flatten)]
     common: PlatformCommonArgs,
 }
@@ -125,23 +117,18 @@ pub(in crate::app) fn run(command: XCommand) -> Result<CommandOutput, AppError> 
 }
 
 fn x_search(arguments: XSearchArgs) -> Result<CommandOutput, AppError> {
-    let PlatformInput {
-        request,
-        format,
-        common,
-    } = x_search_input(arguments)?;
-    search(Platform::X, PageInput::Request(request), format, &common)
+    let PlatformInput { request, common } = x_search_input(arguments)?;
+    search(Platform::X, PageInput::Request(request), &common)
 }
 
 /// Builds the search a command asks for and checks it before any request.
 fn x_search_input(
     arguments: XSearchArgs,
-) -> Result<PlatformInput<PlatformSearchRequest, OutputFormat>, AppError> {
+) -> Result<PlatformInput<PlatformSearchRequest>, AppError> {
     let XSearchArgs {
         query,
         filters,
         limit,
-        format,
         common,
     } = arguments;
     let request = PlatformSearchRequest {
@@ -151,57 +138,37 @@ fn x_search_input(
         page: None,
     };
     request.validate().map_err(AppError::Argument)?;
-    Ok(PlatformInput {
-        request,
-        format,
-        common,
-    })
+    Ok(PlatformInput { request, common })
 }
 
 fn x_fetch(arguments: XFetchArgs) -> Result<CommandOutput, AppError> {
-    let PlatformInput {
-        request,
-        format,
-        common,
-    } = x_fetch_input(arguments)?;
-    fetch(Platform::X, request, format, None, &common)
+    let PlatformInput { request, common } = x_fetch_input(arguments)?;
+    fetch(Platform::X, request, None, &common)
 }
 
 /// Reads the post ref before any request.
-fn x_fetch_input(
-    arguments: XFetchArgs,
-) -> Result<PlatformInput<PlatformFetchRequest, ContentOutputFormat>, AppError> {
+fn x_fetch_input(arguments: XFetchArgs) -> Result<PlatformInput<PlatformFetchRequest>, AppError> {
     let XFetchArgs {
         reference,
         depth,
-        format,
         common,
     } = arguments;
     let reference = PlatformRef::parse(Platform::X, &reference)
         .map_err(|error| AppError::Argument(error.to_string()))?;
     let request = PlatformFetchRequest::new(reference, depth.into());
-    Ok(PlatformInput {
-        request,
-        format,
-        common,
-    })
+    Ok(PlatformInput { request, common })
 }
 
 fn x_ask(arguments: XAskArgs) -> Result<CommandOutput, AppError> {
-    let PlatformInput {
-        request,
-        format,
-        common,
-    } = x_ask_input(arguments)?;
-    ask(PlatformAskRequest::X(request), format, &common)
+    let PlatformInput { request, common } = x_ask_input(arguments)?;
+    ask(PlatformAskRequest::X(request), &common)
 }
 
 /// Builds the question a command asks and checks it before any request.
-fn x_ask_input(arguments: XAskArgs) -> Result<PlatformInput<XAskRequest, OutputFormat>, AppError> {
+fn x_ask_input(arguments: XAskArgs) -> Result<PlatformInput<XAskRequest>, AppError> {
     let XAskArgs {
         query,
         filters,
-        format,
         common,
     } = arguments;
     let request = XAskRequest {
@@ -209,11 +176,7 @@ fn x_ask_input(arguments: XAskArgs) -> Result<PlatformInput<XAskRequest, OutputF
         options: filters.into(),
     };
     request.validate().map_err(AppError::Argument)?;
-    Ok(PlatformInput {
-        request,
-        format,
-        common,
-    })
+    Ok(PlatformInput { request, common })
 }
 
 /// The X commands' argument rules, proven by parsing their definition in process.

@@ -11,7 +11,7 @@ use std::process::Output;
 use serde_json::json;
 
 use crate::support::browser::{StandIn, mark_logged_in};
-use crate::support::{RunEnvironment, payload, stderr};
+use crate::support::{RunEnvironment, payload};
 
 const ENABLED: &str = "[\"xiaohongshu_browser\"]";
 
@@ -43,8 +43,8 @@ fn a_search_runs_one_headless_browser_command_on_the_logged_in_profile() {
     assert_eq!(
         (
             output.status.code(),
-            payload["error_kind"].clone(),
-            payload["message"]
+            payload["error"]["code"].clone(),
+            payload["error"]["message"]
                 .as_str()
                 .is_some_and(|message| message.contains("no CDP here")),
             payload["provider_attempts"]
@@ -93,7 +93,7 @@ fn a_browser_that_never_answers_is_one_timed_out_attempt() {
     assert_eq!(
         (
             output.status.code(),
-            payload(&output)["error_kind"].clone(),
+            payload(&output)["error"]["code"].clone(),
             stand_in.launches().len(),
         ),
         (Some(4), json!("timeout"), 1),
@@ -112,12 +112,28 @@ fn a_route_that_cannot_run_fails_the_preflight_without_launching_the_browser() {
 
     let outcomes = [not_logged_in, not_installed].map(|environment| {
         let output = search(&environment, &[]);
-        (output.status.code(), stderr(&output))
+        let error = payload(&output)["error"].clone();
+        (
+            output.status.code(),
+            error["code"].clone(),
+            error["message"].as_str().unwrap_or_default().to_owned(),
+        )
     });
 
     assert_eq!(stand_in.launches().len(), 0);
-    let [(login_code, login), (install_code, install)] = outcomes;
-    assert_eq!((login_code, install_code), (Some(3), Some(3)));
+    let [
+        (login_code, login_kind, login),
+        (install_code, install_kind, install),
+    ] = outcomes;
+    assert_eq!(
+        (login_code, login_kind, install_code, install_kind),
+        (
+            Some(3),
+            json!("browser_not_ready"),
+            Some(3),
+            json!("browser_not_ready")
+        )
+    );
     assert!(
         login.contains(
             "xiaohongshu_browser cannot run: the xiaohongshu Browser Profile has never been logged in; run `forager browser login xiaohongshu`"

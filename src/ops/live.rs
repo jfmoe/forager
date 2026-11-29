@@ -311,7 +311,6 @@ struct Outcome {
     #[serde(skip_serializing_if = "Option::is_none")]
     duration_ms: Option<u64>,
     /// Whether the check ran once more to confirm a failure; its status is the rerun's.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
     rerun: bool,
     /// In an unattended run, whether a failure is confirmed: both observations failed, or the
     /// first was final. A failure the run's time limit left without its second observation is
@@ -609,6 +608,7 @@ impl Failure {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum FailureKind {
     Auth,
+    /// The provider or forager rejected the request itself.
     UpstreamRejected,
     Runtime,
     Network,
@@ -619,10 +619,10 @@ enum FailureKind {
 }
 
 impl FailureKind {
-    fn of(error_kind: &str) -> Self {
-        match error_kind {
+    fn of(code: &str) -> Self {
+        match code {
             "auth" => Self::Auth,
-            "upstream_rejected" => Self::UpstreamRejected,
+            "upstream_rejected" | "argument" => Self::UpstreamRejected,
             "runtime" => Self::Runtime,
             "network" => Self::Network,
             "timeout" => Self::Timeout,
@@ -1006,13 +1006,13 @@ fn http_status(payload: &Value) -> Option<u16> {
         .and_then(|status| u16::try_from(status).ok())
 }
 
-/// Says why a command exited nonzero: the error kind and message its stdout reports, with every
-/// configured credential masked, or a fixed text when stdout reports neither.
+/// Says why a command exited nonzero: the code and message of the `error` its stdout reports,
+/// with every configured credential masked, or a fixed text when stdout reports neither.
 fn nonzero_terminal(payload: Option<&Value>, credentials: &[Secret]) -> Failure {
     let reported = payload.and_then(|payload| {
         Some((
-            payload["error_kind"].as_str()?,
-            payload["message"].as_str()?,
+            payload["error"]["code"].as_str()?,
+            payload["error"]["message"].as_str()?,
         ))
     });
     match reported {
@@ -1030,7 +1030,7 @@ fn nonzero_terminal(payload: Option<&Value>, credentials: &[Secret]) -> Failure 
         None => Failure::of_run(
             FailureKind::Other,
             Rule::CommandSucceeds,
-            "the command exited nonzero without an error kind and message",
+            "the command exited nonzero without an error code and message",
         ),
     }
 }

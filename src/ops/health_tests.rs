@@ -358,16 +358,15 @@ fn a_provider_succeeding_in_under_half_its_calls_is_failing_whatever_the_period_
 }
 
 #[test]
-fn argument_configuration_and_output_errors_count_as_no_failure() {
+fn argument_and_configuration_errors_count_as_no_failure() {
     let answered = Record::new(
         RetrievalCommand::Fetch,
         Invocation::succeeded(
             &[attempt("jina", None, 100)],
             "jina",
             ResultSignal::content(&page(2000)),
-        )
-        .with_unwritten_output(),
-        3,
+        ),
+        0,
         ago(1),
     );
     let refused = [LocalKind::Argument, LocalKind::Config].map(|kind| {

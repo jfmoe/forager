@@ -83,7 +83,9 @@ _Avoid_: analytics, usage tracking, debug log
 
 **Attempt Trace**:
 The read-only facts derived from the provider attempt chain of one invocation: the terminal
-attribution, whether a fallback happened, the provider that succeeded, and a bounded summary.
+attribution, whether a fallback happened, the provider that succeeded, and the causes of a
+failure: one bounded entry per provider that ran and failed, without its keys, billing URLs or
+account identifiers.
 Orchestration collects the complete chain once for every command, with or without `--verbose`,
 including the attempts of routes that failed before a fallback succeeded, and every view reads it:
 the verbose result, the stderr attempt log, Invocation Telemetry, the Search Result Journal and

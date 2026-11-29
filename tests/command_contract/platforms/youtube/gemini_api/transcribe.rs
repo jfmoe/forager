@@ -63,9 +63,15 @@ fn a_model_transcript_is_written_beside_the_metadata_with_its_model_and_usage() 
         "stderr: {}",
         stderr(&output)
     );
+    let mut printed = payload(&output);
+    let warnings = printed
+        .as_object_mut()
+        .and_then(|fields| fields.remove("warnings"))
+        .unwrap_or_default();
     assert_eq!(
-        payload(&output),
+        printed,
         json!({
+            "ok": true,
             "platform": "youtube",
             "provider": "gemini_api",
             "ref": "youtube:jNQXAC9IVRw",
@@ -75,7 +81,6 @@ fn a_model_transcript_is_written_beside_the_metadata_with_its_model_and_usage() 
             "authors": ["Example Zoo Visitor"],
             "published": "2005-04-24T03:31:52Z",
             "channel_ref": "youtube:channel/UCExampleZooVisitor00001",
-            "snippet": null,
             "duration_seconds": 19,
             "live_status": "none",
             "views": 444_694_156,
@@ -83,7 +88,6 @@ fn a_model_transcript_is_written_beside_the_metadata_with_its_model_and_usage() 
             "comments": 10_641_589,
             "language": "en",
             "has_captions": true,
-            "caption_tracks": null,
             "transcript": {"language": "en", "source": "model", "cues": 3, "paragraphs": 3},
             "content_url": "https://www.youtube.com/watch?v=jNQXAC9IVRw",
             "content_provider": "gemini_api",
@@ -102,9 +106,12 @@ fn a_model_transcript_is_written_beside_the_metadata_with_its_model_and_usage() 
         "{document}"
     );
     assert!(
-        stderr(&output).contains("dropped 1 model transcript segment(s)"),
-        "stderr: {}",
-        stderr(&output)
+        warnings
+            .as_array()
+            .is_some_and(|warnings| warnings.iter().any(|warning| warning
+                .as_str()
+                .is_some_and(|warning| warning.contains("dropped 1 model transcript segment(s)")))),
+        "warnings: {warnings}"
     );
 }
 
@@ -156,33 +163,6 @@ fn without_a_content_directory_the_transcript_is_written_under_the_system_tempor
             files_under(temp.path()),
         ),
         (Some(0), true, true, vec![path.clone()]),
-        "stderr: {}",
-        stderr(&output)
-    );
-}
-
-#[test]
-fn the_content_format_prints_the_transcript_and_writes_no_file() {
-    let api = Fixture::start_sequence(vec![ok_json(&videos_page(&[zoo_video(CHAPTERED)]))]);
-    let gemini = Fixture::start_sequence(vec![gemini_api::transcription()]);
-    let environment = RunEnvironment::new(&gemini_api::config(&api.url, &gemini.url));
-    let temp = tempfile::tempdir().expect("temporary directory");
-
-    let output = transcribe_with_temp(
-        &environment,
-        &["youtube:jNQXAC9IVRw", "--format", "content"],
-        temp.path(),
-    );
-    api.finish();
-    gemini.finish();
-
-    assert_eq!(
-        (
-            output.status.code(),
-            String::from_utf8_lossy(&output.stdout).starts_with("# Me at the zoo\n"),
-            files_under(temp.path()),
-        ),
-        (Some(0), true, Vec::<PathBuf>::new()),
         "stderr: {}",
         stderr(&output)
     );

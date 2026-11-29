@@ -3,6 +3,7 @@ use std::process::Output;
 use crate::support::{RunEnvironment, forager_command, run_command};
 use clap::{CommandFactory, Parser};
 use forager::app::Cli;
+use serde_json::{Value, json};
 
 #[test]
 fn command_tree_aliases_and_exact_subcommands_match_the_contract() {
@@ -139,7 +140,6 @@ fn arxiv_fetch_help_lists_every_option_and_value() {
         "[default: full_text]",
         "[possible values: full_text, abstract]",
         "--content-dir <DIR>",
-        "[possible values: json, markdown, content]",
         "--timeout <TIMEOUT>",
         "--verbose",
     ] {
@@ -179,7 +179,6 @@ fn ssrn_fetch_help_defaults_to_metadata_depth() {
         "--depth <DEPTH>",
         "[default: metadata]",
         "[possible values: metadata, abstract]",
-        "[possible values: json, markdown, content]",
         "--timeout <TIMEOUT>",
         "--verbose",
     ] {
@@ -191,7 +190,7 @@ fn ssrn_fetch_help_defaults_to_metadata_depth() {
 }
 
 #[test]
-fn an_undefined_command_or_option_is_a_usage_error_naming_it() {
+fn an_undefined_command_or_option_is_one_stdout_argument_failure_naming_it() {
     for (arguments, named) in [
         (&["no-such-command", "query"][..], "no-such-command"),
         (
@@ -200,14 +199,64 @@ fn an_undefined_command_or_option_is_a_usage_error_naming_it() {
         ),
     ] {
         let output = run(arguments);
-        let stderr = String::from_utf8_lossy(&output.stderr);
+        let payload = stdout_object(&output);
 
         assert_eq!(
-            (output.status.code(), stderr.contains(named)),
-            (Some(2), true),
-            "{arguments:?} stderr: {stderr}"
+            (
+                output.status.code(),
+                &payload["ok"],
+                &payload["error"]["code"],
+                &payload["error"]["exit_code"],
+                payload["error"]["message"]
+                    .as_str()
+                    .is_some_and(|message| message.contains(named)),
+                output.stderr.is_empty(),
+            ),
+            (
+                Some(2),
+                &json!(false),
+                &json!("argument"),
+                &json!(2),
+                true,
+                true
+            ),
+            "{arguments:?}: {payload}"
         );
     }
+}
+
+#[test]
+fn a_missing_subcommand_is_one_stdout_argument_failure_pointing_at_help() {
+    for (arguments, help) in [
+        (&[][..], "forager --help"),
+        (&["platform"][..], "forager platform --help"),
+    ] {
+        let output = run(arguments);
+        let payload = stdout_object(&output);
+
+        assert_eq!(
+            (
+                output.status.code(),
+                &payload["error"]["code"],
+                payload["error"]["hint"]
+                    .as_str()
+                    .is_some_and(|hint| hint.contains(help)),
+                output.stderr.is_empty(),
+            ),
+            (Some(2), &json!("argument"), true, true),
+            "{arguments:?}: {payload}"
+        );
+    }
+}
+
+/// The one JSON object `output` printed on stdout, failing the test when stdout holds anything
+/// else.
+fn stdout_object(output: &Output) -> Value {
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert_eq!(stdout.lines().count(), 1, "stdout: {stdout}");
+    let payload: Value = serde_json::from_str(&stdout).expect("stdout is JSON");
+    assert!(payload.is_object(), "stdout: {stdout}");
+    payload
 }
 
 #[test]

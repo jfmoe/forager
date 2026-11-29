@@ -12,10 +12,18 @@ pub(crate) fn render(level: LogLevel, attempts: &[ProviderAttempt]) -> Option<St
         return None;
     }
 
-    let mut summary = attempt_trace::bounded_attempt_summary(attempts);
-    let summary = summary
-        .as_object_mut()
-        .expect("attempt summary is always an object");
+    let mut summary = serde_json::Map::new();
+    summary.insert("total".into(), attempts.len().into());
+    // The log names each failed provider's code without its message, which only the result
+    // carries.
+    summary.insert(
+        "failed".into(),
+        attempt_trace::causes(attempts)
+            .into_iter()
+            .map(|cause| (cause.provider.to_owned(), cause.code.as_str().into()))
+            .collect::<serde_json::Map<_, _>>()
+            .into(),
+    );
     summary.insert(
         "retry".into(),
         Value::Bool(attempts.iter().any(|attempt| attempt.retry_count > 0)),
@@ -196,16 +204,14 @@ mod tests {
         assert_eq!(
             (
                 &summary["total"],
-                &summary["by_kind"],
-                &summary["providers"],
+                &summary["failed"],
                 &summary["retry"],
                 &summary["credential_rotation"],
                 &summary["fallback"],
             ),
             (
                 &serde_json::json!(2),
-                &serde_json::json!({"auth": 1, "network": 1}),
-                &serde_json::json!(["fallback", "fixture"]),
+                &serde_json::json!({"fixture": "auth", "fallback": "network"}),
                 &serde_json::json!(true),
                 &serde_json::json!(true),
                 &serde_json::json!(true),

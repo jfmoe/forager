@@ -64,6 +64,7 @@ fn comments_carry_their_authors_counts_and_replies_and_say_whether_the_replies_a
             Some(KEY.to_owned()),
             false,
             json!({
+                "ok": true,
                 "platform": "youtube",
                 "provider": "youtube_api",
                 "video": "youtube:jNQXAC9IVRw",

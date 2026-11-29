@@ -18,11 +18,9 @@ fn provider<'a>(payload: &'a Value, name: &str) -> &'a Value {
 fn offline_doctor_sends_no_request_and_reports_no_reachability() {
     let fixture = Fixture::start_canary();
     let environment = RunEnvironment::new(&shallow_config(&fixture.url));
-    let config_list = environment.run(&["config", "list"]);
 
     let output = environment.run(&["doctor", "--offline"]);
     let payload: Value = serde_json::from_slice(&output.stdout).expect("parse doctor JSON");
-    let config: Value = serde_json::from_slice(&config_list.stdout).expect("parse config JSON");
 
     assert_eq!(
         (
@@ -30,7 +28,6 @@ fn offline_doctor_sends_no_request_and_reports_no_reachability() {
             object_keys(&payload),
             &payload["mode"],
             &payload["ok"],
-            payload["config"] == config,
             payload["providers"]
                 .as_array()
                 .expect("providers")
@@ -40,7 +37,6 @@ fn offline_doctor_sends_no_request_and_reports_no_reachability() {
         (
             Some(0),
             vec![
-                "config",
                 "mode",
                 "ok",
                 "permission_warnings",
@@ -49,7 +45,6 @@ fn offline_doctor_sends_no_request_and_reports_no_reachability() {
             ],
             &json!("offline"),
             &json!(true),
-            true,
             false,
         ),
         "{payload}\nstderr: {}",

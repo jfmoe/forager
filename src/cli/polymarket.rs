@@ -8,7 +8,6 @@ use clap::{Args, Subcommand, ValueEnum};
 use super::{
     PageInput, PlatformCommonArgs, PlatformInput, fetch, parse_date, preflight_error, search,
 };
-use crate::app::args::{ContentOutputFormat, OutputFormat};
 use crate::app::dispatch::{
     AppError, CommandOutput, NetworkDependencies, Presentation, provider_attempt_log,
 };
@@ -46,8 +45,6 @@ pub(in crate::app) struct PolymarketSearchArgs {
     /// Opaque `next_cursor` from a previous page; it restores the complete original request.
     #[arg(long)]
     cursor: Option<String>,
-    #[arg(long, value_enum, default_value_t = OutputFormat::Json)]
-    format: OutputFormat,
     #[command(flatten)]
     common: PlatformCommonArgs,
 }
@@ -60,9 +57,6 @@ pub(in crate::app) struct PolymarketFetchArgs {
     /// `metadata` returns status and prices; `abstract` adds the resolution rules.
     #[arg(long, value_enum, default_value_t = PolymarketDepthArg::Metadata)]
     depth: PolymarketDepthArg,
-    /// `content` prints the resolution rules of an `abstract` fetch.
-    #[arg(long, value_enum, default_value_t = ContentOutputFormat::Json)]
-    format: ContentOutputFormat,
     #[command(flatten)]
     common: PlatformCommonArgs,
 }
@@ -89,8 +83,6 @@ pub(in crate::app) struct PolymarketHistoryArgs {
     /// tens or a few hundred points.
     #[arg(long, value_enum)]
     bucket: Option<PolymarketBucketArg>,
-    #[arg(long, value_enum, default_value_t = OutputFormat::Json)]
-    format: OutputFormat,
     #[command(flatten)]
     common: PlatformCommonArgs,
 }
@@ -182,22 +174,20 @@ pub(in crate::app) fn run(command: PolymarketCommand) -> Result<CommandOutput, A
 fn polymarket_search(arguments: PolymarketSearchArgs) -> Result<CommandOutput, AppError> {
     let PlatformInput {
         request: input,
-        format,
         common,
     } = polymarket_search_input(arguments)?;
-    search(Platform::Polymarket, input, format, &common)
+    search(Platform::Polymarket, input, &common)
 }
 
 /// The page a Polymarket search asks for, checked before any configuration is read.
 fn polymarket_search_input(
     arguments: PolymarketSearchArgs,
-) -> Result<PlatformInput<PageInput<PlatformSearchRequest>, OutputFormat>, AppError> {
+) -> Result<PlatformInput<PageInput<PlatformSearchRequest>>, AppError> {
     let PolymarketSearchArgs {
         query,
         include_closed,
         limit,
         cursor,
-        format,
         common,
     } = arguments;
     let input = if let Some(cursor) = cursor {
@@ -214,46 +204,32 @@ fn polymarket_search_input(
     };
     Ok(PlatformInput {
         request: input,
-        format,
         common,
     })
 }
 
 fn polymarket_fetch(arguments: PolymarketFetchArgs) -> Result<CommandOutput, AppError> {
-    let PlatformInput {
-        request,
-        format,
-        common,
-    } = polymarket_fetch_input(arguments)?;
-    fetch(Platform::Polymarket, request, format, None, &common)
+    let PlatformInput { request, common } = polymarket_fetch_input(arguments)?;
+    fetch(Platform::Polymarket, request, None, &common)
 }
 
 /// The fetch a Polymarket fetch asks for, checked before any configuration is read.
 fn polymarket_fetch_input(
     arguments: PolymarketFetchArgs,
-) -> Result<PlatformInput<PlatformFetchRequest, ContentOutputFormat>, AppError> {
+) -> Result<PlatformInput<PlatformFetchRequest>, AppError> {
     let PolymarketFetchArgs {
         reference,
         depth,
-        format,
         common,
     } = arguments;
     let reference = PlatformRef::parse(Platform::Polymarket, &reference)
         .map_err(|error| AppError::Argument(error.to_string()))?;
     let request = PlatformFetchRequest::new(reference, depth.into());
-    Ok(PlatformInput {
-        request,
-        format,
-        common,
-    })
+    Ok(PlatformInput { request, common })
 }
 
 fn polymarket_history(arguments: PolymarketHistoryArgs) -> Result<CommandOutput, AppError> {
-    let PlatformInput {
-        request,
-        format,
-        common,
-    } = polymarket_history_input(arguments)?;
+    let PlatformInput { request, common } = polymarket_history_input(arguments)?;
     let dependencies = NetworkDependencies::load()?;
     let plan = platform_operation::plan_history(
         dependencies.platform(Platform::Polymarket)?,
@@ -275,8 +251,6 @@ fn polymarket_history(arguments: PolymarketHistoryArgs) -> Result<CommandOutput,
     Ok(CommandOutput::PolymarketHistory {
         result,
         presentation: Presentation {
-            format,
-            output: common.output.target(),
             verbose: common.verbose,
             attempt_log,
         },
@@ -286,7 +260,7 @@ fn polymarket_history(arguments: PolymarketHistoryArgs) -> Result<CommandOutput,
 /// The history a Polymarket history asks for, checked before any configuration is read.
 fn polymarket_history_input(
     arguments: PolymarketHistoryArgs,
-) -> Result<PlatformInput<PolymarketHistoryRequest, OutputFormat>, AppError> {
+) -> Result<PlatformInput<PolymarketHistoryRequest>, AppError> {
     let PolymarketHistoryArgs {
         market,
         outcome,
@@ -294,7 +268,6 @@ fn polymarket_history_input(
         from,
         to,
         bucket,
-        format,
         common,
     } = arguments;
     let market =
@@ -305,11 +278,7 @@ fn polymarket_history_input(
     };
     let request = PolymarketHistoryRequest::new(market, outcome, window, bucket.map(Into::into))
         .map_err(AppError::Argument)?;
-    Ok(PlatformInput {
-        request,
-        format,
-        common,
-    })
+    Ok(PlatformInput { request, common })
 }
 
 /// The Polymarket commands' argument rules, proven by parsing their definition in process.

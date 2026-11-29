@@ -115,8 +115,8 @@ fn youtube_web_provider_doctor_refuses_the_route_while_no_order_enables_it() {
     assert_eq!(
         (
             output.status.code(),
-            &payload["error_kind"],
-            &payload["message"],
+            &payload["error"]["code"],
+            &payload["error"]["message"],
             fixture.finish_all().len()
         ),
         (
@@ -211,8 +211,8 @@ mod xiaohongshu_browser {
             let payload: Value = serde_json::from_slice(&output.stdout).expect("parse doctor JSON");
             (
                 output.status.code(),
-                payload["error_kind"].clone(),
-                payload["message"].clone(),
+                payload["error"]["code"].clone(),
+                payload["error"]["message"].clone(),
             )
         });
 

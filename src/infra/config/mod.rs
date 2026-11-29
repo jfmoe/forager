@@ -34,4 +34,4 @@ pub(crate) use seam_config::{
     MainSearchRuntimeConfig, OpenaiRuntimeConfig, SeamEntry, WebFetchProviderConfig,
     WebFetchRuntimeConfig, WebSearchRuntimeConfig, XaiRuntimeConfig,
 };
-pub use view::{effective_view, effective_view_json};
+pub use view::{effective_view, effective_view_part};

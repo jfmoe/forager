@@ -4,6 +4,7 @@ mod attempt;
 mod capability;
 mod deadline;
 mod error;
+mod failure;
 mod live_check_rule;
 mod outcome;
 mod platform;
@@ -24,11 +25,13 @@ mod platform_youtube_comments;
 mod platform_youtube_model;
 mod platform_youtube_videos;
 mod search;
+mod web_url;
 
 pub use attempt::{AttemptDisposition, AttemptTarget, ProviderAttempt};
 pub use capability::{Capability, CapabilitySet, FallbackPolicy};
 pub(crate) use deadline::{Deadline, MIN_USEFUL_SLICE_SECONDS};
 pub use error::{AttemptErrorKind, ErrorFamily, ErrorKind, ProviderError};
+pub use failure::{Cause, CodeFamily, ErrorCode, ErrorReport, OptInRefusal};
 pub use live_check_rule::LiveCheckRule;
 pub(crate) use outcome::{DENSITY_MAX_CHARS, DENSITY_MAX_UNIQUE_LINES, MIN_FETCH_CONTENT_CHARS};
 pub use outcome::{ExaInput, ExaOutcome, FetchOutcome, JournalOutcome, MapOutcome};
@@ -115,3 +118,4 @@ pub(crate) use platform_youtube_model::{
 pub(crate) use platform_youtube_videos::{VIDEOS, YoutubeVideosOutcome, YoutubeVideosRequest};
 pub use search::{CapabilityGap, SearchCandidate, SearchOutcome, Source};
 pub(crate) use search::{DocumentationSearchOutcome, SupplementalSearchOutcome};
+pub(crate) use web_url::web_url_problem;

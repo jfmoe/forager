@@ -1,9 +1,9 @@
 use crate::support::polymarket::{config, run};
 use crate::support::polymarket_api_samples::resolved;
-use crate::support::{Fixture, RunEnvironment, ok_json, stderr};
+use crate::support::{Fixture, RunEnvironment, ok_json, payload, stderr};
 
 #[test]
-fn abstract_content_prints_the_resolution_rules() {
+fn an_abstract_fetch_prints_the_resolution_rules() {
     let slug = "will-donald-trump-win-the-2024-us-presidential-election";
     let gamma = Fixture::start_sequence(vec![ok_json(&resolved(slug, "Donald Trump", true))]);
     let clob = Fixture::start_sequence(Vec::new());
@@ -16,19 +16,19 @@ fn abstract_content_prints_the_resolution_rules() {
             &format!("polymarket:market/{slug}"),
             "--depth",
             "abstract",
-            "--format",
-            "content",
         ],
     );
     gamma.finish();
     clob.finish_all();
+    let payload = payload(&output);
 
     assert_eq!(
         (
             output.status.code(),
-            String::from_utf8_lossy(&output.stdout).trim().to_owned(),
+            &payload["ok"],
+            payload["rules"].as_str()
         ),
-        (Some(0), "Event rules.".to_owned()),
+        (Some(0), &serde_json::json!(true), Some("Event rules.")),
         "stderr: {}",
         stderr(&output)
     );
