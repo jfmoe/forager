@@ -25,7 +25,6 @@ static PROBE_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 #[derive(Debug, Serialize)]
 pub(crate) struct DoctorReport {
     mode: &'static str,
-    ok: bool,
     providers: Vec<ProviderStatus>,
     state_directories: StateDirectories,
     permission_warnings: Vec<String>,
@@ -50,21 +49,23 @@ struct StateDirectories {
 }
 
 impl StateDirectories {
-    fn writable(&self) -> bool {
-        self.state.writable
-            && self
-                .journal
-                .directory
-                .as_ref()
-                .is_none_or(|directory| directory.writable)
+    /// The hint of each directory that is not writable.
+    fn hints(&self) -> impl Iterator<Item = &str> {
+        [Some(&self.state), self.journal.directory.as_ref()]
+            .into_iter()
+            .flatten()
+            .filter_map(|directory| directory.hint.as_deref())
     }
 }
 
+/// Whether a state directory can be written; one that cannot says why and what to do.
 #[derive(Debug, Serialize)]
 struct DirectoryStatus {
     writable: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     message: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    hint: Option<String>,
 }
 
 /// A disabled journal writes nothing, so its directory is not checked.
@@ -88,6 +89,9 @@ struct ProviderStatus {
     preflight: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     message: Option<String>,
+    /// The next check for a configured provider that did not answer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    hint: Option<String>,
 }
 
 /// The report on one provider: its configuration, its prerequisites and, for a provider that
@@ -95,7 +99,6 @@ struct ProviderStatus {
 #[derive(Debug, Serialize)]
 pub(crate) struct ProviderReport {
     mode: &'static str,
-    ok: bool,
     provider: &'static str,
     configured: bool,
     key_count: usize,
@@ -119,35 +122,46 @@ impl ProviderReport {
 
 impl DoctorReport {
     /// Why the report failed, or `None` when every configured provider answered and every
-    /// state directory is writable.
+    /// state directory is writable. Each problem carries its own hint, which the error repeats
+    /// when it is the only one.
     pub(crate) fn failure(&self) -> Option<ErrorReport> {
-        if self.ok {
-            return None;
-        }
-        let unreachable = self
+        let unanswered = self
             .providers
             .iter()
-            .filter(|provider| provider.configured && provider.reachable == Some(false))
-            .map(|provider| provider.provider)
+            .filter(|provider| provider.hint.is_some())
             .collect::<Vec<_>>();
-        if let Some(first) = unreachable.first() {
-            return Some(
-                ErrorReport::new(
-                    ErrorKind::Network,
-                    &format!(
-                        "configured providers did not answer: {}",
-                        unreachable.join(", ")
-                    ),
-                )
-                .with_hint(format!(
-                    "run `forager doctor --provider {first}` for its detail"
-                )),
-            );
+        let directory_hints = self.state_directories.hints().collect::<Vec<_>>();
+        let mut problems = Vec::new();
+        if !unanswered.is_empty() {
+            let names = unanswered
+                .iter()
+                .map(|provider| provider.provider)
+                .collect::<Vec<_>>();
+            problems.push(format!(
+                "configured providers did not answer: {}",
+                names.join(", ")
+            ));
         }
-        Some(ErrorReport::new(
-            ErrorKind::Runtime,
-            "a state directory is not writable; see `state_directories`",
-        ))
+        if !directory_hints.is_empty() {
+            problems.push("a state directory is not writable, see `state_directories`".into());
+        }
+        if problems.is_empty() {
+            return None;
+        }
+        let code = if unanswered.is_empty() {
+            ErrorKind::Runtime
+        } else {
+            ErrorKind::Network
+        };
+        let mut hints = unanswered
+            .iter()
+            .filter_map(|provider| provider.hint.as_deref())
+            .chain(directory_hints);
+        let hint = match (hints.next(), hints.next()) {
+            (Some(only), None) => only.to_owned(),
+            _ => "each provider and directory that failed has its own `hint`".to_owned(),
+        };
+        Some(ErrorReport::new(code, &problems.join("; ")).with_hint(hint))
     }
 }
 
@@ -198,20 +212,17 @@ fn load_configuration() -> Result<(Value, RuntimeConfig), config::ConfigError> {
     Ok((effective, config::runtime_config()?))
 }
 
-/// Completes an all-provider report: it fails when a state directory is not writable or
-/// `providers_ok` is false.
+/// Completes an all-provider report: it fails when a state directory is not writable or a
+/// configured provider did not answer.
 fn report(
     mode: &'static str,
     providers: Vec<ProviderStatus>,
-    providers_ok: bool,
     runtime: &RuntimeConfig,
 ) -> Result<DoctorReport, config::ConfigError> {
-    let state_directories = state_directories(runtime);
     Ok(DoctorReport {
         mode,
-        ok: providers_ok && state_directories.writable(),
         providers,
-        state_directories,
+        state_directories: state_directories(runtime),
         permission_warnings: permission_warnings()?,
         health: health::report(health::DEFAULT_DAYS, Utc::now()).attention(),
     })
@@ -239,15 +250,11 @@ pub(crate) fn shallow(timeout_seconds: u64) -> Result<DoctorReport, config::Conf
         .zip(checks)
         .map(|(registration, check)| status(registration.id, &effective, check, &runtime_config))
         .collect::<Vec<_>>();
-    let reachable = providers
-        .iter()
-        .filter(|provider| provider.configured)
-        .all(|provider| provider.reachable == Some(true));
-    report("shallow", providers, reachable, &runtime_config)
+    report("shallow", providers, &runtime_config)
 }
 
 /// Runs the shallow report's checks that send nothing. No provider needs to be configured, so
-/// `ok` depends only on the state directories.
+/// only the state directories can fail it.
 pub(crate) fn offline() -> Result<DoctorReport, config::ConfigError> {
     let (effective, runtime_config) = load_configuration()?;
     let providers = catalog::registrations()
@@ -257,7 +264,7 @@ pub(crate) fn offline() -> Result<DoctorReport, config::ConfigError> {
             status(registration.id, &effective, finding, &runtime_config)
         })
         .collect();
-    report("offline", providers, true, &runtime_config)
+    report("offline", providers, &runtime_config)
 }
 
 /// The health summary of the `days` before now. It exits 4 when something is failing, degraded
@@ -294,7 +301,6 @@ pub(crate) fn one_provider(
     if let Some(reason) = unconfigured {
         return Ok(ProviderReport {
             mode: "provider",
-            ok: false,
             provider: provider.name(),
             configured: false,
             key_count: 0,
@@ -315,7 +321,6 @@ pub(crate) fn one_provider(
     };
     Ok(ProviderReport {
         mode: "provider",
-        ok: outcome.failure.is_none(),
         provider: provider.name(),
         configured: true,
         key_count: provider_status.key_count,
@@ -623,6 +628,14 @@ fn status(
             _ => None,
         },
         message: finding.message,
+        hint: (finding.configured
+            && matches!(finding.check, Some(ProviderCheck::Reachable(false))))
+        .then(|| {
+            format!(
+                "run `forager doctor --provider {}` for its detail",
+                id.name()
+            )
+        }),
     }
 }
 
@@ -635,31 +648,44 @@ fn endpoint_is_valid(value: &str) -> bool {
 fn state_directories(runtime: &RuntimeConfig) -> StateDirectories {
     let credentials = &runtime.journal.credentials;
     let state = match state_file::state_directory() {
-        Some(path) => directory_status(&path, credentials),
+        Some(path) => directory_status(&path, credentials, "set XDG_STATE_HOME to one"),
         None => DirectoryStatus {
             writable: false,
             message: Some("XDG_STATE_HOME and HOME do not resolve to an absolute path".into()),
+            hint: Some("set XDG_STATE_HOME to an absolute path".into()),
         },
     };
     let journal = JournalStatus {
         enabled: runtime.journal.enabled,
-        directory: runtime
-            .journal
-            .enabled
-            .then(|| directory_status(&runtime.journal.dir, credentials)),
+        directory: runtime.journal.enabled.then(|| {
+            directory_status(
+                &runtime.journal.dir,
+                credentials,
+                "set `journal.dir` to one",
+            )
+        }),
     };
     StateDirectories { state, journal }
 }
 
-fn directory_status(path: &Path, credentials: &[Secret]) -> DirectoryStatus {
+/// Whether `path` can be written; `elsewhere` says how to choose another directory.
+fn directory_status(path: &Path, credentials: &[Secret], elsewhere: &str) -> DirectoryStatus {
     match probe_private_directory(path) {
         Ok(()) => DirectoryStatus {
             writable: true,
             message: None,
+            hint: None,
         },
         Err(error) => DirectoryStatus {
             writable: false,
             message: Some(redact_credentials(&error.to_string(), credentials)),
+            hint: Some(redact_credentials(
+                &format!(
+                    "make {} a writable directory, or {elsewhere}",
+                    path.display()
+                ),
+                credentials,
+            )),
         },
     }
 }
@@ -708,5 +734,132 @@ fn check_permissions(
             "{label} permissions are too broad; expected {expected:04o}"
         )),
         Err(error) => warnings.push(format!("{label} permissions cannot be inspected: {error}")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Value, json};
+
+    use super::{
+        DoctorReport, ProviderCheck, ProviderFinding, ProviderStatus, state_directories, status,
+    };
+    use crate::catalog::ProviderId;
+    use crate::config::{RuntimeConfig, runtime_config_from_toml};
+
+    fn checked(provider: ProviderId, answered: bool, runtime: &RuntimeConfig) -> ProviderStatus {
+        let finding = ProviderFinding {
+            configured: true,
+            check: Some(ProviderCheck::Reachable(answered)),
+            message: None,
+        };
+        status(provider, &json!({}), finding, runtime)
+    }
+
+    /// The report's own JSON and its `error`, over `providers` and the state directories of a
+    /// configuration whose journal directory is `journal`.
+    fn reported(
+        providers: &[(ProviderId, bool)],
+        journal: &std::path::Path,
+    ) -> (Value, Option<Value>) {
+        let runtime = runtime_config_from_toml(&format!("[journal]\ndir = {journal:?}\n"))
+            .expect("valid configuration");
+        let report = DoctorReport {
+            mode: "shallow",
+            providers: providers
+                .iter()
+                .map(|(provider, answered)| checked(*provider, *answered, &runtime))
+                .collect(),
+            state_directories: state_directories(&runtime),
+            permission_warnings: Vec::new(),
+            health: None,
+        };
+        (
+            serde_json::to_value(&report).expect("report JSON"),
+            report
+                .failure()
+                .map(|failure| serde_json::to_value(failure).expect("error JSON")),
+        )
+    }
+
+    #[test]
+    fn every_provider_that_did_not_answer_and_an_unwritable_directory_has_its_own_hint() {
+        let root = tempfile::tempdir().expect("a directory");
+        let blocked = root.path().join("journal");
+        std::fs::write(&blocked, "not a directory").expect("block the journal directory");
+
+        let (report, error) = reported(
+            &[
+                (ProviderId::Exa, false),
+                (ProviderId::Jina, false),
+                (ProviderId::Tavily, true),
+            ],
+            &blocked,
+        );
+
+        let error = error.expect("a failure");
+        assert_eq!(
+            (
+                report["providers"]
+                    .as_array()
+                    .expect("providers")
+                    .iter()
+                    .map(|provider| provider["hint"].clone())
+                    .collect::<Vec<_>>(),
+                report["state_directories"]["journal"]["hint"].clone(),
+                report.get("ok"),
+                &error["code"],
+                &error["message"],
+                &error["hint"],
+            ),
+            (
+                vec![
+                    json!("run `forager doctor --provider exa` for its detail"),
+                    json!("run `forager doctor --provider jina` for its detail"),
+                    Value::Null,
+                ],
+                json!(format!(
+                    "make {} a writable directory, or set `journal.dir` to one",
+                    blocked.display()
+                )),
+                None,
+                &json!("network"),
+                &json!(
+                    "configured providers did not answer: exa, jina; a state directory is not writable, see `state_directories`"
+                ),
+                &json!("each provider and directory that failed has its own `hint`"),
+            )
+        );
+    }
+
+    #[test]
+    fn a_single_problem_s_hint_is_the_error_s_hint() {
+        let root = tempfile::tempdir().expect("a directory");
+        let blocked = root.path().join("journal");
+        std::fs::write(&blocked, "not a directory").expect("block the journal directory");
+
+        let errors = [
+            reported(&[(ProviderId::Exa, false)], root.path()).1,
+            reported(&[(ProviderId::Exa, true)], &blocked).1,
+            reported(&[(ProviderId::Exa, true)], root.path()).1,
+        ];
+
+        assert_eq!(
+            errors.map(|error| error.map(|error| (error["code"].clone(), error["hint"].clone()))),
+            [
+                Some((
+                    json!("network"),
+                    json!("run `forager doctor --provider exa` for its detail")
+                )),
+                Some((
+                    json!("runtime"),
+                    json!(format!(
+                        "make {} a writable directory, or set `journal.dir` to one",
+                        blocked.display()
+                    ))
+                )),
+                None,
+            ]
+        );
     }
 }
