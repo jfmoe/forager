@@ -444,6 +444,26 @@ fn each_xiaohongshu_stop_signal_ends_the_sites_remaining_checks() {
 }
 
 #[test]
+fn an_argument_error_does_not_stop_a_browser_site() {
+    let (results, started, _) = run(
+        &site(ProviderId::XiaohongshuBrowser),
+        vec![failed("argument", "unknown sort"), passed(), passed()],
+        long(),
+    );
+
+    assert_eq!(
+        (
+            results
+                .iter()
+                .map(|result| result["status"].as_str())
+                .collect::<Vec<_>>(),
+            started.len()
+        ),
+        (vec![Some("failed"), Some("passed"), Some("passed")], 3)
+    );
+}
+
+#[test]
 fn two_timeouts_in_a_row_end_the_sites_remaining_checks() {
     for provider in [ProviderId::XiaohongshuBrowser, ProviderId::RedditBrowser] {
         let (results, started, _) = run(
@@ -804,6 +824,31 @@ fn broke_contract() -> Execution {
 }
 
 #[test]
+fn a_code_forager_does_not_define_fails_as_runtime_and_keeps_the_code_and_status() {
+    let declared = [on(
+        ProviderId::Exa,
+        check("exa:docs_search", LiveTier::Metered),
+    )];
+
+    let (results, ..) = run(&declared, vec![failed_with_status("made_up", 502)], long());
+
+    assert_eq!(
+        (
+            results[0]["error_kind"].clone(),
+            results[0]["http_status"].clone(),
+            results[0]["message"].clone(),
+        ),
+        (
+            json!("runtime"),
+            json!(502),
+            json!(
+                "the command exited nonzero with error code `made_up`, which forager does not define: upstream refused"
+            ),
+        )
+    );
+}
+
+#[test]
 fn a_failure_reports_its_rule_path_observation_error_kind_http_status_and_duration() {
     let declared = [on(
         ProviderId::Exa,
@@ -929,12 +974,12 @@ fn the_failed_checks_of_an_unattended_run_share_one_delay_before_their_reruns() 
 }
 
 #[test]
-fn an_authentication_failure_or_upstream_rejection_is_confirmed_without_a_rerun() {
+fn an_authentication_failure_or_an_argument_error_is_confirmed_without_a_rerun() {
     let declared = [on(
         ProviderId::Exa,
         check("exa:docs_search", LiveTier::Metered),
     )];
-    for error_kind in ["auth", "upstream_rejected", "argument"] {
+    for error_kind in ["auth", "argument"] {
         let (results, started, exit, waited) = run_with(
             &declared,
             vec![failed(error_kind, "rejected")],
@@ -962,6 +1007,32 @@ fn an_authentication_failure_or_upstream_rejection_is_confirmed_without_a_rerun(
             "{error_kind}"
         );
     }
+}
+
+#[test]
+fn an_upstream_rejection_on_an_http_route_is_rerun_before_it_is_confirmed() {
+    let declared = [on(
+        ProviderId::Exa,
+        check("exa:docs_search", LiveTier::Metered),
+    )];
+
+    let (results, started, exit, waited) = run_with(
+        &declared,
+        vec![failed("upstream_rejected", "HTTP 503"), passed()],
+        long(),
+        true,
+    );
+
+    assert_eq!(
+        (
+            results[0]["status"].as_str(),
+            results[0]["rerun"].as_bool(),
+            started.len(),
+            exit,
+            waited
+        ),
+        (Some("passed"), Some(true), 2, 0, vec![CONFIRMATION_DELAY])
+    );
 }
 
 #[test]

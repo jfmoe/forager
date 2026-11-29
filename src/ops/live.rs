@@ -22,7 +22,7 @@ use crate::catalog::{
 use crate::config::{self, RuntimeConfig};
 use crate::providers;
 use crate::redact::{Secret, redact_credentials};
-use crate::types::{Deadline, Platform};
+use crate::types::{Deadline, ErrorKind, Platform};
 
 #[path = "live_contract.rs"]
 mod contract;
@@ -367,7 +367,7 @@ impl CheckResult {
             Ok(_) => (Outcome::of(Status::Passed), None),
             Err(failure) => (
                 Outcome {
-                    error_kind: Some(failure.error_kind.into_owned()),
+                    error_kind: Some(failure.kind.code().to_owned()),
                     http_status: failure.http_status,
                     detail: Some(*failure.detail),
                     ..Outcome::of(Status::Failed)
@@ -576,7 +576,6 @@ enum Execution {
 #[derive(Debug)]
 struct Failure {
     kind: FailureKind,
-    error_kind: Cow<'static, str>,
     /// The command's own words, with every configured credential masked; only the report shows
     /// it.
     message: Cow<'static, str>,
@@ -592,11 +591,6 @@ impl Failure {
     fn of_run(kind: FailureKind, rule: Rule, message: &'static str) -> Self {
         Self {
             kind,
-            error_kind: Cow::Borrowed(match kind {
-                FailureKind::Contract => "contract",
-                FailureKind::Timeout => "timeout",
-                _ => "runtime",
-            }),
             message: Cow::Borrowed(message),
             detail: Box::new(Detail::rule(rule)),
             http_status: None,
@@ -607,39 +601,35 @@ impl Failure {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum FailureKind {
-    Auth,
-    /// The provider or forager rejected the request itself.
-    UpstreamRejected,
-    Runtime,
-    Network,
-    Timeout,
+    /// The error code the command reported, or `timeout` when the run killed it.
+    Error(ErrorKind),
     /// The command succeeded, but its output breaks the contract.
     Contract,
-    Other,
+    /// The run could not start the command or read why it failed.
+    Run,
 }
 
 impl FailureKind {
-    fn of(code: &str) -> Self {
-        match code {
-            "auth" => Self::Auth,
-            "upstream_rejected" | "argument" => Self::UpstreamRejected,
-            "runtime" => Self::Runtime,
-            "network" => Self::Network,
-            "timeout" => Self::Timeout,
-            _ => Self::Other,
+    /// The `error_kind` a report shows.
+    fn code(self) -> &'static str {
+        match self {
+            Self::Error(kind) => kind.as_str(),
+            Self::Contract => "contract",
+            Self::Run => "runtime",
         }
     }
 
-    /// A network error or a timeout may not recur, so it is retried once; any other failure
-    /// would get the same answer again.
+    /// A network error or a timeout may not recur, so it is retried at once; an immediate retry
+    /// of any other failure would get the same answer again.
     fn retryable(self) -> bool {
-        matches!(self, Self::Network | Self::Timeout)
+        matches!(self, Self::Error(ErrorKind::Network | ErrorKind::Timeout))
     }
 
-    /// A rejected key or request gets the same answer however long the run waits, so it is
-    /// confirmed without a rerun.
+    /// A rejected key, or forager's own refusal of its arguments, gets the same answer however
+    /// long the run waits, so it is confirmed without a rerun. An upstream rejection is not:
+    /// Web Fetch and HTTP routes report a target's 403, 429 or 5xx as one, which may not recur.
     fn needs_confirmation(self) -> bool {
-        !matches!(self, Self::Auth | Self::UpstreamRejected)
+        !matches!(self, Self::Error(ErrorKind::Auth | ErrorKind::Argument))
     }
 }
 
@@ -661,12 +651,14 @@ struct Site {
 impl Site {
     fn observe(&mut self, check: &str, failure: Option<&Failure>, signals: &[StopSignal]) {
         let kind = failure.map(|failure| failure.kind);
-        let timed_out = kind == Some(FailureKind::Timeout);
+        let timed_out = kind == Some(FailureKind::Error(ErrorKind::Timeout));
         let signal = match kind {
-            Some(FailureKind::Auth) => Some(StopSignal::Auth),
-            Some(FailureKind::UpstreamRejected) => Some(StopSignal::UpstreamRejected),
-            Some(FailureKind::Runtime) => Some(StopSignal::Runtime),
-            Some(FailureKind::Timeout) if self.timed_out_last => {
+            Some(FailureKind::Error(ErrorKind::Auth)) => Some(StopSignal::Auth),
+            Some(FailureKind::Error(ErrorKind::UpstreamRejected)) => {
+                Some(StopSignal::UpstreamRejected)
+            }
+            Some(FailureKind::Error(ErrorKind::Runtime)) => Some(StopSignal::Runtime),
+            Some(FailureKind::Error(ErrorKind::Timeout)) if self.timed_out_last => {
                 Some(StopSignal::TwoTimeoutsInARow)
             }
             _ => None,
@@ -685,7 +677,7 @@ impl Site {
 
 /// Runs each selected check in declaration order; `unconfigured` holds each check's reason not
 /// to run, and `execute` starts one command with a time limit. With a `confirmation`, every
-/// failure on an HTTP route but a rejected key or request is observed once more after one shared
+/// failure on an HTTP route but a rejected key or argument is observed once more after one shared
 /// delay, and the second observation decides; when the run's time limit leaves no room for the
 /// delay, the first observation stands.
 fn run_checks(
@@ -754,7 +746,7 @@ fn run_checks(
         }
         // A browser check is never run twice in a run, so a rerun cannot open more pages on a
         // site that has started to refuse them; its one observation, like a rejected key or
-        // request, is final.
+        // argument, is final.
         let rerun = match &observation.outcome {
             Ok(payload) => {
                 outputs.insert(check.id, payload.clone());
@@ -943,7 +935,7 @@ fn attempt(
         .transpose()
         .map_err(|_| {
             Failure::of_run(
-                FailureKind::Other,
+                FailureKind::Run,
                 Rule::CommandRuns,
                 "cannot create a content directory",
             )
@@ -958,7 +950,7 @@ fn attempt(
             return Err(Failure {
                 cut_by_run_deadline: limit < command_limit(check),
                 ..Failure::of_run(
-                    FailureKind::Timeout,
+                    FailureKind::Error(ErrorKind::Timeout),
                     Rule::TimeLimit,
                     "the command ran past its time limit and was killed",
                 )
@@ -966,7 +958,7 @@ fn attempt(
         }
         Execution::Broken(message) => {
             return Err(Failure::of_run(
-                FailureKind::Other,
+                FailureKind::Run,
                 Rule::CommandRuns,
                 message,
             ));
@@ -988,7 +980,6 @@ fn attempt(
     {
         Some(detail) => Err(Failure {
             kind: FailureKind::Contract,
-            error_kind: Cow::Borrowed("contract"),
             message: Cow::Owned(detail.describe()),
             http_status: http_status(&payload),
             detail: Box::new(detail),
@@ -1009,31 +1000,41 @@ fn http_status(payload: &Value) -> Option<u16> {
 }
 
 /// Says why a command exited nonzero: the code and message of the `error` its stdout reports,
-/// with every configured credential masked, or a fixed text when stdout reports neither.
+/// with every configured credential masked, or a fixed text when stdout reports neither. A code
+/// forager does not define is a failure of the run, whose message keeps the code as reported.
 fn nonzero_terminal(payload: Option<&Value>, credentials: &[Secret]) -> Failure {
     let reported = payload.and_then(|payload| {
         Some((
+            &payload["error"]["code"],
             payload["error"]["code"].as_str()?,
             payload["error"]["message"].as_str()?,
         ))
     });
-    match reported {
-        Some((kind, message)) => Failure {
-            kind: FailureKind::of(kind),
-            error_kind: Cow::Owned(kind.to_owned()),
-            message: Cow::Owned(redact_credentials(
-                &format!("the command failed with {kind}: {message}"),
-                credentials,
-            )),
-            detail: Box::new(Detail::rule(Rule::CommandSucceeds)),
-            http_status: payload.and_then(http_status),
-            cut_by_run_deadline: false,
-        },
-        None => Failure::of_run(
-            FailureKind::Other,
+    let Some((value, code, message)) = reported else {
+        return Failure::of_run(
+            FailureKind::Run,
             Rule::CommandSucceeds,
             "the command exited nonzero without an error code and message",
+        );
+    };
+    let (kind, text) = match ErrorKind::deserialize(value) {
+        Ok(kind) => (
+            FailureKind::Error(kind),
+            format!("the command failed with {code}: {message}"),
         ),
+        Err(_) => (
+            FailureKind::Run,
+            format!(
+                "the command exited nonzero with error code `{code}`, which forager does not define: {message}"
+            ),
+        ),
+    };
+    Failure {
+        kind,
+        message: Cow::Owned(redact_credentials(&text, credentials)),
+        detail: Box::new(Detail::rule(Rule::CommandSucceeds)),
+        http_status: payload.and_then(http_status),
+        cut_by_run_deadline: false,
     }
 }
 
