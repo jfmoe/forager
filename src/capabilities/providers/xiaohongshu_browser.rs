@@ -242,7 +242,7 @@ fn classify_blocks(
         || BLOCK_NOTICES.iter().any(|block| notice.contains(block))
     {
         return Err(AttemptFailure {
-            kind: AttemptErrorKind::Parameter,
+            kind: AttemptErrorKind::UpstreamRejected,
             status: None,
             message: blocked(
                 page_code.unwrap_or("no code"),
@@ -261,7 +261,7 @@ fn classify_blocks(
     let msg = if msg.is_empty() { "no message" } else { msg };
     if BLOCK_CODES.contains(&api.code) {
         return Err(AttemptFailure {
-            kind: AttemptErrorKind::Parameter,
+            kind: AttemptErrorKind::UpstreamRejected,
             status: None,
             message: blocked(&api.code.to_string(), msg),
         });
@@ -432,12 +432,12 @@ mod tests {
             classified,
             [
                 Err((
-                    AttemptErrorKind::Parameter,
+                    AttemptErrorKind::UpstreamRejected,
                     None,
                     "blocked (300031: 当前笔记暂时无法浏览)".into()
                 )),
                 Err((
-                    AttemptErrorKind::Parameter,
+                    AttemptErrorKind::UpstreamRejected,
                     None,
                     "blocked (300017: 当前笔记暂时无法浏览)".into()
                 )),

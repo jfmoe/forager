@@ -390,7 +390,7 @@ fn a_blocked_search_is_never_an_empty_result() {
             Err(AttemptErrorKind::Auth),
             Err(AttemptErrorKind::Auth),
             Err(AttemptErrorKind::Auth),
-            Err(AttemptErrorKind::Parameter),
+            Err(AttemptErrorKind::UpstreamRejected),
             Err(AttemptErrorKind::Runtime),
         ]
     );
@@ -508,10 +508,10 @@ fn page_facts_classify_a_search_that_returned_no_results() {
             (AttemptErrorKind::Auth, "Xiaohongshu treats the browser session as logged out".to_owned()),
             (AttemptErrorKind::Auth, "Xiaohongshu answered HTTP 461 and wants a verification".to_owned()),
             (
-                AttemptErrorKind::Parameter,
+                AttemptErrorKind::UpstreamRejected,
                 "Xiaohongshu blocked the page (300031: 访问链接异常，请重新登录或返回首页)".to_owned()
             ),
-            (AttemptErrorKind::Parameter, "Xiaohongshu blocked the page (300031: 安全限制)".to_owned()),
+            (AttemptErrorKind::UpstreamRejected, "Xiaohongshu blocked the page (300031: 安全限制)".to_owned()),
             (AttemptErrorKind::Timeout, "Xiaohongshu returned 0 of 1 search pages before the read deadline".to_owned()),
             (
                 AttemptErrorKind::Runtime,

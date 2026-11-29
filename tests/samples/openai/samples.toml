@@ -19,3 +19,17 @@ file = "error.json"
 shape = "an OpenAI API error body: the reason under `error.message`, its type and its code, here the 401 of a rejected key"
 origin = "hand-written"
 observed = 2026-11-24
+
+[[sample]]
+file = "search-multi-turn.sse"
+shape = "OpenAI Responses `POST /responses` stream for main search with the `web_search` tool, as server-sent events: search and page-open `web_search_call` items and a reasoning item, then the final message, marked `phase` `final_answer`, streamed after them, and the `response.completed` event with its `url_citation` annotations"
+origin = "captured"
+observed = 2026-11-29
+obtained = "a main search comparing first-hand reports of Python-to-Rust migrations through a gateway serving the OpenAI Responses API with gpt-6.1-terra and a real key, trimmed to the item openings, the text deltas merged per item, and the completed response's output; the response ID is zeroed, the reasoning item keeps no encrypted content and each tool call keeps only its action's type, queries and URL"
+
+[[sample]]
+file = "search-narrated.sse"
+shape = "the multi-turn main-search stream with a narration turn added first: a message marked `phase` `commentary`, with one `url_citation` of its own, opened and streamed before the first tool call, in the stream and at the head of the completed output, every later item's `output_index` raised by one; nothing else is changed"
+variant_of = "search-multi-turn.sse"
+origin = "hand-written"
+observed = 2026-11-29

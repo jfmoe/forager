@@ -117,7 +117,7 @@ pub(super) fn decode_threads(
 /// Names the video in the refusals that are about it: a missing video (`videoNotFound`, a 404)
 /// and disabled comments (the one reason that marks a 403 as Parameter, `commentsDisabled`).
 fn name_the_video(video: &YoutubeRef, failure: AttemptFailure) -> AttemptFailure {
-    if failure.kind != AttemptErrorKind::Parameter {
+    if failure.kind != AttemptErrorKind::UpstreamRejected {
         return failure;
     }
     let message = if failed_with_reason(&failure, "videoNotFound") {

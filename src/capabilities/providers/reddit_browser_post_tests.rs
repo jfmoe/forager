@@ -277,7 +277,7 @@ fn full_text_of_a_link_post_is_the_page_it_links() {
 }
 
 #[test]
-fn full_text_of_a_gallery_without_text_is_a_quality_failure_naming_its_media() {
+fn full_text_of_a_gallery_without_text_is_an_empty_content_failure_naming_its_media() {
     let failed = fetched(
         &observed(projection(BIG_POST_PAGE)),
         "1z9y8x7",
@@ -288,14 +288,14 @@ fn full_text_of_a_gallery_without_text_is_a_quality_failure_naming_its_media() {
     assert_eq!(
         failed,
         Err((
-            AttemptErrorKind::Quality,
+            AttemptErrorKind::EmptyContent,
             "reddit:1z9y8x7 is a post of type `gallery` without text of its own; its media is at https://www.reddit.com/gallery/1z9y8x7; use --depth thread to read its discussion".to_owned()
         ))
     );
 }
 
 #[test]
-fn full_text_of_a_post_type_forager_does_not_know_is_a_quality_failure_even_with_text() {
+fn full_text_of_a_post_type_forager_does_not_know_is_an_empty_content_failure_even_with_text() {
     let mut page = projection(POST_PAGE);
     page.post.as_mut().expect("a post").post_type = Some("poll".to_owned());
 
@@ -303,7 +303,7 @@ fn full_text_of_a_post_type_forager_does_not_know_is_a_quality_failure_even_with
 
     assert_eq!(
         failed.map_err(|(kind, _)| kind),
-        Err(AttemptErrorKind::Quality)
+        Err(AttemptErrorKind::EmptyContent)
     );
 }
 
@@ -324,7 +324,7 @@ fn a_logged_in_loaded_page_without_a_post_is_a_missing_post() {
     assert_eq!(
         failed,
         (
-            AttemptErrorKind::Parameter,
+            AttemptErrorKind::UpstreamRejected,
             "Reddit post not found: reddit:1m5n6b7; it may be deleted, private, or restricted, or hidden by the account's adult-content setting".to_owned()
         )
     );

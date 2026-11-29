@@ -119,7 +119,7 @@ fn full_text_builds_the_native_note_body() {
 }
 
 #[test]
-fn a_note_without_a_title_text_or_images_is_a_quality_failure() {
+fn a_note_without_a_title_text_or_images_is_an_empty_content_failure() {
     let mut empty = image_note();
     empty["title"] = json!("");
     empty["desc"] = json!(" ");
@@ -128,7 +128,7 @@ fn a_note_without_a_title_text_or_images_is_a_quality_failure() {
     assert_eq!(
         failure(&note_data(&empty)),
         (
-            AttemptErrorKind::Quality,
+            AttemptErrorKind::EmptyContent,
             "the Xiaohongshu note xiaohongshu:66f0a1b2c3d4e5f607100001 has no title, text, or images".to_owned()
         )
     );
@@ -198,7 +198,7 @@ fn an_unavailable_note_names_the_likely_causes() {
     assert_eq!(
         failure(&unavailable),
         (
-            AttemptErrorKind::Parameter,
+            AttemptErrorKind::UpstreamRejected,
             "Xiaohongshu note unavailable: xiaohongshu:66f0a1b2c3d4e5f607100001 (300031: 当前笔记暂时无法浏览); the access token may be stale, the note restricted or removed, or the account rate-limited".to_owned()
         )
     );

@@ -86,12 +86,76 @@ fn rotated_bearers(outcome: &ProviderFetchOutcome) -> Vec<Option<String>> {
         .into()
 }
 
+/// What a provider read of a page in an answer `body`: its content, title and final URL, or the
+/// failure's kind and message.
+type Decoded = Result<(String, Option<String>, Option<String>), (AttemptErrorKind, String)>;
+
+fn decoded(service: Service, body: &str) -> Decoded {
+    service
+        .page(body, false)
+        .map(|page| (page.content, page.title, page.final_url))
+}
+
+/// The stored body at `name` with the value at `pointer` set to `value`, or removed when `value`
+/// is `None`.
+fn stored_with_value(name: &str, pointer: &str, value: Option<serde_json::Value>) -> String {
+    let mut body = crate::samples::sample_json(name);
+    let (parent, field) = pointer.rsplit_once('/').expect("a field pointer");
+    let parent = body
+        .pointer_mut(parent)
+        .and_then(serde_json::Value::as_object_mut)
+        .expect("stored parent object");
+    match value {
+        Some(value) => {
+            parent.insert(field.to_owned(), value);
+        }
+        None => {
+            parent.remove(field);
+        }
+    }
+    body.to_string()
+}
+
+/// The kind of each target `status` the provider reports at `pointer` of the stored page `name`:
+/// `None` when the page is delivered.
+fn judged_statuses(
+    service: Service,
+    name: &str,
+    pointer: &str,
+    statuses: &[u16],
+) -> Vec<(u16, Option<AttemptErrorKind>)> {
+    statuses
+        .iter()
+        .map(|&status| {
+            let body = stored_with_value(name, pointer, Some(serde_json::json!(status)));
+            (status, decoded(service, &body).err().map(|(kind, _)| kind))
+        })
+        .collect()
+}
+
+/// The target statuses every provider that reports one is judged on, with the kind each gets.
+const TARGET_STATUSES: [(u16, Option<AttemptErrorKind>); 8] = [
+    (200, None),
+    (204, None),
+    (304, None),
+    (404, Some(AttemptErrorKind::NotFound)),
+    (410, Some(AttemptErrorKind::NotFound)),
+    (403, Some(AttemptErrorKind::UpstreamRejected)),
+    (503, Some(AttemptErrorKind::UpstreamRejected)),
+    (567, Some(AttemptErrorKind::UpstreamRejected)),
+];
+
+fn target_statuses() -> Vec<u16> {
+    TARGET_STATUSES.iter().map(|(status, _)| *status).collect()
+}
+
 mod firecrawl {
     use serde_json::json;
 
     use super::{
-        ARTICLE, KEY, SECOND_KEY, Service, authorizations, fetch_with_responses, rotated_bearers,
-        rotations, stored_with,
+        ARTICLE, KEY, SECOND_KEY, Service, TARGET_STATUSES, authorizations, decoded,
+        fetch_with_responses, judged_statuses, rotated_bearers, rotations, stored_with,
+        stored_with_value, target_statuses,
     };
     use crate::fixture_server::{Response, header, path, request_json};
     use crate::providers::ProviderId;
@@ -101,8 +165,116 @@ mod firecrawl {
     #[test]
     fn a_scrape_answer_decodes_to_its_markdown() {
         assert_eq!(
-            Service::Firecrawl.content(&sample("firecrawl/scrape.json"), false),
-            Ok("# Dark Matter Halos & Galaxies\n\n## Introduction\n\nPaper body text.".to_owned())
+            decoded(Service::Firecrawl, &sample("firecrawl/scrape.json")),
+            Ok((
+                "# Dark Matter Halos & Galaxies\n\n## Introduction\n\nPaper body text.".to_owned(),
+                None,
+                None,
+            ))
+        );
+    }
+
+    #[test]
+    fn a_scrape_answer_carries_the_page_title_and_its_url_after_redirects() {
+        let (content, title, final_url) = decoded(
+            Service::Firecrawl,
+            &sample("firecrawl/scrape-redirected.json"),
+        )
+        .expect("the stored page decodes");
+
+        assert_eq!(
+            (
+                content.starts_with("## Keyboard shortcuts"),
+                title,
+                final_url
+            ),
+            (
+                true,
+                Some("The Rust Programming Language - The Rust Programming Language".to_owned()),
+                Some("https://doc.rust-lang.org/stable/book/".to_owned()),
+            )
+        );
+    }
+
+    #[test]
+    fn only_a_success_or_not_modified_target_status_delivers_the_page() {
+        assert_eq!(
+            judged_statuses(
+                Service::Firecrawl,
+                "firecrawl/scrape-redirected.json",
+                "/data/metadata/statusCode",
+                &target_statuses(),
+            ),
+            TARGET_STATUSES
+        );
+    }
+
+    #[test]
+    fn a_page_whose_target_answered_not_found_names_the_status() {
+        let body = stored_with_value(
+            "firecrawl/scrape-redirected.json",
+            "/data/metadata/statusCode",
+            Some(json!(404)),
+        );
+
+        assert_eq!(
+            decoded(Service::Firecrawl, &body),
+            Err((
+                AttemptErrorKind::NotFound,
+                "the page answered HTTP 404".to_owned()
+            ))
+        );
+    }
+
+    #[test]
+    fn a_scrape_answer_without_a_target_status_is_not_judged() {
+        let body = stored_with_value(
+            "firecrawl/scrape-redirected.json",
+            "/data/metadata/statusCode",
+            None,
+        );
+
+        assert!(decoded(Service::Firecrawl, &body).is_ok());
+    }
+
+    #[test]
+    fn a_domain_that_does_not_resolve_is_not_found_with_firecrawls_reason() {
+        let (outcome, _) = fetch_with_responses(
+            ProviderId::Firecrawl,
+            &[KEY],
+            2,
+            vec![Response::json(200, &sample("firecrawl/dns-error.json"))],
+        );
+        let error = outcome.err().expect("an unresolvable domain fails");
+
+        assert_eq!(
+            (
+                error.kind,
+                error.attempts.len(),
+                error
+                    .message
+                    .starts_with("DNS resolution failed for hostname"),
+            ),
+            (AttemptErrorKind::NotFound, 1, true)
+        );
+    }
+
+    #[test]
+    fn any_other_scrape_failure_firecrawl_reports_is_an_upstream_rejection() {
+        let body = stored_with(
+            "firecrawl/dns-error.json",
+            &[
+                ("/code", "SCRAPE_ALL_ENGINES_FAILED"),
+                ("/error", "every engine failed"),
+            ],
+        );
+
+        assert_eq!(
+            decoded(Service::Firecrawl, &body),
+            Err((
+                AttemptErrorKind::UpstreamRejected,
+                "every engine failed".to_owned()
+            ))
         );
     }
 
@@ -141,7 +313,7 @@ mod firecrawl {
     }
 
     #[test]
-    fn an_unsupported_site_is_a_parameter_failure_with_firecrawls_reason() {
+    fn an_unsupported_site_is_an_upstream_rejection_with_firecrawls_reason() {
         let (outcome, _) = fetch_with_responses(
             ProviderId::Firecrawl,
             &[KEY],
@@ -153,7 +325,7 @@ mod firecrawl {
         assert_eq!(
             (error.kind, error.message),
             (
-                AttemptErrorKind::Parameter,
+                AttemptErrorKind::UpstreamRejected,
                 "We apologize for the inconvenience but we do not support this site.".to_owned()
             )
         );
@@ -189,7 +361,10 @@ mod firecrawl {
 mod jina {
     use std::time::Duration;
 
-    use super::{ARTICLE, KEY, config, fetch_with_responses, request, route, stored_with};
+    use super::{
+        ARTICLE, KEY, Service, TARGET_STATUSES, config, decoded, fetch_with_responses,
+        judged_statuses, request, route, stored_with, stored_with_value, target_statuses,
+    };
     use crate::fixture_server::{
         Fixture, Response, Route, advance_after_request, block_on, header,
     };
@@ -221,6 +396,71 @@ mod jina {
             .iter()
             .map(|attempt| (attempt.error_kind, attempt.anonymous))
             .collect()
+    }
+
+    #[test]
+    fn a_reader_answer_carries_the_page_title_and_its_url_after_redirects() {
+        let (content, title, final_url) = decoded(
+            Service::Jina,
+            &crate::samples::sample("jina/read-redirected.json"),
+        )
+        .expect("the stored page decodes");
+
+        assert_eq!(
+            (
+                content.starts_with("## Keyboard shortcuts"),
+                title,
+                final_url
+            ),
+            (
+                true,
+                Some("The Rust Programming Language - The Rust Programming Language".to_owned()),
+                Some("https://doc.rust-lang.org/stable/book/".to_owned()),
+            )
+        );
+    }
+
+    #[test]
+    fn only_a_success_or_not_modified_target_status_delivers_the_page() {
+        assert_eq!(
+            judged_statuses(
+                Service::Jina,
+                "jina/read-redirected.json",
+                "/data/httpStatus",
+                &target_statuses(),
+            ),
+            TARGET_STATUSES
+        );
+    }
+
+    #[test]
+    fn a_reader_answer_without_a_target_status_is_not_judged() {
+        let body = stored_with_value("jina/read-redirected.json", "/data/httpStatus", None);
+
+        assert!(decoded(Service::Jina, &body).is_ok());
+    }
+
+    #[test]
+    fn a_domain_that_does_not_resolve_is_not_found_with_jinas_reason() {
+        let (outcome, _) = fetch_with_responses(
+            ProviderId::Jina,
+            &[KEY],
+            2,
+            vec![Response::json(
+                422,
+                &crate::samples::sample("jina/dns-error.json"),
+            )],
+        );
+        let error = outcome.err().expect("an unresolvable domain fails");
+
+        assert_eq!(
+            (error.kind, error.attempts.len(), error.message),
+            (
+                AttemptErrorKind::NotFound,
+                1,
+                "Domain 'nonexistent.invalid' could not be resolved".to_owned()
+            )
+        );
     }
 
     #[test]
@@ -436,7 +676,7 @@ mod jina {
             (
                 403,
                 crate::samples::sample("jina/error.json"),
-                AttemptErrorKind::Parameter,
+                AttemptErrorKind::UpstreamRejected,
                 "Anonymous access to domain x.com blocked until Sun Oct 18 2026",
             ),
             (
@@ -509,8 +749,8 @@ mod tavily {
     use serde_json::json;
 
     use super::{
-        ARTICLE, KEY, SECOND_KEY, Service, authorizations, fetch_with_responses, rotated_bearers,
-        rotations, stored_with,
+        ARTICLE, KEY, SECOND_KEY, Service, authorizations, decoded, fetch_with_responses,
+        rotated_bearers, rotations, stored_with,
     };
     use crate::fixture_server::{Response, header, path, request_json};
     use crate::net::{CONTENT_TRUNCATED_DIAGNOSTIC, MAX_RESPONSE_BYTES};
@@ -528,8 +768,57 @@ mod tavily {
     #[test]
     fn an_extract_answer_decodes_to_the_raw_content_of_its_first_result() {
         assert_eq!(
-            Service::Tavily.content(&sample("tavily/extract.json"), false),
-            Ok("# Example Article\n\nArticle body text.".to_owned())
+            decoded(Service::Tavily, &sample("tavily/extract.json")),
+            Ok((
+                "# Example Article\n\nArticle body text.".to_owned(),
+                None,
+                None
+            ))
+        );
+    }
+
+    #[test]
+    fn an_extract_answer_carries_the_page_title_of_its_first_result() {
+        let (content, title, final_url) =
+            decoded(Service::Tavily, &sample("tavily/extract-titled.json"))
+                .expect("the stored page decodes");
+
+        assert_eq!(
+            (
+                content.starts_with("## Keyboard shortcuts"),
+                title,
+                final_url
+            ),
+            (
+                true,
+                Some("The Rust Programming Language - The Rust Programming Language".to_owned()),
+                None,
+            )
+        );
+    }
+
+    #[test]
+    fn a_failed_result_is_an_upstream_rejection_with_tavilys_reason() {
+        assert_eq!(
+            decoded(Service::Tavily, &sample("tavily/extract-failed.json")),
+            Err((
+                AttemptErrorKind::UpstreamRejected,
+                "Tavily could not read the page: 404 page not found".to_owned()
+            ))
+        );
+    }
+
+    #[test]
+    fn an_answer_without_results_is_an_upstream_rejection_never_an_empty_page() {
+        let mut body = crate::samples::sample_json("tavily/extract.json");
+        body["results"] = serde_json::json!([]);
+
+        assert_eq!(
+            decoded(Service::Tavily, &body.to_string()),
+            Err((
+                AttemptErrorKind::UpstreamRejected,
+                "Tavily returned no result for the page".to_owned()
+            ))
         );
     }
 

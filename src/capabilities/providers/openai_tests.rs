@@ -8,7 +8,9 @@ use crate::fixture_server::{Fixture, Response, block_on, header, path, request_j
 use crate::main_search_samples::{completed_events, failed_event, stored_answer};
 use crate::net::{RetryPolicy, build_client};
 use crate::providers::constructors::build_openai;
+use crate::providers::responses_api::Completed;
 use crate::providers::{MainSearchRequest, build_main_search};
+use crate::samples::sample;
 use crate::types::{AttemptErrorKind, Deadline, ProviderError, SearchOutcome};
 
 const KEY: &str = "openai-key";
@@ -50,7 +52,7 @@ fn search(body: &str) -> (Result<SearchOutcome, ProviderError>, String) {
 fn sources(response: &Value) -> Vec<(String, String)> {
     let (_, sources) = route("http://127.0.0.1:9")
         .main_search()
-        .decode(response)
+        .decode(&Completed::whole(response.clone()))
         .expect("the answer decodes");
     sources
         .into_iter()
@@ -117,5 +119,47 @@ fn a_failed_terminal_event_maps_its_structured_code_and_hides_the_key() {
             AttemptErrorKind::QuotaExhausted,
             "OpenAI Responses ended with response.failed: quota of ******** is used up"
         )
+    );
+}
+
+/// The answer of a search the stored stream `name` answers, and the URLs of its sources.
+fn streamed_answer(name: &str) -> (String, Vec<String>) {
+    let (outcome, _) = search(&sample(name));
+    let outcome = outcome.expect("the search answers");
+    (
+        outcome.answer,
+        outcome
+            .sources
+            .into_iter()
+            .map(|source| source.url)
+            .collect(),
+    )
+}
+
+#[test]
+fn a_multi_turn_search_answers_with_its_final_message() {
+    let (answer, sources) = streamed_answer("openai/search-multi-turn.sse");
+
+    assert_eq!(
+        (
+            answer.starts_with("# Python-to-Rust migrations: engineer reports compared"),
+            sources.len(),
+        ),
+        (true, 6)
+    );
+}
+
+#[test]
+fn a_narrated_search_answers_with_the_final_reply_and_drops_the_narrations_citations() {
+    let (narrated, narrated_sources) = streamed_answer("openai/search-narrated.sse");
+    let (plain, plain_sources) = streamed_answer("openai/search-multi-turn.sse");
+
+    assert_eq!(
+        (
+            narrated == plain,
+            narrated_sources == plain_sources,
+            narrated.contains("Searching engineering blogs"),
+        ),
+        (true, true, false)
     );
 }

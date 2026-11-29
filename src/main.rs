@@ -11,8 +11,8 @@ use forager::app::{
     bounded_attempt_summary,
 };
 use forager::types::{
-    AttemptErrorKind, ErrorFamily, ErrorKind, FetchOutcome, JournalOutcome, MapOutcome,
-    ProviderAttempt, SearchCandidate, SearchOutcome,
+    AttemptErrorKind, ErrorKind, FetchOutcome, JournalOutcome, MapOutcome, ProviderAttempt,
+    SearchCandidate, SearchOutcome,
 };
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -781,10 +781,7 @@ fn annotate_output_failure(stdout: &str, diagnostic: &str) -> Result<String, Str
 }
 
 fn postflight_exit_code(kind: AttemptErrorKind) -> u8 {
-    match ErrorKind::from(kind).family() {
-        ErrorFamily::Transport => 4,
-        ErrorFamily::Content => 5,
-    }
+    ErrorKind::from(kind).exit_code()
 }
 
 #[cfg(test)]
@@ -828,11 +825,11 @@ mod tests {
     fn default_failure_payload_truncates_each_list_and_preserves_utf8_message_boundary() {
         let attempts = all_attempt_kinds()
             .into_iter()
-            .enumerate()
-            .map(|(index, kind)| attempt(PROVIDERS[index], kind))
+            .zip(PROVIDERS)
+            .map(|(kind, provider)| attempt(provider, kind))
             .collect::<Vec<_>>();
         let provider_error = ProviderError {
-            kind: AttemptErrorKind::Evidence,
+            kind: AttemptErrorKind::FilteredOrTruncated,
             message: "界".repeat(600),
             attempts,
             diagnostic: None,
@@ -924,6 +921,8 @@ mod tests {
             Ok(FetchOutcome {
                 provider: "jina",
                 url: "https://example.test/large".into(),
+                title: None,
+                final_url: None,
                 content: "body".into(),
                 attempts: Vec::new(),
                 diagnostic: Some("content truncated at 4 MiB".into()),
@@ -952,6 +951,8 @@ mod tests {
                 Ok(FetchOutcome {
                     provider: "jina",
                     url: "https://example.test/page".into(),
+                    title: None,
+                    final_url: None,
                     content: "body".into(),
                     attempts: vec![attempt("jina", AttemptErrorKind::Network)],
                     diagnostic: None,
@@ -1362,12 +1363,16 @@ mod tests {
             (AttemptErrorKind::Auth, 4),
             (AttemptErrorKind::RateLimited, 4),
             (AttemptErrorKind::QuotaExhausted, 4),
-            (AttemptErrorKind::Parameter, 4),
+            (AttemptErrorKind::NotFound, 4),
+            (AttemptErrorKind::UpstreamRejected, 4),
             (AttemptErrorKind::Timeout, 4),
             (AttemptErrorKind::Network, 4),
+            (AttemptErrorKind::ProfileBusy, 4),
             (AttemptErrorKind::Runtime, 4),
-            (AttemptErrorKind::Quality, 5),
-            (AttemptErrorKind::Evidence, 5),
+            (AttemptErrorKind::ThinContent, 5),
+            (AttemptErrorKind::EmptyContent, 5),
+            (AttemptErrorKind::NoCaptions, 5),
+            (AttemptErrorKind::FilteredOrTruncated, 5),
         ];
 
         assert_eq!(
@@ -1376,17 +1381,21 @@ mod tests {
         );
     }
 
-    fn all_attempt_kinds() -> [AttemptErrorKind; 9] {
+    fn all_attempt_kinds() -> [AttemptErrorKind; 13] {
         [
             AttemptErrorKind::Auth,
             AttemptErrorKind::RateLimited,
             AttemptErrorKind::QuotaExhausted,
-            AttemptErrorKind::Parameter,
+            AttemptErrorKind::NotFound,
+            AttemptErrorKind::UpstreamRejected,
             AttemptErrorKind::Timeout,
             AttemptErrorKind::Network,
-            AttemptErrorKind::Quality,
-            AttemptErrorKind::Evidence,
+            AttemptErrorKind::ProfileBusy,
             AttemptErrorKind::Runtime,
+            AttemptErrorKind::ThinContent,
+            AttemptErrorKind::EmptyContent,
+            AttemptErrorKind::NoCaptions,
+            AttemptErrorKind::FilteredOrTruncated,
         ]
     }
 

@@ -203,7 +203,7 @@ fn boundary_depths_breadths_and_timeouts_are_sent_unchanged_without_empty_instru
 }
 
 #[test]
-fn a_refused_parameter_and_a_refused_key_keep_their_failure_kinds() {
+fn a_refused_request_and_a_refused_key_keep_their_failure_kinds() {
     let kinds = [400, 401].map(|status| {
         let (outcome, _) = map_with_responses(
             &[KEY],
@@ -218,7 +218,7 @@ fn a_refused_parameter_and_a_refused_key_keep_their_failure_kinds() {
         kinds,
         [
             (
-                AttemptErrorKind::Parameter,
+                AttemptErrorKind::UpstreamRejected,
                 "max_depth is invalid".to_owned()
             ),
             (AttemptErrorKind::Auth, "max_depth is invalid".to_owned()),

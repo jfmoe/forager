@@ -31,8 +31,11 @@ pub(crate) fn terminal_attempt(attempts: &[ProviderAttempt]) -> Option<&Provider
         .map(|(_, attempt, _)| attempt)
 }
 
-// The match stays exhaustive on purpose: adding an AttemptErrorKind variant
-// must force a compile-time decision about its attribution priority.
+// A provider's definitive judgement about the target (that it does not exist, or that the
+// provider refused it or could not read it) ranks above every content judgement and every
+// generic runtime error, and content judgements rank above the other transport kinds.
+// The match stays exhaustive on purpose: adding an AttemptErrorKind variant must force a
+// compile-time decision about its attribution priority.
 fn error_priority(kind: AttemptErrorKind) -> u8 {
     match kind {
         AttemptErrorKind::Network => 0,
@@ -40,10 +43,14 @@ fn error_priority(kind: AttemptErrorKind) -> u8 {
         AttemptErrorKind::RateLimited => 2,
         AttemptErrorKind::QuotaExhausted => 3,
         AttemptErrorKind::Auth => 4,
-        AttemptErrorKind::Parameter => 5,
+        AttemptErrorKind::ProfileBusy => 5,
         AttemptErrorKind::Runtime => 6,
-        AttemptErrorKind::Quality => 7,
-        AttemptErrorKind::Evidence => 8,
+        AttemptErrorKind::ThinContent => 7,
+        AttemptErrorKind::EmptyContent => 8,
+        AttemptErrorKind::NoCaptions => 9,
+        AttemptErrorKind::FilteredOrTruncated => 10,
+        AttemptErrorKind::UpstreamRejected => 11,
+        AttemptErrorKind::NotFound => 12,
     }
 }
 
@@ -122,16 +129,21 @@ mod tests {
     };
     use crate::types::{AttemptDisposition, AttemptErrorKind, AttemptTarget, ProviderAttempt};
 
-    const ALL_KINDS: [AttemptErrorKind; 9] = [
+    /// Every kind, lowest attribution priority first.
+    const ALL_KINDS: [AttemptErrorKind; 13] = [
         AttemptErrorKind::Network,
         AttemptErrorKind::Timeout,
         AttemptErrorKind::RateLimited,
         AttemptErrorKind::QuotaExhausted,
         AttemptErrorKind::Auth,
-        AttemptErrorKind::Parameter,
+        AttemptErrorKind::ProfileBusy,
         AttemptErrorKind::Runtime,
-        AttemptErrorKind::Quality,
-        AttemptErrorKind::Evidence,
+        AttemptErrorKind::ThinContent,
+        AttemptErrorKind::EmptyContent,
+        AttemptErrorKind::NoCaptions,
+        AttemptErrorKind::FilteredOrTruncated,
+        AttemptErrorKind::UpstreamRejected,
+        AttemptErrorKind::NotFound,
     ];
 
     fn attempt(provider: &'static str, kind: AttemptErrorKind) -> ProviderAttempt {
@@ -172,9 +184,9 @@ mod tests {
                     .expect("pair contains a specified kind");
                 assert_eq!(
                     terminal_attempt(&[
-                        attempt("tavily", AttemptErrorKind::Evidence),
+                        attempt("tavily", AttemptErrorKind::NotFound),
                         attempt("tavily", first),
-                        attempt("jina", AttemptErrorKind::Evidence),
+                        attempt("jina", AttemptErrorKind::NotFound),
                         attempt("jina", second),
                     ])
                     .and_then(|attempt| attempt.error_kind),
@@ -182,6 +194,47 @@ mod tests {
                     "first={first:?}, second={second:?}"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn a_judgement_about_the_target_outranks_thin_content_and_a_runtime_error() {
+        for judgement in [
+            AttemptErrorKind::UpstreamRejected,
+            AttemptErrorKind::NotFound,
+        ] {
+            let attempts = [
+                attempt("firecrawl", AttemptErrorKind::Runtime),
+                attempt("jina", judgement),
+                attempt("tavily", AttemptErrorKind::ThinContent),
+            ];
+
+            assert_eq!(
+                terminal_attempt(&attempts).map(|attempt| (attempt.provider, attempt.error_kind)),
+                Some(("jina", Some(judgement)))
+            );
+        }
+    }
+
+    #[test]
+    fn a_content_judgement_still_outranks_a_limit_or_a_rejected_key() {
+        for transport in [
+            AttemptErrorKind::Auth,
+            AttemptErrorKind::QuotaExhausted,
+            AttemptErrorKind::RateLimited,
+            AttemptErrorKind::Network,
+            AttemptErrorKind::Timeout,
+        ] {
+            let attempts = [
+                attempt("firecrawl", AttemptErrorKind::ThinContent),
+                attempt("jina", transport),
+            ];
+
+            assert_eq!(
+                terminal_attempt(&attempts).map(|attempt| attempt.provider),
+                Some("firecrawl"),
+                "transport={transport:?}"
+            );
         }
     }
 

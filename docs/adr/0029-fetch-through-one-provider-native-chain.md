@@ -5,8 +5,15 @@
 **Content contract.** Web Fetch returns Normalized Fetch Content: the body Markdown decoded from
 the successful provider's response, without its transport envelope or diagnostics. The provider's
 own extraction chooses the page body. forager applies no local semantic denoiser and offers no raw
-or clean variants. A body that is empty or too thin is one quality failure that falls through to
+or clean variants. A body that is empty or too thin is a content failure that falls through to
 the next provider.
+
+**Target status.** A provider that reports the HTTP status the target answered it with delivers
+the page only when that status is a 2xx or 304. A provider that reports no status is not judged.
+A target that does not exist, because its domain does not resolve or it answered 404 or 410, ends
+the chain at once as not found. Any other non-success status, such as a block page's 403, a 429
+or a 5xx, and a failed extraction the provider reports, such as Tavily's failed or empty results,
+is that provider's failure, and the chain moves on.
 
 **One chain.** Direct fetch, search-side Web Fetch and platform full text share one chain, by
 default Firecrawl, then Jina, then Tavily. There is no order by content type or domain. A
@@ -52,6 +59,16 @@ Because Jina always counts as configured, the default chain can fetch with no We
   lost; Tavily collapsed code blocks into one repeated line, emptied table cells and returned
   different versions of the same URL. An independent web-extraction benchmark also scored Jina's
   key-sentence recall above Tavily's, losing points only on clutter.
+- Target status (2026-11-29): a 404 article was once delivered as the site's front page with exit
+  0, and Jina returned a site's 403-character block page under status 567, which passes the
+  thin-content gate. Firecrawl and Jina report the target's status and Firecrawl bills a 404 page
+  as a document, so a status outside 2xx and 304 is the only signal that catches both. Firecrawl
+  reports an unresolvable domain with an error code its documentation does not list; the code was
+  observed in its answer that day. A nonexistent domain was reported as thin content, because
+  Tavily's empty result became a 0-character body that outranked Jina's "could not be resolved";
+  it cost three providers' attempts for a page no provider can read.
+- A 403, a 429, a 5xx or a block page can depend on who asked, so only a target that does not
+  exist stops the chain.
 - Jina Reader serves calls without a key, at a lower official rate per IP than with a key, and an
   anonymous read was confirmed on 2026-10-18. Skipping a Jina without a key as unconfigured, or
   failing Jina when its keys are exhausted or failing, would refuse pages an anonymous call reads.
@@ -74,13 +91,19 @@ Because Jina always counts as configured, the default chain can fetch with no We
   cannot catch.
 - **Requiring a key for Jina.** It turned a provider that can always read into one that is skipped
   or fails on credential trouble.
+- **Judging a deep URL that lands on the site root when no status is available.** Only Tavily
+  reports no status, and it reports no final URL either, so the rule could never fire.
+- **Stopping the chain on every definitive failure.** A block page or a 5xx may not recur for the
+  next provider.
 - **Anonymous retries for non-credential failures, retries of an anonymous rate limit, or local
-  pacing of anonymous calls.** Network, timeout, parameter and thin-body failures do not depend on
+  pacing of anonymous calls.** Network, timeout, rejected-request and thin-body failures do not depend on
   the key, and an anonymous rate limit is left to the next provider in the chain.
 
 ## Revisit when
 
 - Jina is seen delivering a wrong body that still passes the thin-content gate.
+- A provider is seen answering a target status that differs from the page it delivered, or a
+  page that exists for one provider is reported as not found by another.
 - Jina's results after a Firecrawl failure prove generally worse than Tavily's.
 - One of these accepted costs becomes significant:
   - Firecrawl bills PDFs per page, and bills failed targets too.

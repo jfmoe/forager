@@ -333,7 +333,7 @@ fn shown_post<'o>(
             ));
         }
         return Err(AttemptFailure {
-            kind: AttemptErrorKind::Parameter,
+            kind: AttemptErrorKind::UpstreamRejected,
             status: None,
             message: format!(
                 "Reddit post not found: reddit:{reference}; it may be deleted, private, or restricted, or hidden by the account's adult-content setting"
@@ -534,7 +534,7 @@ fn full_text_source(
         "that forager has no full text for"
     };
     Err(AttemptFailure {
-        kind: AttemptErrorKind::Quality,
+        kind: AttemptErrorKind::EmptyContent,
         status: None,
         message: format!(
             "reddit:{reference} is a post of type `{kind}` {reason}{media}; use --depth thread to read its discussion"

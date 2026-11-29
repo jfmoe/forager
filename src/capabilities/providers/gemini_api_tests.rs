@@ -170,7 +170,8 @@ fn the_answer_joins_the_text_parts_and_leaves_out_reasoning() {
 }
 
 #[test]
-fn a_truncated_withheld_or_blocked_answer_is_quality_and_an_unknown_stop_is_runtime() {
+fn a_truncated_withheld_or_blocked_answer_is_filtered_or_truncated_and_an_unknown_stop_is_runtime()
+{
     let mut blocked = sample_json("gemini_api/generate-content.json");
     let fields = blocked.as_object_mut().expect("generate response");
     fields.remove("candidates");
@@ -193,10 +194,10 @@ fn a_truncated_withheld_or_blocked_answer_is_quality_and_an_unknown_stop_is_runt
             empty,
         ],
         [
-            Err(AttemptErrorKind::Quality),
-            Err(AttemptErrorKind::Quality),
-            Err(AttemptErrorKind::Quality),
-            Err(AttemptErrorKind::Quality),
+            Err(AttemptErrorKind::FilteredOrTruncated),
+            Err(AttemptErrorKind::FilteredOrTruncated),
+            Err(AttemptErrorKind::FilteredOrTruncated),
+            Err(AttemptErrorKind::FilteredOrTruncated),
             Err(AttemptErrorKind::Runtime),
             Err(AttemptErrorKind::Runtime),
         ]
@@ -467,7 +468,7 @@ fn a_transcription_asks_for_the_transcript_schema_and_renders_the_model_transcri
 }
 
 #[test]
-fn a_truncated_or_invalid_model_transcript_is_a_quality_failure() {
+fn a_truncated_model_transcript_is_filtered_or_truncated_and_an_invalid_one_is_empty() {
     let outcomes = [
         generated(
             r#"{"language": "en", "segments": [{"start": 1.2, "end": 3.4, "text": "All ri"#,
@@ -489,11 +490,11 @@ fn a_truncated_or_invalid_model_transcript_is_a_quality_failure() {
             .collect::<Vec<_>>(),
         [
             (
-                AttemptErrorKind::Quality,
+                AttemptErrorKind::FilteredOrTruncated,
                 "Gemini stopped at its output token limit, so the answer is incomplete"
             ),
             (
-                AttemptErrorKind::Quality,
+                AttemptErrorKind::EmptyContent,
                 "the model's transcript is not valid JSON in the requested schema"
             ),
         ]

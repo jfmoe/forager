@@ -161,7 +161,7 @@ fn decode_sources(
     }
     if !results_were_empty && sources.is_empty() {
         return Err(AttemptFailure {
-            kind: AttemptErrorKind::Evidence,
+            kind: AttemptErrorKind::FilteredOrTruncated,
             status: Some(status),
             message: format!("{name} search returned no valid candidate"),
         });

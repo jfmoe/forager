@@ -1,7 +1,9 @@
 //! The Responses API transport that every provider speaking the protocol shares: the request
 //! body, the SSE stream, terminal failure events, and the text and citations of a completed
-//! response. Each caller builds its own request and decodes the completed response itself;
-//! failure messages name the caller's service.
+//! response, whole or as its final reply. Each caller builds its own request and decodes the
+//! completed response itself; failure messages name the caller's service.
+
+use std::collections::HashMap;
 
 use eventsource_stream::Event;
 use futures_util::{Stream, StreamExt};
@@ -120,7 +122,7 @@ impl ResponsesEndpoint<'_> {
         &self,
         body: &ResponsesRequest<'_>,
         credential: &Secret,
-    ) -> Result<(u16, Value), AttemptFailure> {
+    ) -> Result<(u16, Completed), AttemptFailure> {
         let endpoint = format!("{}/responses", self.url.trim_end_matches('/'));
         let request = self
             .client
@@ -142,17 +144,38 @@ impl ResponsesEndpoint<'_> {
     }
 }
 
+/// A completed response, with the text its stream had sent before the final reply.
+pub(super) struct Completed {
+    pub(super) response: Value,
+    /// The text each output part had streamed when the response's last non-message item, such
+    /// as a tool call, opened, keyed by the part's output and content index.
+    earlier_turns: HashMap<(u64, u64), String>,
+}
+
+impl Completed {
+    /// A completed response whose stream showed nothing before it.
+    #[cfg(test)]
+    pub(super) fn whole(response: Value) -> Self {
+        Self {
+            response,
+            earlier_turns: HashMap::new(),
+        }
+    }
+}
+
 /// Reads the stream to its `response.completed` payload; a failed or incomplete response fails
 /// the attempt.
 async fn completed_from_events<S>(
     service: &str,
     mut events: S,
     credentials: &CredentialPool,
-) -> Result<Value, AttemptFailure>
+) -> Result<Completed, AttemptFailure>
 where
     S: Stream<Item = Result<Event, AttemptFailure>> + Unpin,
 {
     let mut completed = None;
+    let mut streamed = HashMap::<(u64, u64), String>::new();
+    let mut earlier_turns = HashMap::new();
     while let Some(event) = events.next().await {
         let event = event?;
         let Some(mut payload) = parse_event_data(&event.data).map_err(|error| AttemptFailure {
@@ -167,6 +190,19 @@ where
             continue;
         };
         match payload.get("type").and_then(Value::as_str) {
+            Some("response.output_text.delta") => {
+                if let (Some(part), Some(delta)) = (
+                    part_index(&payload),
+                    payload.get("delta").and_then(Value::as_str),
+                ) {
+                    streamed.entry(part).or_default().push_str(delta);
+                }
+            }
+            Some("response.output_item.added")
+                if payload.pointer("/item/type").and_then(Value::as_str) != Some("message") =>
+            {
+                earlier_turns.clone_from(&streamed);
+            }
             Some("response.completed") => {
                 let response = payload
                     .get_mut("response")
@@ -191,10 +227,42 @@ where
             _ => {}
         }
     }
-    completed.ok_or_else(|| AttemptFailure {
-        kind: AttemptErrorKind::Runtime,
-        status: Some(200),
-        message: format!("{service} stream ended before response.completed"),
+    completed
+        .map(|response| Completed {
+            response,
+            earlier_turns,
+        })
+        .ok_or_else(|| AttemptFailure {
+            kind: AttemptErrorKind::Runtime,
+            status: Some(200),
+            message: format!("{service} stream ended before response.completed"),
+        })
+}
+
+/// The output and content index of the part a streamed event belongs to.
+fn part_index(event: &Value) -> Option<(u64, u64)> {
+    Some((
+        event.get("output_index")?.as_u64()?,
+        event.get("content_index")?.as_u64()?,
+    ))
+}
+
+/// Returns the final reply of a completed response, the output text streamed after its last
+/// non-message item opened, and the sources its `url_citation` annotations name on that text.
+/// The earlier turns' text is the model narrating its searches, which no caller should relay.
+pub(super) fn final_reply(
+    service: &str,
+    completed: &Completed,
+) -> Result<(String, Vec<Source>), AttemptFailure> {
+    reply_text(service, &completed.response, |part, text| {
+        match completed
+            .earlier_turns
+            .get(&part)
+            .and_then(|earlier| text.strip_prefix(earlier.as_str()))
+        {
+            Some(kept) if kept.len() < text.len() => Kept::Rest(kept),
+            Some(_) | None => Kept::Whole,
+        }
     })
 }
 
@@ -204,59 +272,94 @@ pub(super) fn output_text(
     service: &str,
     response: &Value,
 ) -> Result<(String, Vec<Source>), AttemptFailure> {
+    reply_text(service, response, |_, _| Kept::Whole)
+}
+
+/// What a reply keeps of one output part's text.
+#[derive(Clone, Copy)]
+enum Kept<'a> {
+    Whole,
+    /// The text after the earlier turns. xAI streams every turn into one part and indexes its
+    /// annotations against the last turn alone, so only a citation whose URL the kept text
+    /// names belongs to it.
+    Rest(&'a str),
+}
+
+fn reply_text<'a>(
+    service: &str,
+    response: &'a Value,
+    keep: impl Fn((u64, u64), &'a str) -> Kept<'a>,
+) -> Result<(String, Vec<Source>), AttemptFailure> {
     let mut text_parts = Vec::new();
     let mut sources = Vec::new();
-    for content in response
+    let items = response
         .get("output")
         .and_then(Value::as_array)
         .into_iter()
-        .flatten()
-        .filter_map(|item| item.get("content").and_then(Value::as_array))
-        .flatten()
-        .filter(|content| content.get("type").and_then(Value::as_str) == Some("output_text"))
-    {
-        if let Some(text) = content
-            .get("text")
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|text| !text.is_empty())
-        {
-            text_parts.push(text.to_owned());
-        }
-        for annotation in content
-            .get("annotations")
+        .flatten();
+    for (output_index, item) in (0_u64..).zip(items) {
+        let parts = item
+            .get("content")
             .and_then(Value::as_array)
             .into_iter()
-            .flatten()
-            .filter(|annotation| {
-                annotation.get("type").and_then(Value::as_str) == Some("url_citation")
-            })
-        {
-            let Some(url) = annotation
-                .get("url")
-                .and_then(Value::as_str)
-                .filter(|url| url.starts_with("http://") || url.starts_with("https://"))
-            else {
+            .flatten();
+        for (content_index, content) in (0_u64..).zip(parts) {
+            if content.get("type").and_then(Value::as_str) != Some("output_text") {
                 continue;
-            };
-            let title = annotation
-                .get("title")
+            }
+            let text = content
+                .get("text")
                 .and_then(Value::as_str)
-                .map(str::trim)
-                .filter(|title| !title.is_empty())
-                .unwrap_or_default()
-                .to_owned();
-            sources.push(Source {
-                title,
-                url: url.to_owned(),
-                published_date: None,
-                author: None,
-                text: None,
-                highlights: Vec::new(),
-                id: None,
-                image: None,
-                favicon: None,
-            });
+                .unwrap_or_default();
+            let kept = keep((output_index, content_index), text);
+            let kept_text = match kept {
+                Kept::Whole => text,
+                Kept::Rest(rest) => rest,
+            };
+            let kept_text = kept_text.trim();
+            if !kept_text.is_empty() {
+                text_parts.push(kept_text.to_owned());
+            }
+            let cited = |url: &str| match kept {
+                Kept::Whole => true,
+                Kept::Rest(rest) => rest.contains(url),
+            };
+            for annotation in content
+                .get("annotations")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter(|annotation| {
+                    annotation.get("type").and_then(Value::as_str) == Some("url_citation")
+                })
+            {
+                let Some(url) = annotation
+                    .get("url")
+                    .and_then(Value::as_str)
+                    .filter(|url| url.starts_with("http://") || url.starts_with("https://"))
+                    .filter(|url| cited(url))
+                else {
+                    continue;
+                };
+                let title = annotation
+                    .get("title")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|title| !title.is_empty())
+                    .unwrap_or_default()
+                    .to_owned();
+                sources.push(Source {
+                    title,
+                    url: url.to_owned(),
+                    published_date: None,
+                    author: None,
+                    text: None,
+                    highlights: Vec::new(),
+                    id: None,
+                    image: None,
+                    favicon: None,
+                });
+            }
         }
     }
     let answer = text_parts.join("\n\n");
@@ -361,9 +464,11 @@ fn classify_terminal_signal(signal: &Value) -> Option<AttemptErrorKind> {
             Some(AttemptErrorKind::Auth)
         }
         "invalid_request" | "invalid_request_error" | "invalid_parameter" => {
-            Some(AttemptErrorKind::Parameter)
+            Some(AttemptErrorKind::UpstreamRejected)
         }
-        "content_filter" | "max_output_tokens" | "max_tokens" => Some(AttemptErrorKind::Quality),
+        "content_filter" | "max_output_tokens" | "max_tokens" => {
+            Some(AttemptErrorKind::FilteredOrTruncated)
+        }
         _ => None,
     }
 }

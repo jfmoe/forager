@@ -8,6 +8,7 @@ use crate::config::XaiRuntimeConfig;
 use crate::fixture_server::{Fixture, Response, block_on, path};
 use crate::net::{AttemptFailure, RetryPolicy, build_client};
 use crate::providers::RouteContext;
+use crate::providers::responses_api::Completed;
 use crate::providers::test_projection::{failure, to_json};
 use crate::types::{
     AttemptErrorKind, AttemptTarget, ContentDepth, Deadline, PlatformFetchOutcome,
@@ -16,7 +17,7 @@ use crate::types::{
 };
 
 use crate::main_search_samples::{completed, failed_event};
-use crate::samples::sample_json;
+use crate::samples::{sample, sample_json};
 
 const KEY: &str = "test-xai-key-a";
 const SECOND_KEY: &str = "test-xai-key-b";
@@ -532,7 +533,7 @@ fn a_thread_without_exactly_one_root_is_a_runtime_failure() {
 }
 
 #[test]
-fn a_post_the_model_cannot_see_is_an_attempt_parameter_error() {
+fn a_post_the_model_cannot_see_is_an_attempt_upstream_rejection() {
     assert_eq!(
         attempt_failure(decode_thread(
             &thread_with(&json!([])),
@@ -540,7 +541,7 @@ fn a_post_the_model_cannot_see_is_an_attempt_parameter_error() {
             ContentDepth::Thread
         )),
         (
-            AttemptErrorKind::Parameter,
+            AttemptErrorKind::UpstreamRejected,
             "X post x:2110126570233094527 was not found or is not visible".to_owned()
         )
     );
@@ -551,7 +552,7 @@ fn a_post_the_model_cannot_see_is_an_attempt_parameter_error() {
 #[test]
 fn the_answer_keeps_its_citations_and_cited_posts_become_refs() {
     let (answer, sources) = decode_answer(
-        &sample_json("xai/x-ask.json"),
+        &Completed::whole(sample_json("xai/x-ask.json")),
         &route("http://127.0.0.1:9", &[KEY]).credentials,
     )
     .expect("an answer");
@@ -574,6 +575,33 @@ fn the_answer_keeps_its_citations_and_cited_posts_become_refs() {
 }
 
 #[test]
+fn a_narrated_answer_keeps_only_the_final_reply_and_the_posts_it_cites() {
+    let request = XAskRequest {
+        query: "What is the latest stable Rust release?".to_owned(),
+        options: XSearchOptions::new(Vec::new(), Vec::new(), None, None),
+    };
+
+    let (outcome, _) = ask(
+        &request,
+        vec![Response::sse(200, &sample("xai/search-narrated.sse"))],
+    );
+    let outcome = outcome.expect("an answer");
+
+    assert_eq!(
+        (
+            outcome
+                .answer
+                .starts_with("**Latest stable Rust release: 1.100.1**"),
+            outcome.answer.contains("I'll look up"),
+            outcome.sources.len(),
+        ),
+        (true, false, 2),
+        "{}",
+        outcome.answer
+    );
+}
+
+#[test]
 fn a_cited_profile_keeps_its_url_without_a_ref() {
     let mut response = sample_json("xai/x-ask.json");
     let mut profile = response["output"][2]["content"][0]["annotations"][0].clone();
@@ -581,8 +609,11 @@ fn a_cited_profile_keeps_its_url_without_a_ref() {
     profile["title"] = json!("SpaceX");
     response["output"][2]["content"][0]["annotations"] = json!([profile]);
 
-    let (_, sources) = decode_answer(&response, &route("http://127.0.0.1:9", &[KEY]).credentials)
-        .expect("an answer");
+    let (_, sources) = decode_answer(
+        &Completed::whole(response),
+        &route("http://127.0.0.1:9", &[KEY]).credentials,
+    )
+    .expect("an answer");
 
     assert_eq!(
         to_json(&sources[0]),
@@ -749,7 +780,7 @@ fn a_fetch_at_a_depth_other_than_thread_or_metadata_is_refused_before_any_reques
             (fetch_support(&request), failure(outcome), requests.len()),
             (
                 Err(message.clone()),
-                (AttemptErrorKind::Parameter, message),
+                (AttemptErrorKind::UpstreamRejected, message),
                 0
             )
         );
@@ -902,7 +933,7 @@ fn a_rate_limited_key_rotates_to_the_next_key() {
 }
 
 #[test]
-fn a_rejected_request_is_a_parameter_failure() {
+fn a_rejected_request_is_an_upstream_rejection() {
     let (outcome, requests) = search(
         &[KEY],
         &search_request("rust", 10, XSearchOptions::default()),
@@ -916,7 +947,7 @@ fn a_rejected_request_is_a_parameter_failure() {
         (failure(outcome), requests.len()),
         (
             (
-                AttemptErrorKind::Parameter,
+                AttemptErrorKind::UpstreamRejected,
                 "xAI Responses ended with response.failed: bad tool".to_owned()
             ),
             1

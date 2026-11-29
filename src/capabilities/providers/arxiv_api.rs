@@ -327,7 +327,7 @@ impl ArxivApi {
 fn read_feed(text: &str) -> Result<FeedPage, (AttemptErrorKind, String)> {
     let feed = decode_feed(text).map_err(|error| (AttemptErrorKind::Runtime, error))?;
     if let Some(message) = feed.error_message() {
-        return Err((AttemptErrorKind::Parameter, message));
+        return Err((AttemptErrorKind::UpstreamRejected, message));
     }
     let total_results = feed.total_results;
     let items = feed
@@ -357,7 +357,7 @@ fn select_paper(
 ) -> Result<(ArxivRef, PlatformItem), (AttemptErrorKind, String)> {
     let Some(item) = items.into_iter().next() else {
         return Err((
-            AttemptErrorKind::Parameter,
+            AttemptErrorKind::UpstreamRejected,
             format!("arXiv item not found: arxiv:{requested}"),
         ));
     };

@@ -367,11 +367,13 @@ fn build_client_with_read_timeout(
 
 pub(crate) fn error_kind_for_status(status: StatusCode, body: &str) -> AttemptErrorKind {
     match status.as_u16() {
-        400 | 404 | 405 | 409 | 422 => AttemptErrorKind::Parameter,
+        // Jina refuses a target whose domain does not resolve with 422.
+        422 if mentions(body, "could not be resolved") => AttemptErrorKind::NotFound,
+        400 | 404 | 405 | 409 | 422 => AttemptErrorKind::UpstreamRejected,
         // Firecrawl refuses unsupported target sites with 403; its invalid keys get 401.
-        403 if mentions(body, "support this site") => AttemptErrorKind::Parameter,
+        403 if mentions(body, "support this site") => AttemptErrorKind::UpstreamRejected,
         // Jina refuses anonymous access to a domain it is shielding from abuse; a key may lift it.
-        403 if mentions(body, "AbuseAlleviationError") => AttemptErrorKind::Parameter,
+        403 if mentions(body, "AbuseAlleviationError") => AttemptErrorKind::UpstreamRejected,
         401 | 403 => AttemptErrorKind::Auth,
         402 => AttemptErrorKind::QuotaExhausted,
         // SerpApi reports a used-up monthly plan as "run out of searches".
@@ -712,24 +714,29 @@ mod tests {
     #[test]
     fn http_statuses_map_to_their_attempt_error_equivalence_classes() {
         for (case, status, body, expected) in [
-            ("bad_request", 400, "", AttemptErrorKind::Parameter),
-            ("not_found", 404, "", AttemptErrorKind::Parameter),
-            ("method_not_allowed", 405, "", AttemptErrorKind::Parameter),
-            ("conflict", 409, "", AttemptErrorKind::Parameter),
-            ("unprocessable", 422, "", AttemptErrorKind::Parameter),
+            ("bad_request", 400, "", AttemptErrorKind::UpstreamRejected),
+            ("not_found", 404, "", AttemptErrorKind::UpstreamRejected),
+            (
+                "method_not_allowed",
+                405,
+                "",
+                AttemptErrorKind::UpstreamRejected,
+            ),
+            ("conflict", 409, "", AttemptErrorKind::UpstreamRejected),
+            ("unprocessable", 422, "", AttemptErrorKind::UpstreamRejected),
             ("unauthorized", 401, "", AttemptErrorKind::Auth),
             ("forbidden", 403, "", AttemptErrorKind::Auth),
             (
                 "unsupported_target_site",
                 403,
                 "We do NOT support this site.",
-                AttemptErrorKind::Parameter,
+                AttemptErrorKind::UpstreamRejected,
             ),
             (
                 "anonymous_access_blocked",
                 403,
                 r#"{"code":403,"name":"AbuseAlleviationError","status":40305}"#,
-                AttemptErrorKind::Parameter,
+                AttemptErrorKind::UpstreamRejected,
             ),
             (
                 "payment_required",

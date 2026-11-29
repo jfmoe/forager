@@ -1,0 +1,13 @@
+{
+  "code": 200,
+  "status": 20000,
+  "data": {
+    "title": "The Rust Programming Language - The Rust Programming Language",
+    "description": "",
+    "url": "https://doc.rust-lang.org/book",
+    "finalUrl": "https://doc.rust-lang.org/stable/book/",
+    "content": "## Keyboard shortcuts\n\nPress ← or → to navigate between chapters\n\nPress S or / to search in the book\n\nPress ? to show this help\n\nPress Esc to hide this help\n\n- [x] \n1.   [The Rust Programming Language](https://doc.rust-lang.org/stable/book/title-page.html)\n2.   [Foreword](https://doc.rust-lang.org/stable/book/foreword.html)\n3.   [Introduction](https://doc.rust-lang.org/stable/book/ch00-00-introduction.html)",
+    "httpStatus": 200,
+    "httpStatusText": "OK"
+  }
+}

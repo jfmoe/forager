@@ -303,14 +303,14 @@ fn decode_answer(response: &GenerateResponse) -> Result<String, Refusal> {
     Ok(text)
 }
 
-/// The transcript of `video` the model wrote; output that is no usable transcript is a quality
-/// failure.
+/// The transcript of `video` the model wrote; output that is no usable transcript is an empty
+/// content failure.
 fn decode_transcript(
     response: &GenerateResponse,
     video: &PlatformItem,
 ) -> Result<transcript::Rendered, Refusal> {
     transcript::render(&response.text()?, video)
-        .map_err(|message| Refusal::new(AttemptErrorKind::Quality, message))
+        .map_err(|message| Refusal::new(AttemptErrorKind::EmptyContent, message))
 }
 
 /// Builds a request whose user turn is the video, then the instruction; `generation_config`
@@ -405,7 +405,7 @@ impl GenerateResponse {
             .and_then(|feedback| feedback.block_reason.as_deref())
         {
             return Err(Refusal::new(
-                AttemptErrorKind::Quality,
+                AttemptErrorKind::FilteredOrTruncated,
                 format!("Gemini blocked the request ({reason})"),
             ));
         }
@@ -419,7 +419,7 @@ impl GenerateResponse {
             None | Some("STOP" | "FINISH_REASON_UNSPECIFIED") => {}
             Some("MAX_TOKENS") => {
                 return Err(Refusal::new(
-                    AttemptErrorKind::Quality,
+                    AttemptErrorKind::FilteredOrTruncated,
                     "Gemini stopped at its output token limit, so the answer is incomplete",
                 ));
             }
@@ -428,7 +428,7 @@ impl GenerateResponse {
                 | "IMAGE_SAFETY"),
             ) => {
                 return Err(Refusal::new(
-                    AttemptErrorKind::Quality,
+                    AttemptErrorKind::FilteredOrTruncated,
                     format!("Gemini withheld the answer ({reason})"),
                 ));
             }

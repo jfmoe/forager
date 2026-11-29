@@ -285,7 +285,7 @@ fn error_reasons_override_the_status_only_where_the_status_misleads() {
             Some(AttemptErrorKind::Auth),
             Some(AttemptErrorKind::QuotaExhausted),
             Some(AttemptErrorKind::QuotaExhausted),
-            Some(AttemptErrorKind::Parameter),
+            Some(AttemptErrorKind::UpstreamRejected),
             None,
             None,
         ]
@@ -609,7 +609,7 @@ fn error_reasons_decide_the_attempt_error_kind_and_the_key_never_appears() {
         (
             api_error(400, "invalid", None, "Invalid value at 'published_after'"),
             400,
-            AttemptErrorKind::Parameter,
+            AttemptErrorKind::UpstreamRejected,
         ),
     ];
     let request = search_request("attention", 20, YoutubeSearchOptions::default(), None);
@@ -749,7 +749,7 @@ fn abstract_adds_the_full_description_and_its_chapters() {
 }
 
 #[test]
-fn a_video_the_api_does_not_return_is_an_attempt_level_parameter_failure() {
+fn a_video_the_api_does_not_return_is_an_attempt_level_upstream_rejection() {
     let (outcome, _) = fetch(
         "zzQq9ZxZ9Zq",
         ContentDepth::Metadata,
@@ -759,14 +759,14 @@ fn a_video_the_api_does_not_return_is_an_attempt_level_parameter_failure() {
     assert_eq!(
         failure(outcome),
         (
-            AttemptErrorKind::Parameter,
+            AttemptErrorKind::UpstreamRejected,
             "YouTube video not found or not public: youtube:zzQq9ZxZ9Zq".to_owned()
         )
     );
 }
 
 #[test]
-fn abstract_of_a_video_without_a_description_is_a_quality_failure() {
+fn abstract_of_a_video_without_a_description_is_an_empty_content_failure() {
     let (outcome, _) = fetch(
         ZOO,
         ContentDepth::Abstract,
@@ -776,7 +776,7 @@ fn abstract_of_a_video_without_a_description_is_a_quality_failure() {
     assert_eq!(
         failure(outcome),
         (
-            AttemptErrorKind::Quality,
+            AttemptErrorKind::EmptyContent,
             "youtube:jNQXAC9IVRw has no description".to_owned()
         )
     );
@@ -805,7 +805,7 @@ fn full_text_and_collections_are_refused_before_any_request() {
             ),
             Err("youtube_api fetches videos, not a playlist".to_owned()),
             (
-                AttemptErrorKind::Parameter,
+                AttemptErrorKind::UpstreamRejected,
                 "youtube_api cannot fetch at depth `full_text`: the Data API does not serve captions"
                     .to_owned()
             ),
@@ -911,7 +911,7 @@ fn a_video_without_comments_lists_none_and_has_no_more() {
 }
 
 #[test]
-fn disabled_comments_are_an_attempt_level_parameter_failure_not_an_empty_list() {
+fn disabled_comments_are_an_attempt_level_upstream_rejection_not_an_empty_list() {
     let (outcome, _) = comments(
         &comments_of("XqZsoesa55w"),
         vec![error(
@@ -928,14 +928,14 @@ fn disabled_comments_are_an_attempt_level_parameter_failure_not_an_empty_list() 
     assert_eq!(
         failure(outcome),
         (
-            AttemptErrorKind::Parameter,
+            AttemptErrorKind::UpstreamRejected,
             "comments are disabled for youtube:XqZsoesa55w".to_owned()
         )
     );
 }
 
 #[test]
-fn a_missing_video_is_an_attempt_level_parameter_failure_naming_the_video() {
+fn a_missing_video_is_an_attempt_level_upstream_rejection_naming_the_video() {
     let (outcome, _) = comments(
         &comments_of("zzQq9ZxZ9Zq"),
         vec![error(
@@ -952,7 +952,7 @@ fn a_missing_video_is_an_attempt_level_parameter_failure_naming_the_video() {
     assert_eq!(
         failure(outcome),
         (
-            AttemptErrorKind::Parameter,
+            AttemptErrorKind::UpstreamRejected,
             "YouTube video not found or not public: youtube:zzQq9ZxZ9Zq".to_owned()
         )
     );
@@ -1205,7 +1205,7 @@ fn a_later_channel_page_reads_its_uploads_playlist_without_another_lookup() {
 }
 
 #[test]
-fn a_handle_nobody_owns_is_an_attempt_level_parameter_failure() {
+fn a_handle_nobody_owns_is_an_attempt_level_upstream_rejection() {
     let request = YoutubeVideosRequest {
         collection: YoutubeCollection::Handle("@nobody-owns-this".to_owned()),
         limit: 20,
@@ -1217,7 +1217,7 @@ fn a_handle_nobody_owns_is_an_attempt_level_parameter_failure() {
     assert_eq!(
         failure(outcome),
         (
-            AttemptErrorKind::Parameter,
+            AttemptErrorKind::UpstreamRejected,
             "YouTube channel not found: handle @nobody-owns-this".to_owned()
         )
     );

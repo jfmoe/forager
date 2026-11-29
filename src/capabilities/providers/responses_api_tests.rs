@@ -38,6 +38,7 @@ fn completed(body: &str) -> Result<Value, AttemptFailure> {
             }),
     );
     block_on(completed_from_events(SERVICE, events, &credentials()))
+        .map(|completed| completed.response)
 }
 
 /// Sends one request to a Responses endpoint at a fixture that streams `body`, and returns the
@@ -60,7 +61,7 @@ fn complete_from(body: &str) -> Result<Value, AttemptFailure> {
         &KEY.into(),
     ));
     fixture.finish();
-    outcome.map(|(_, response)| response)
+    outcome.map(|(_, completed)| completed.response)
 }
 
 /// `event` with each field at a path of object keys set to its value.
@@ -133,10 +134,16 @@ fn terminal_classification_uses_only_structured_signals() {
         ),
         (
             failed(&[(&["error", "code"], json!("invalid_request_error"))]),
-            AttemptErrorKind::Parameter,
+            AttemptErrorKind::UpstreamRejected,
         ),
-        (incomplete("content_filter"), AttemptErrorKind::Quality),
-        (incomplete("max_output_tokens"), AttemptErrorKind::Quality),
+        (
+            incomplete("content_filter"),
+            AttemptErrorKind::FilteredOrTruncated,
+        ),
+        (
+            incomplete("max_output_tokens"),
+            AttemptErrorKind::FilteredOrTruncated,
+        ),
         (
             failed(&[(&["status"], json!(503))]),
             AttemptErrorKind::Network,

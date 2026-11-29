@@ -470,7 +470,7 @@ fn check_slug(reference: &PolymarketRef, returned: &str) -> Result<(), Refusal> 
 
 fn no_rules(reference: &PolymarketRef) -> Refusal {
     Refusal::new(
-        AttemptErrorKind::Quality,
+        AttemptErrorKind::EmptyContent,
         format!("polymarket:{reference} has no resolution rules"),
     )
 }

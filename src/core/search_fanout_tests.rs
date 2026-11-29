@@ -792,7 +792,7 @@ fn answers_left_without_a_valid_result_fail_the_web_search_unlike_empty_ones() {
                 "providers_skipped": []
             }]),
             vec![
-                Some(AttemptErrorKind::Evidence),
+                Some(AttemptErrorKind::FilteredOrTruncated),
                 Some(AttemptErrorKind::Runtime)
             ],
         )

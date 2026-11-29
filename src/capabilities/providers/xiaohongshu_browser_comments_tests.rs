@@ -331,7 +331,7 @@ fn a_comment_page_with_a_block_code_is_an_unavailable_note_not_an_empty_list() {
     assert_eq!(
         result,
         Err((
-            AttemptErrorKind::Parameter,
+            AttemptErrorKind::UpstreamRejected,
             format!(
                 "Xiaohongshu note unavailable: xiaohongshu:{NOTE_ID} (300031: 当前笔记暂时无法浏览); the access token may be stale, the note restricted or removed, or the account rate-limited"
             )

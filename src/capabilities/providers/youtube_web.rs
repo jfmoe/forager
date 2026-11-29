@@ -441,7 +441,7 @@ fn full_text_caption(
 ) -> Result<Caption, Refusal> {
     if live_status == Some(YoutubeLiveStatus::Live) {
         return Err(Refusal::new(
-            AttemptErrorKind::Quality,
+            AttemptErrorKind::NoCaptions,
             format!(
                 "youtube:{reference} is streaming live; its captions are not complete until the stream ends"
             ),
@@ -449,7 +449,7 @@ fn full_text_caption(
     }
     let track = tracks.select(languages).map_err(|message| {
         Refusal::new(
-            AttemptErrorKind::Quality,
+            AttemptErrorKind::NoCaptions,
             format!("youtube:{reference}: {message}"),
         )
     })?;
@@ -518,7 +518,7 @@ fn read_player(
         ContentDepth::Abstract => {
             if require_description && description.trim().is_empty() {
                 return Err(Refusal::new(
-                    AttemptErrorKind::Quality,
+                    AttemptErrorKind::EmptyContent,
                     format!("youtube:{reference} has no description"),
                 ));
             }
@@ -583,7 +583,7 @@ fn check_playability(
     match playability.status.as_deref() {
         None | Some("OK") => Ok(()),
         Some("ERROR" | "UNPLAYABLE") => Err(Refusal::new(
-            AttemptErrorKind::Parameter,
+            AttemptErrorKind::UpstreamRejected,
             format!("YouTube video not found or not playable: youtube:{reference} ({reason})"),
         )),
         Some("LOGIN_REQUIRED") if reason.contains("not a bot") => Err(Refusal::new(
@@ -597,7 +597,7 @@ fn check_playability(
             ),
         )),
         Some(status) => Err(Refusal::new(
-            AttemptErrorKind::Parameter,
+            AttemptErrorKind::UpstreamRejected,
             format!("YouTube cannot play youtube:{reference}: {status} ({reason})"),
         )),
     }

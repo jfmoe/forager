@@ -256,7 +256,7 @@ fn resolved_channel(
     let mut channels = channels.into_iter();
     let Some(channel) = channels.next() else {
         return Err(Refusal::new(
-            AttemptErrorKind::Parameter,
+            AttemptErrorKind::UpstreamRejected,
             format!("YouTube channel not found: {}", lookup.describe()),
         ));
     };

@@ -1022,7 +1022,7 @@ mod tests {
                     (failure(outcome), api.as_slice(), gemini.len()),
                     (
                         (
-                            AttemptErrorKind::Parameter,
+                            AttemptErrorKind::UpstreamRejected,
                             "YouTube video not found or not public: youtube:aaaaaaaaaaa",
                             vec!["youtube_api"],
                         ),
@@ -1034,7 +1034,7 @@ mod tests {
         }
 
         #[test]
-        fn a_live_stream_is_a_quality_failure_that_reaches_no_model() {
+        fn a_live_stream_is_an_empty_content_failure_that_reaches_no_model() {
             let mut live = zoo();
             live["snippet"]["liveBroadcastContent"] = json!("live");
             live["liveStreamingDetails"] = json!({"actualStartTime": "2026-10-18T01:00:00Z"});
@@ -1046,7 +1046,7 @@ mod tests {
                     (failure(outcome), gemini.len()),
                     (
                         (
-                            AttemptErrorKind::Quality,
+                            AttemptErrorKind::EmptyContent,
                             "youtube:jNQXAC9IVRw is streaming live; a model can read it only after the stream ends",
                             vec!["youtube_api"],
                         ),

@@ -354,7 +354,7 @@ fn fetched_item(
     let mut items = items.into_iter();
     let Some(video) = items.next() else {
         return Err(Refusal::new(
-            AttemptErrorKind::Parameter,
+            AttemptErrorKind::UpstreamRejected,
             video_not_found(reference),
         ));
     };
@@ -377,7 +377,7 @@ fn fetched_item(
     let (description, chapters) = if depth == ContentDepth::Abstract {
         if require_description && description.trim().is_empty() {
             return Err(Refusal::new(
-                AttemptErrorKind::Quality,
+                AttemptErrorKind::EmptyContent,
                 format!("youtube:{reference} has no description"),
             ));
         }
@@ -522,7 +522,7 @@ fn reason_kind(body: &str) -> Option<AttemptErrorKind> {
     {
         Some(AttemptErrorKind::QuotaExhausted)
     } else if reasons.contains(&"commentsDisabled") {
-        Some(AttemptErrorKind::Parameter)
+        Some(AttemptErrorKind::UpstreamRejected)
     } else {
         None
     }

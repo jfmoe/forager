@@ -609,7 +609,7 @@ impl Failure {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum FailureKind {
     Auth,
-    Parameter,
+    UpstreamRejected,
     Runtime,
     Network,
     Timeout,
@@ -622,7 +622,7 @@ impl FailureKind {
     fn of(error_kind: &str) -> Self {
         match error_kind {
             "auth" => Self::Auth,
-            "parameter" => Self::Parameter,
+            "upstream_rejected" => Self::UpstreamRejected,
             "runtime" => Self::Runtime,
             "network" => Self::Network,
             "timeout" => Self::Timeout,
@@ -639,7 +639,7 @@ impl FailureKind {
     /// A rejected key or request gets the same answer however long the run waits, so it is
     /// confirmed without a rerun.
     fn needs_confirmation(self) -> bool {
-        !matches!(self, Self::Auth | Self::Parameter)
+        !matches!(self, Self::Auth | Self::UpstreamRejected)
     }
 }
 
@@ -664,7 +664,7 @@ impl Site {
         let timed_out = kind == Some(FailureKind::Timeout);
         let signal = match kind {
             Some(FailureKind::Auth) => Some(StopSignal::Auth),
-            Some(FailureKind::Parameter) => Some(StopSignal::Parameter),
+            Some(FailureKind::UpstreamRejected) => Some(StopSignal::UpstreamRejected),
             Some(FailureKind::Runtime) => Some(StopSignal::Runtime),
             Some(FailureKind::Timeout) if self.timed_out_last => {
                 Some(StopSignal::TwoTimeoutsInARow)

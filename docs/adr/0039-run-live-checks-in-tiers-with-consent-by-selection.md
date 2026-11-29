@@ -46,8 +46,8 @@ dependency advisories, and each holds nothing beyond its own workflow token. Eac
 gives its run a longer time limit than the default, so its failures have room to be confirmed.
 
 **Confirmation.** An unattended run observes a failed check a second time, after one delay that
-all its failed checks share, and only a second failure is confirmed. An authentication or
-parameter failure is confirmed without a rerun, and a browser check is never rerun. A failure the
+all its failed checks share, and only a second failure is confirmed. An authentication failure or
+an upstream rejection is confirmed without a rerun, and a browser check is never rerun. A failure the
 run could not observe twice is unconfirmed: the run still exits as failed, but the failure opens,
 updates and closes nothing and is no baseline for later runs. A run that is not unattended is
 recorded but is never a baseline either. There is no counting of failures across runs.

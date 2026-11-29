@@ -434,7 +434,7 @@ fn a_bot_check_page_without_a_key_is_an_auth_failure() {
 }
 
 #[test]
-fn a_missing_video_is_an_attempt_level_parameter_failure() {
+fn a_missing_video_is_an_attempt_level_upstream_rejection() {
     let refusal = refusal_of(read(
         &watch_page(),
         &refusal("ERROR", "This video is unavailable"),
@@ -445,7 +445,7 @@ fn a_missing_video_is_an_attempt_level_parameter_failure() {
     assert_eq!(
         refusal,
         (
-            AttemptErrorKind::Parameter,
+            AttemptErrorKind::UpstreamRejected,
             "YouTube video not found or not playable: youtube:jNQXAC9IVRw (This video is unavailable)".to_owned()
         )
     );
@@ -484,17 +484,17 @@ fn a_live_stream_has_no_full_text_yet() {
 
     let (kind, message) = refusal_of(read(&page, &player(), ContentDepth::FullText, &[]));
 
-    assert_eq!(kind, AttemptErrorKind::Quality, "{message}");
+    assert_eq!(kind, AttemptErrorKind::NoCaptions, "{message}");
     assert!(message.contains("streaming live"), "{message}");
 }
 
 #[test]
-fn tracks_without_a_known_original_language_are_a_quality_failure_naming_them() {
+fn tracks_without_a_known_original_language_are_a_no_captions_failure_naming_them() {
     let player = player_with_tracks(STORED_ORIGIN, &[("de", false), ("fr", false)], 9);
 
     let (kind, message) = refusal_of(read(&watch_page(), &player, ContentDepth::FullText, &[]));
 
-    assert_eq!(kind, AttemptErrorKind::Quality, "{message}");
+    assert_eq!(kind, AttemptErrorKind::NoCaptions, "{message}");
     assert!(
         message.contains("its captions are in de, fr; pass --lang")
             && message.contains("`forager platform youtube transcribe`"),
@@ -584,7 +584,7 @@ fn playability(status: Option<&str>, reason: Option<&str>) -> Option<AttemptErro
 }
 
 #[test]
-fn playability_maps_missing_videos_to_parameter_and_sign_in_demands_to_auth() {
+fn playability_maps_missing_videos_to_upstream_rejected_and_sign_in_demands_to_auth() {
     let kinds = [
         playability(Some("OK"), None),
         playability(None, None),
@@ -603,11 +603,11 @@ fn playability_maps_missing_videos_to_parameter_and_sign_in_demands_to_auth() {
         [
             None,
             None,
-            Some(AttemptErrorKind::Parameter),
-            Some(AttemptErrorKind::Parameter),
+            Some(AttemptErrorKind::UpstreamRejected),
+            Some(AttemptErrorKind::UpstreamRejected),
             Some(AttemptErrorKind::Auth),
             Some(AttemptErrorKind::Auth),
-            Some(AttemptErrorKind::Parameter),
+            Some(AttemptErrorKind::UpstreamRejected),
         ]
     );
 }

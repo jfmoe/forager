@@ -372,13 +372,75 @@ fn a_later_acceptance_wins_over_an_earlier_legitimate_empty() {
 }
 
 #[test]
+fn a_target_that_does_not_exist_ends_the_chain_at_once() {
+    let script = RefCell::new(Script {
+        verdicts: VecDeque::from([
+            failed("a", AttemptErrorKind::Runtime, "unreadable answer", None),
+            failed(
+                "b",
+                AttemptErrorKind::NotFound,
+                "the domain does not resolve",
+                None,
+            ),
+            accepted("never read", "c", None),
+        ]),
+        ..Script::default()
+    });
+
+    let error = drive(
+        vec![step("a"), step("b"), step("c")],
+        settings(),
+        60,
+        &script,
+    )
+    .err()
+    .expect("chain error");
+
+    assert_eq!(
+        (
+            error.kind,
+            error.message.as_str(),
+            error.attempts.len(),
+            script.borrow().ran.clone(),
+        ),
+        (
+            AttemptErrorKind::NotFound,
+            "the domain does not resolve",
+            2,
+            vec!["a", "b"],
+        )
+    );
+}
+
+#[test]
+fn any_other_judgement_about_the_target_moves_the_chain_on() {
+    let script = RefCell::new(Script {
+        verdicts: VecDeque::from([
+            failed(
+                "a",
+                AttemptErrorKind::UpstreamRejected,
+                "the page answered HTTP 403",
+                None,
+            ),
+            accepted("winner", "b", None),
+        ]),
+        ..Script::default()
+    });
+
+    let outcome =
+        drive(vec![step("a"), step("b")], settings(), 60, &script).expect("chain outcome");
+
+    assert_eq!(outcome.value, "winner");
+}
+
+#[test]
 fn a_quality_reject_marks_the_last_attempt_failed_and_continues_the_chain() {
     let script = RefCell::new(Script {
         verdicts: VecDeque::from([
             StepVerdict::QualityRejected(StepRejection {
                 attempts: vec![attempt("a-first"), attempt("a-last")],
                 diagnostic: None,
-                kind: AttemptErrorKind::Quality,
+                kind: AttemptErrorKind::ThinContent,
                 message: "too thin".into(),
             }),
             accepted("winner", "b", None),
@@ -405,7 +467,7 @@ fn a_quality_reject_marks_the_last_attempt_failed_and_continues_the_chain() {
             None,
             "",
             AttemptDisposition::Failed,
-            Some(AttemptErrorKind::Quality),
+            Some(AttemptErrorKind::ThinContent),
             "too thin",
         )
     );
@@ -417,7 +479,7 @@ fn a_quality_reject_becomes_the_chainwide_terminal_when_the_chain_exhausts() {
         verdicts: VecDeque::from([StepVerdict::QualityRejected(StepRejection {
             attempts: vec![attempt("a")],
             diagnostic: None,
-            kind: AttemptErrorKind::Quality,
+            kind: AttemptErrorKind::ThinContent,
             message: "too thin".into(),
         })]),
         ..Script::default()
@@ -429,7 +491,7 @@ fn a_quality_reject_becomes_the_chainwide_terminal_when_the_chain_exhausts() {
 
     assert_eq!(
         (error.kind, error.message.as_str()),
-        (AttemptErrorKind::Quality, "too thin")
+        (AttemptErrorKind::ThinContent, "too thin")
     );
 }
 
@@ -439,7 +501,7 @@ fn a_quality_reject_without_attempts_falls_back_to_the_terminal_defaults() {
         verdicts: VecDeque::from([StepVerdict::QualityRejected(StepRejection {
             attempts: Vec::new(),
             diagnostic: None,
-            kind: AttemptErrorKind::Quality,
+            kind: AttemptErrorKind::ThinContent,
             message: "too thin".into(),
         })]),
         ..Script::default()
@@ -472,7 +534,7 @@ fn chainwide_terminal_defaults_to_timeout_with_the_exhausted_message_on_an_empty
 #[test]
 fn chain_wide_error_uses_kind_and_message_from_the_same_terminal_attempt() {
     let attempts = vec![
-        failed_attempt("tavily", AttemptErrorKind::Quality, "thin content"),
+        failed_attempt("tavily", AttemptErrorKind::ThinContent, "thin content"),
         failed_attempt("jina", AttemptErrorKind::Network, "connection reset"),
     ];
 
@@ -480,7 +542,7 @@ fn chain_wide_error_uses_kind_and_message_from_the_same_terminal_attempt() {
 
     assert_eq!(
         (error.kind, error.message.as_str()),
-        (AttemptErrorKind::Quality, "thin content")
+        (AttemptErrorKind::ThinContent, "thin content")
     );
 }
 
@@ -523,7 +585,7 @@ mod leading_trace {
     fn the_leading_trace_leads_a_failed_chain() {
         let error = trace()
             .lead::<()>(Err(ProviderError {
-                kind: AttemptErrorKind::Quality,
+                kind: AttemptErrorKind::ThinContent,
                 message: "refused".into(),
                 attempts: vec![attempt("gemini_api")],
                 diagnostic: None,

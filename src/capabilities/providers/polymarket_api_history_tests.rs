@@ -354,7 +354,7 @@ fn an_event_with_several_markets_names_the_first_ten_and_reads_no_history() {
     assert_eq!(
         (error.kind, error.message, error.diagnostic, requests.len()),
         (
-            AttemptErrorKind::Parameter,
+            AttemptErrorKind::UpstreamRejected,
             "polymarket:how-many-fed-rate-cuts-in-2026 has 12 markets and history reads one; pass a market ref, such as one listed on stderr".to_owned(),
             Some(format!("markets: {listed}, and 2 more")),
             1,
@@ -552,7 +552,7 @@ fn a_data_api_refusal_fails_the_history_with_the_upstream_reason() {
     assert_eq!(
         (error.kind, error.message.as_str()),
         (
-            AttemptErrorKind::Parameter,
+            AttemptErrorKind::UpstreamRejected,
             "Polymarket Data API returned HTTP 400: bucket_seconds must be at least 600 for this interval"
         )
     );

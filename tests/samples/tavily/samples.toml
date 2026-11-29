@@ -23,3 +23,17 @@ file = "search.json"
 shape = "search endpoint success: one result per source with its `title`, `url` and `content` summary"
 origin = "hand-written"
 observed = 2026-07-26
+
+[[sample]]
+file = "extract-failed.json"
+shape = "extract endpoint answer, HTTP 200, for a URL it could not read: no `results`, and one `failed_results` entry with the URL and its `error`"
+origin = "captured"
+observed = 2026-11-29
+obtained = "an extract of a page of the Rust book that does not exist, which answers 404, with forager's request profile and a real key; the request ID is zeroed"
+
+[[sample]]
+file = "extract-titled.json"
+shape = "extract endpoint success with the page title: one result with its `url`, its `title` and the page as Markdown under `raw_content`, and an empty `failed_results`"
+origin = "captured"
+observed = 2026-11-29
+obtained = "an extract of https://doc.rust-lang.org/book with forager's request profile and a real key, trimmed to the first part of the Markdown; the request ID is zeroed"

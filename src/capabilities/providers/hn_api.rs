@@ -222,7 +222,7 @@ impl HnApi {
         let live = trail.optional(self.firebase_item(reference.id(), operation).await);
         match (indexed, live) {
             (_, Ok(Some(live))) if live.deleted || live.dead => Err(trail.error(
-                AttemptErrorKind::Parameter,
+                AttemptErrorKind::UpstreamRejected,
                 format!("HN item hn:{reference} is deleted or dead"),
             )),
             (Some(mut item), Ok(Some(live))) => {
@@ -241,7 +241,7 @@ impl HnApi {
                 .into_item(ContentDepth::Metadata)
                 .map_err(|message| trail.error(AttemptErrorKind::Runtime, message)),
             (None, Ok(None)) => Err(trail.error(
-                AttemptErrorKind::Parameter,
+                AttemptErrorKind::UpstreamRejected,
                 format!("HN item not found: hn:{reference}"),
             )),
             (None, Err(error)) => Err(trail.error(error.kind, error.message)),
@@ -260,7 +260,7 @@ impl HnApi {
         let live = match trail.optional(self.firebase_item(reference.id(), operation).await) {
             Ok(Some(live)) if live.deleted || live.dead => {
                 return Err(trail.error(
-                    AttemptErrorKind::Parameter,
+                    AttemptErrorKind::UpstreamRejected,
                     format!("HN item hn:{reference} is deleted or dead"),
                 ));
             }
@@ -500,7 +500,7 @@ fn full_text_source(
     };
     if let Some(kind) = kind {
         return Err((
-            AttemptErrorKind::Parameter,
+            AttemptErrorKind::UpstreamRejected,
             format!(
                 "hn:{reference} is {kind}; full_text applies to stories, polls, and jobs; use --depth thread"
             ),
@@ -519,7 +519,7 @@ fn full_text_source(
     .join("\n\n");
     if body.is_empty() {
         return Err((
-            AttemptErrorKind::Quality,
+            AttemptErrorKind::EmptyContent,
             format!("hn:{reference} has no title or text to read"),
         ));
     }

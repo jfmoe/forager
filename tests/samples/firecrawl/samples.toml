@@ -17,3 +17,17 @@ file = "search.json"
 shape = "search endpoint success: the web results under `data.web`, each with its `title`, `url`, `description` summary, `publishedDate` and `author`"
 origin = "hand-written"
 observed = 2026-07-27
+
+[[sample]]
+file = "scrape-redirected.json"
+shape = "scrape endpoint success with its page metadata: the page as Markdown under `data.markdown`, and under `data.metadata` the page `title`, the requested `sourceURL`, the final `url` after a redirect and the target's `statusCode`"
+origin = "captured"
+observed = 2026-11-29
+obtained = "a scrape of https://doc.rust-lang.org/book, which redirects to the stable book, with forager's request profile and a real key, trimmed to the first part of the Markdown and the metadata fields forager reads"
+
+[[sample]]
+file = "dns-error.json"
+shape = "scrape endpoint answer, HTTP 200, for a target whose domain does not resolve: `success` false, the error `code` `SCRAPE_DNS_RESOLUTION_ERROR` and the reason under `error`"
+origin = "captured"
+observed = 2026-11-29
+obtained = "a scrape of https://nonexistent.invalid/ with forager's request profile and a real key; the job ID is zeroed"

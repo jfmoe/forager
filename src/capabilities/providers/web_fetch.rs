@@ -41,6 +41,10 @@ pub(crate) fn is_pdf_url(url: &str) -> bool {
 pub(crate) struct ProviderFetchOutcome {
     pub(crate) provider: &'static str,
     pub(crate) content: String,
+    /// The page title, when the provider reports one.
+    pub(crate) title: Option<String>,
+    /// The page's URL after redirects, when the provider reports one.
+    pub(crate) final_url: Option<String>,
     pub(crate) attempts: Vec<ProviderAttempt>,
     pub(crate) diagnostic: Option<String>,
 }
@@ -129,33 +133,25 @@ impl Service {
         }
     }
 
-    /// Decodes the page content of an answer `body`. When the response cap `truncated` the body,
-    /// a body that no longer parses yields the content read before the cut.
-    fn content(self, body: &str, truncated: bool) -> Result<String, String> {
+    /// Decodes the page of an answer `body`. When the response cap `truncated` the body, a body
+    /// that no longer parses yields the content read before the cut, with nothing to judge.
+    fn page(self, body: &str, truncated: bool) -> Result<FetchedPage, Rejection> {
         let decoded = match self {
             Self::Jina => serde_json::from_str::<JinaResponse>(body)
                 .map_err(|error| format!("invalid Jina response: {error}"))
-                .map(|response| response.data.content),
+                .map(JinaResponse::page),
             Self::Tavily => serde_json::from_str::<TavilyResponse>(body)
                 .map_err(|error| format!("invalid Tavily response: {error}"))
-                .map(|response| {
-                    response
-                        .results
-                        .into_iter()
-                        .next()
-                        .map_or_default(|result| result.raw_content)
-                }),
+                .map(TavilyResponse::page),
             Self::Firecrawl => serde_json::from_str::<FirecrawlResponse>(body)
                 .map_err(|error| format!("invalid Firecrawl response: {error}"))
-                .map(|response| response.data.markdown),
+                .map(FirecrawlResponse::page),
         };
-        decoded.or_else(|message| {
-            if truncated {
-                Ok(self.truncated_content(body))
-            } else {
-                Err(message)
-            }
-        })
+        match decoded {
+            Ok(page) => page,
+            Err(_) if truncated => Ok(FetchedPage::content(self.truncated_content(body))),
+            Err(message) => Err((AttemptErrorKind::Runtime, message)),
+        }
     }
 
     fn truncated_content(self, body: &str) -> String {
@@ -169,8 +165,46 @@ impl Service {
 }
 
 struct FetchBody {
-    content: String,
+    page: FetchedPage,
     truncated: bool,
+}
+
+/// What one provider read of the page.
+struct FetchedPage {
+    content: String,
+    title: Option<String>,
+    final_url: Option<String>,
+}
+
+impl FetchedPage {
+    const fn content(content: String) -> Self {
+        Self {
+            content,
+            title: None,
+            final_url: None,
+        }
+    }
+}
+
+/// A page the provider answered for but did not deliver: the failure's kind and message.
+type Rejection = (AttemptErrorKind, String);
+
+/// Judges the HTTP status the target answered the provider with. Only a 2xx or a 304 is the
+/// page; a 404 or a 410 says the page does not exist, and any other status, such as a block
+/// page's 403 or a 5xx, is this provider's failure, because another provider may be answered
+/// differently.
+fn judge_target_status(status: Option<u16>) -> Result<(), Rejection> {
+    match status {
+        None | Some(200..=299 | 304) => Ok(()),
+        Some(status @ (404 | 410)) => Err((
+            AttemptErrorKind::NotFound,
+            format!("the page answered HTTP {status}"),
+        )),
+        Some(status) => Err((
+            AttemptErrorKind::UpstreamRejected,
+            format!("the page answered HTTP {status}"),
+        )),
+    }
 }
 
 impl HttpFetchProvider {
@@ -205,9 +239,12 @@ impl HttpFetchProvider {
             }
             Credentials::Unused => unreachable!("every web fetch provider reads keys"),
         }?;
+        let page = execution.value.page;
         Ok(ProviderFetchOutcome {
             provider: self.service.id().name(),
-            content: execution.value.content,
+            content: page.content,
+            title: page.title,
+            final_url: page.final_url,
             attempts: execution.attempts,
             diagnostic: combine_diagnostics(
                 [
@@ -234,18 +271,18 @@ impl HttpFetchProvider {
         let body = read_truncatable_content(response, &self.credentials, failure_message).await?;
         let status = body.status;
         self.service
-            .content(&body.text, body.truncated)
-            .map(|content| {
+            .page(&body.text, body.truncated)
+            .map(|page| {
                 (
                     Some(status),
                     FetchBody {
-                        content,
+                        page,
                         truncated: body.truncated,
                     },
                 )
             })
-            .map_err(|message| AttemptFailure {
-                kind: AttemptErrorKind::Runtime,
+            .map_err(|(kind, message)| AttemptFailure {
+                kind,
                 status: Some(status),
                 message: self.redacted_error(&message),
             })
@@ -309,28 +346,134 @@ struct JinaResponse {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct JinaData {
     content: String,
+    title: Option<String>,
+    final_url: Option<String>,
+    http_status: Option<u16>,
+}
+
+impl JinaResponse {
+    fn page(self) -> Result<FetchedPage, Rejection> {
+        let data = self.data;
+        judge_target_status(data.http_status)?;
+        Ok(FetchedPage {
+            content: data.content,
+            title: present(data.title),
+            final_url: present(data.final_url),
+        })
+    }
 }
 
 #[derive(Deserialize)]
 struct TavilyResponse {
     results: Vec<TavilyResult>,
+    #[serde(default)]
+    failed_results: Vec<TavilyFailure>,
 }
 
 #[derive(Deserialize)]
 struct TavilyResult {
     raw_content: String,
+    title: Option<String>,
 }
 
 #[derive(Deserialize)]
+struct TavilyFailure {
+    error: String,
+}
+
+impl TavilyResponse {
+    /// The first result's content. Tavily reports a page it could not read as a failed result or
+    /// as no result at all, never as an empty page.
+    fn page(self) -> Result<FetchedPage, Rejection> {
+        if let Some(result) = self.results.into_iter().next() {
+            return Ok(FetchedPage {
+                content: result.raw_content,
+                title: present(result.title),
+                final_url: None,
+            });
+        }
+        let message = self.failed_results.into_iter().next().map_or_else(
+            || "Tavily returned no result for the page".to_owned(),
+            |failure| format!("Tavily could not read the page: {}", failure.error),
+        );
+        Err((AttemptErrorKind::UpstreamRejected, message))
+    }
+}
+
+/// A scrape answer: the page under `data`, or, with `success` false, Firecrawl's error `code`
+/// and reason instead.
+#[derive(Deserialize)]
 struct FirecrawlResponse {
-    data: FirecrawlData,
+    data: Option<FirecrawlData>,
+    code: Option<String>,
+    error: Option<String>,
 }
 
 #[derive(Deserialize)]
 struct FirecrawlData {
     markdown: String,
+    metadata: Option<FirecrawlMetadata>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct FirecrawlMetadata {
+    title: Option<FirecrawlTitle>,
+    url: Option<String>,
+    status_code: Option<u16>,
+}
+
+/// Firecrawl reports a page with several `<title>` elements as a list of them.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum FirecrawlTitle {
+    One(String),
+    Several(Vec<String>),
+}
+
+/// The error code of a target whose domain does not resolve.
+const FIRECRAWL_DNS_FAILURE: &str = "SCRAPE_DNS_RESOLUTION_ERROR";
+
+impl FirecrawlResponse {
+    fn page(self) -> Result<FetchedPage, Rejection> {
+        let Some(data) = self.data else {
+            let kind = if self.code.as_deref() == Some(FIRECRAWL_DNS_FAILURE) {
+                AttemptErrorKind::NotFound
+            } else {
+                AttemptErrorKind::UpstreamRejected
+            };
+            let message = present(self.error)
+                .or(self.code)
+                .unwrap_or_else(|| "Firecrawl returned no page".to_owned());
+            return Err((kind, message));
+        };
+        let metadata = data.metadata.unwrap_or(FirecrawlMetadata {
+            title: None,
+            url: None,
+            status_code: None,
+        });
+        judge_target_status(metadata.status_code)?;
+        let title = match metadata.title {
+            Some(FirecrawlTitle::One(title)) => Some(title),
+            Some(FirecrawlTitle::Several(titles)) => titles.into_iter().next(),
+            None => None,
+        };
+        Ok(FetchedPage {
+            content: data.markdown,
+            title: present(title),
+            final_url: present(metadata.url),
+        })
+    }
+}
+
+/// `value` unless it is blank.
+fn present(value: Option<String>) -> Option<String> {
+    value
+        .map(|value| value.trim().to_owned())
+        .filter(|value| !value.is_empty())
 }
 
 fn failure_message(body: &str, status: u16) -> String {

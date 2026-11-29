@@ -94,7 +94,7 @@ fn a_failed_check_exits_4_and_reports_why() {
             Some(4),
             &json!(false),
             vec![("jina:web_fetch:anonymous", "failed")],
-            &json!("quality"),
+            &json!("empty_content"),
         ),
         "stderr: {}",
         stderr(&output)

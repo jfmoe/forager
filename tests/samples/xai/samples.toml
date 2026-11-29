@@ -65,3 +65,10 @@ file = "response-incomplete.json"
 shape = "xAI Responses `POST /responses` stream ending without a complete answer: the `response.incomplete` event, its reason under `response.incomplete_details.reason`"
 origin = "hand-written"
 observed = 2026-11-24
+
+[[sample]]
+file = "search-narrated.sse"
+shape = "xAI Responses `POST /responses` stream for main search with the `web_search` and `x_search` tools, as server-sent events: one message item opened before every tool call, its output text streamed in turns between the `web_search_call` items, so its narration and its final reply share one text, and the `response.completed` event whose `url_citation` annotations index the final reply"
+origin = "captured"
+observed = 2026-11-29
+obtained = "a main search for the latest stable Rust release through the SuperGrok gateway with grok-4.5 and a real key, trimmed to the item openings, the text deltas merged per turn, and the completed response's output; the response ID is zeroed and each tool call keeps only its action's type, query and URL"

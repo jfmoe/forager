@@ -11,3 +11,17 @@ file = "error.json"
 shape = "error answer of the Reader: `data` null, the code, an error `name` and `status`, and the reason under `message` and `readableMessage`, here the 403 that blocks anonymous access to a domain; the abuse URL's path is invented"
 origin = "hand-written"
 observed = 2026-10-18
+
+[[sample]]
+file = "read-redirected.json"
+shape = "Reader JSON answer with its page metadata: the page as Markdown under `data.content`, the page `title`, the requested `url`, the `finalUrl` after a redirect and the target's `httpStatus`"
+origin = "captured"
+observed = 2026-11-29
+obtained = "a read of https://doc.rust-lang.org/book, which redirects to the stable book, with forager's request headers and a real key, trimmed to the first part of the Markdown and the fields forager reads"
+
+[[sample]]
+file = "dns-error.json"
+shape = "error answer of the Reader, HTTP 422, for a target whose domain does not resolve: `data` null, the `SubmittedDataMalformedError` name and the reason under `message`"
+origin = "captured"
+observed = 2026-11-29
+obtained = "a read of https://nonexistent.invalid/ with forager's request headers and a real key"
