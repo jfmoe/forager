@@ -6,7 +6,7 @@ use crate::fixture_server::{Fixture, Response, block_on, header};
 use crate::net::{RetryPolicy, build_client};
 use crate::providers::{ProviderId, build_web_fetch};
 use crate::types::{AttemptErrorKind, Deadline, ProviderError};
-use crate::web_samples::stored_with;
+use crate::web_samples::{page_with_status, stored_with};
 
 const ARTICLE: &str = "https://example.test/article";
 const KEY: &str = "first-key";
@@ -96,26 +96,6 @@ fn decoded(service: Service, body: &str) -> Decoded {
         .map(|page| (page.content, page.title, page.final_url))
 }
 
-/// The stored body at `name` with the value at `pointer` set to `value`, or removed when `value`
-/// is `None`.
-fn stored_with_value(name: &str, pointer: &str, value: Option<serde_json::Value>) -> String {
-    let mut body = crate::samples::sample_json(name);
-    let (parent, field) = pointer.rsplit_once('/').expect("a field pointer");
-    let parent = body
-        .pointer_mut(parent)
-        .and_then(serde_json::Value::as_object_mut)
-        .expect("stored parent object");
-    match value {
-        Some(value) => {
-            parent.insert(field.to_owned(), value);
-        }
-        None => {
-            parent.remove(field);
-        }
-    }
-    body.to_string()
-}
-
 /// The kind of each target `status` the provider reports at `pointer` of the stored page `name`:
 /// `None` when the page is delivered.
 fn judged_statuses(
@@ -127,7 +107,7 @@ fn judged_statuses(
     statuses
         .iter()
         .map(|&status| {
-            let body = stored_with_value(name, pointer, Some(serde_json::json!(status)));
+            let body = page_with_status(name, pointer, Some(status));
             (status, decoded(service, &body).err().map(|(kind, _)| kind))
         })
         .collect()
@@ -154,8 +134,8 @@ mod firecrawl {
 
     use super::{
         ARTICLE, KEY, SECOND_KEY, Service, TARGET_STATUSES, authorizations, decoded,
-        fetch_with_responses, judged_statuses, rotated_bearers, rotations, stored_with,
-        stored_with_value, target_statuses,
+        fetch_with_responses, judged_statuses, page_with_status, rotated_bearers, rotations,
+        stored_with, target_statuses,
     };
     use crate::fixture_server::{Response, header, path, request_json};
     use crate::providers::ProviderId;
@@ -211,10 +191,10 @@ mod firecrawl {
 
     #[test]
     fn a_page_whose_target_answered_not_found_names_the_status() {
-        let body = stored_with_value(
+        let body = page_with_status(
             "firecrawl/scrape-redirected.json",
             "/data/metadata/statusCode",
-            Some(json!(404)),
+            Some(404),
         );
 
         assert_eq!(
@@ -228,7 +208,7 @@ mod firecrawl {
 
     #[test]
     fn a_scrape_answer_without_a_target_status_is_not_judged() {
-        let body = stored_with_value(
+        let body = page_with_status(
             "firecrawl/scrape-redirected.json",
             "/data/metadata/statusCode",
             None,
@@ -363,7 +343,7 @@ mod jina {
 
     use super::{
         ARTICLE, KEY, Service, TARGET_STATUSES, config, decoded, fetch_with_responses,
-        judged_statuses, request, route, stored_with, stored_with_value, target_statuses,
+        judged_statuses, page_with_status, request, route, stored_with, target_statuses,
     };
     use crate::fixture_server::{
         Fixture, Response, Route, advance_after_request, block_on, header,
@@ -435,7 +415,7 @@ mod jina {
 
     #[test]
     fn a_reader_answer_without_a_target_status_is_not_judged() {
-        let body = stored_with_value("jina/read-redirected.json", "/data/httpStatus", None);
+        let body = page_with_status("jina/read-redirected.json", "/data/httpStatus", None);
 
         assert!(decoded(Service::Jina, &body).is_ok());
     }

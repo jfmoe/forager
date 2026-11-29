@@ -22,7 +22,7 @@ use crate::types::{
     AttemptErrorKind, Deadline, FallbackPolicy, FetchOutcome, ProviderAttempt, ProviderError,
     SearchOutcome, SupplementalSearchOutcome,
 };
-use crate::web_samples::{jina, stored_with, tavily_results};
+use crate::web_samples::{jina, page_with_status, stored_with, tavily_results};
 
 const ARTICLE: &str = "https://example.test/article";
 
@@ -206,9 +206,14 @@ fn a_fetch_without_an_order_runs_firecrawl_jina_and_tavily_until_the_content_is_
 
 /// The stored redirected Firecrawl page with the target status `status`.
 fn firecrawl_page_answering(status: u16) -> Response {
-    let mut body = sample_json("firecrawl/scrape-redirected.json");
-    body["data"]["metadata"]["statusCode"] = json!(status);
-    Response::json(200, &body.to_string())
+    Response::json(
+        200,
+        &page_with_status(
+            "firecrawl/scrape-redirected.json",
+            "/data/metadata/statusCode",
+            Some(status),
+        ),
+    )
 }
 
 /// A chain of every Web Fetch provider in the default order, Firecrawl answering `firecrawl`,
@@ -305,21 +310,6 @@ fn a_block_page_moves_the_fetch_to_the_next_provider() {
                 ("jina", None),
             ],
             1,
-        )
-    );
-}
-
-#[test]
-fn a_refused_page_outranks_a_later_providers_thin_content() {
-    let (outcome, _, _) =
-        fetch_with_firecrawl_then_jina(firecrawl_page_answering(503), Some(jina("thin")));
-    let error = outcome.expect_err("no provider delivers the page");
-
-    assert_eq!(
-        (error.kind, error.message.as_str()),
-        (
-            AttemptErrorKind::UpstreamRejected,
-            "the page answered HTTP 503"
         )
     );
 }

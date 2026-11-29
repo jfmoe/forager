@@ -184,7 +184,7 @@ mod tests {
 
     use super::{AttemptErrorKind, ErrorFamily, ErrorKind};
 
-    /// The spec's table of codes: each code, its family and its exit code.
+    /// Each code with its family and its exit code.
     const CODES: [(ErrorKind, &str, ErrorFamily, u8); 17] = [
         (ErrorKind::Argument, "argument", ErrorFamily::Argument, 2),
         (ErrorKind::Config, "config", ErrorFamily::Configuration, 3),
@@ -272,7 +272,7 @@ mod tests {
     ];
 
     #[test]
-    fn each_code_has_the_family_and_exit_code_of_the_spec_table() {
+    fn each_code_has_its_family_and_exit_code() {
         for (kind, code, family, exit_code) in CODES {
             assert_eq!(
                 (
@@ -305,21 +305,24 @@ mod tests {
 
     #[test]
     fn only_a_network_error_or_a_timeout_retries_and_only_a_limit_rotates_the_key() {
-        for attempt in ATTEMPT_KINDS {
-            assert_eq!(
-                (attempt.is_retryable(), attempt.rotates_credential()),
-                (
-                    matches!(
-                        attempt,
-                        AttemptErrorKind::Network | AttemptErrorKind::Timeout
-                    ),
-                    matches!(
-                        attempt,
-                        AttemptErrorKind::RateLimited | AttemptErrorKind::QuotaExhausted
-                    ),
-                ),
-                "attempt={attempt:?}"
-            );
-        }
+        let retried = ATTEMPT_KINDS
+            .into_iter()
+            .filter(|kind| kind.is_retryable())
+            .collect::<Vec<_>>();
+        let rotating = ATTEMPT_KINDS
+            .into_iter()
+            .filter(|kind| kind.rotates_credential())
+            .collect::<Vec<_>>();
+
+        assert_eq!(
+            (retried, rotating),
+            (
+                vec![AttemptErrorKind::Network, AttemptErrorKind::Timeout],
+                vec![
+                    AttemptErrorKind::RateLimited,
+                    AttemptErrorKind::QuotaExhausted
+                ],
+            )
+        );
     }
 }
