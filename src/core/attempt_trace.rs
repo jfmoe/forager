@@ -11,7 +11,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 
-use crate::types::{AttemptDisposition, AttemptErrorKind, Cause, ErrorCode, ProviderAttempt};
+use crate::types::{AttemptDisposition, AttemptErrorKind, Cause, ErrorKind, ProviderAttempt};
 
 /// Returns the terminal attempt for cross-provider attribution: the final
 /// failed attempt per provider, then the maximum by
@@ -118,7 +118,7 @@ pub(crate) fn causes(attempts: &[ProviderAttempt]) -> Vec<Cause> {
                 .filter(|_| last.disposition == AttemptDisposition::Failed)?;
             Some(Cause {
                 provider,
-                code: ErrorCode::from(kind),
+                code: ErrorKind::from(kind),
                 http_status: last.http_status,
                 message: safe_message(&last.message),
             })

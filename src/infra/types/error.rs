@@ -3,7 +3,7 @@ use thiserror::Error;
 
 use super::ProviderAttempt;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 /// A terminal command error, including failures detected before provider execution. Its name
 /// is the error code a caller branches on.

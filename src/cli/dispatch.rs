@@ -14,7 +14,7 @@ use crate::providers::{
     self, ExaSearchRequest, ExaSimilarRequest, FetchRequest, MapRequest, ProviderId,
 };
 use crate::types::{
-    CapabilitySet, Deadline, ErrorCode, ErrorReport, FallbackPolicy, FetchOutcome, HnStoriesResult,
+    CapabilitySet, Deadline, ErrorKind, ErrorReport, FallbackPolicy, FetchOutcome, HnStoriesResult,
     JournalOutcome, MapOutcome, OptInRefusal, PlatformAskResult, PlatformCommentsPage,
     PlatformFetchResult, PlatformSearchPage, PlatformTranscribeResult, PolymarketHistoryResult,
     ProviderAttempt, SearchOutcome,
@@ -679,7 +679,7 @@ fn run_supplemental_web_search(
             fields: serde_json::json!({}),
             warnings: Vec::new(),
             failure: Some(ErrorReport::new(
-                ErrorCode::Runtime,
+                ErrorKind::Runtime,
                 "the supplemental web search failed",
             )),
         }),
@@ -1003,15 +1003,15 @@ pub enum AppError {
 impl AppError {
     /// The code this error ends its command with.
     #[must_use]
-    pub fn code(&self) -> ErrorCode {
+    pub fn code(&self) -> ErrorKind {
         match self {
-            Self::Argument(_) | Self::Edit(EditError::Argument(_)) => ErrorCode::Argument,
+            Self::Argument(_) | Self::Edit(EditError::Argument(_)) => ErrorKind::Argument,
             Self::Config(_) | Self::Edit(EditError::Config(_)) | Self::Stdin(_) => {
-                ErrorCode::Config
+                ErrorKind::Config
             }
-            Self::OptIn { .. } => ErrorCode::OptInDisabled,
-            Self::BrowserNotReady(_) => ErrorCode::BrowserNotReady,
-            Self::Runtime(_) => ErrorCode::Runtime,
+            Self::OptIn { .. } => ErrorKind::OptInDisabled,
+            Self::BrowserNotReady(_) => ErrorKind::BrowserNotReady,
+            Self::Runtime(_) => ErrorKind::Runtime,
         }
     }
 
@@ -1047,7 +1047,7 @@ impl AppError {
 /// when its code has one.
 #[must_use]
 pub fn provider_failure(error: &ProviderError) -> ErrorReport {
-    let code = ErrorCode::from(error.kind);
+    let code = ErrorKind::from(error.kind);
     let causes = crate::attempt_trace::causes(&error.attempts);
     let provider = causes
         .iter()
@@ -1055,12 +1055,12 @@ pub fn provider_failure(error: &ProviderError) -> ErrorReport {
         .find(|cause| cause.code == code)
         .map(|cause| cause.provider);
     let hint = match code {
-        ErrorCode::Auth | ErrorCode::QuotaExhausted => provider.map(|provider| {
+        ErrorKind::Auth | ErrorKind::QuotaExhausted => provider.map(|provider| {
             format!("run `forager doctor --provider {provider}` to check its keys")
         }),
-        ErrorCode::RateLimited => Some("wait before retrying, or add another key".to_owned()),
-        ErrorCode::Timeout => Some("retry with a longer `--timeout`".to_owned()),
-        ErrorCode::Network => Some("check the network and the URL, then retry".to_owned()),
+        ErrorKind::RateLimited => Some("wait before retrying, or add another key".to_owned()),
+        ErrorKind::Timeout => Some("retry with a longer `--timeout`".to_owned()),
+        ErrorKind::Network => Some("check the network and the URL, then retry".to_owned()),
         _ => None,
     };
     let report = ErrorReport::new(code, &error.message).with_causes(causes);

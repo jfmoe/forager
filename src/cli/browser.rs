@@ -9,7 +9,7 @@ use serde::Serialize;
 
 use super::dispatch::{AppError, CommandOutput, NetworkDependencies};
 use crate::browser_setup::{self, SetupFailure};
-use crate::types::{Deadline, ErrorCode, ErrorReport, Platform};
+use crate::types::{Deadline, ErrorKind, ErrorReport, Platform};
 
 #[derive(Clone, Copy, Debug, Subcommand)]
 pub(super) enum BrowserCommand {
@@ -101,7 +101,7 @@ fn finish(result: Result<impl Serialize, SetupFailure>) -> Result<CommandOutput,
             fields: serde_json::json!({}),
             warnings: Vec::new(),
             failure: Some(ErrorReport::new(
-                ErrorCode::from(failure.kind),
+                ErrorKind::from(failure.kind),
                 &failure.message,
             )),
         }),

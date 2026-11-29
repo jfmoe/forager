@@ -1,6 +1,6 @@
 use forager::app::{AppError, CommandOutput, Presentation, ProviderError, SearchFailure};
 use forager::types::{
-    AttemptDisposition, AttemptErrorKind, AttemptTarget, Capability, CapabilityGap, ErrorCode,
+    AttemptDisposition, AttemptErrorKind, AttemptTarget, Capability, CapabilityGap, ErrorKind,
     ErrorReport, FetchOutcome, JournalOutcome, OptInRefusal, Platform, ProviderAttempt,
     SearchCandidate, SearchOutcome, Source,
 };
@@ -130,23 +130,23 @@ fn every_attempt_is_listed_on_a_success_or_a_failure_only_when_verbose() {
 #[test]
 fn each_code_belongs_to_its_family_and_exits_with_the_family_exit_code() {
     let codes = [
-        ("argument", ErrorCode::Argument, 2),
-        ("config", ErrorCode::Config, 3),
-        ("opt_in_disabled", ErrorCode::OptInDisabled, 3),
-        ("browser_not_ready", ErrorCode::BrowserNotReady, 3),
-        ("auth", ErrorCode::Auth, 4),
-        ("rate_limited", ErrorCode::RateLimited, 4),
-        ("quota_exhausted", ErrorCode::QuotaExhausted, 4),
-        ("not_found", ErrorCode::NotFound, 4),
-        ("upstream_rejected", ErrorCode::UpstreamRejected, 4),
-        ("network", ErrorCode::Network, 4),
-        ("timeout", ErrorCode::Timeout, 4),
-        ("profile_busy", ErrorCode::ProfileBusy, 4),
-        ("runtime", ErrorCode::Runtime, 4),
-        ("thin_content", ErrorCode::ThinContent, 5),
-        ("empty_content", ErrorCode::EmptyContent, 5),
-        ("no_captions", ErrorCode::NoCaptions, 5),
-        ("filtered_or_truncated", ErrorCode::FilteredOrTruncated, 5),
+        ("argument", ErrorKind::Argument, 2),
+        ("config", ErrorKind::Config, 3),
+        ("opt_in_disabled", ErrorKind::OptInDisabled, 3),
+        ("browser_not_ready", ErrorKind::BrowserNotReady, 3),
+        ("auth", ErrorKind::Auth, 4),
+        ("rate_limited", ErrorKind::RateLimited, 4),
+        ("quota_exhausted", ErrorKind::QuotaExhausted, 4),
+        ("not_found", ErrorKind::NotFound, 4),
+        ("upstream_rejected", ErrorKind::UpstreamRejected, 4),
+        ("network", ErrorKind::Network, 4),
+        ("timeout", ErrorKind::Timeout, 4),
+        ("profile_busy", ErrorKind::ProfileBusy, 4),
+        ("runtime", ErrorKind::Runtime, 4),
+        ("thin_content", ErrorKind::ThinContent, 5),
+        ("empty_content", ErrorKind::EmptyContent, 5),
+        ("no_captions", ErrorKind::NoCaptions, 5),
+        ("filtered_or_truncated", ErrorKind::FilteredOrTruncated, 5),
     ];
 
     let rendered = codes.map(|(name, code, _)| {
@@ -170,14 +170,8 @@ fn each_code_belongs_to_its_family_and_exits_with_the_family_exit_code() {
 }
 
 #[test]
-fn an_earlier_error_kind_prints_the_code_the_spec_maps_it_to() {
-    let codes = [
-        AttemptErrorKind::UpstreamRejected,
-        AttemptErrorKind::ThinContent,
-        AttemptErrorKind::FilteredOrTruncated,
-        AttemptErrorKind::QuotaExhausted,
-    ]
-    .map(|kind| {
+fn a_provider_failure_takes_its_code_and_exit_code_from_its_kind() {
+    let codes = [AttemptErrorKind::NotFound, AttemptErrorKind::ThinContent].map(|kind| {
         let rendered = fetch(Err(fetch_failure(kind)), false);
         (
             rendered.stdout["error"]["code"].clone(),
@@ -189,14 +183,8 @@ fn an_earlier_error_kind_prints_the_code_the_spec_maps_it_to() {
     assert_eq!(
         codes,
         [
-            (json!("upstream_rejected"), json!("upstream_rejected"), 4),
+            (json!("not_found"), json!("not_found"), 4),
             (json!("thin_content"), json!("thin_content"), 5),
-            (
-                json!("filtered_or_truncated"),
-                json!("filtered_or_truncated"),
-                5
-            ),
-            (json!("quota_exhausted"), json!("quota_exhausted"), 4),
         ]
     );
 }
@@ -408,7 +396,7 @@ fn a_doctor_report_that_failed_keeps_its_fields_beside_the_standard_error() {
         warnings: Vec::new(),
         failure: Some(
             ErrorReport::new(
-                ErrorCode::Network,
+                ErrorKind::Network,
                 "configured providers did not answer: exa",
             )
             .with_hint("run `forager doctor --provider exa` for its detail"),

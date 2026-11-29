@@ -4,7 +4,7 @@ use serde::Serialize;
 
 use super::dispatch::{AppError, CommandOutput};
 use crate::providers::ProviderId;
-use crate::types::{ErrorCode, ErrorReport};
+use crate::types::{ErrorKind, ErrorReport};
 
 /// The default deadline of `doctor`, and of a whole `doctor --live` run.
 pub(super) const DOCTOR_TIMEOUT_SECONDS: u64 = 30;
@@ -41,7 +41,7 @@ pub(super) fn run_health(days: u32) -> Result<CommandOutput, AppError> {
     let (report, exit_code) = crate::doctor::health(days)?;
     let failure = (exit_code != 0).then(|| {
         ErrorReport::new(
-            ErrorCode::Runtime,
+            ErrorKind::Runtime,
             "the health summary flags something failing, degraded or overdue; see `findings`",
         )
     });
@@ -66,13 +66,13 @@ pub(super) fn run_live(
         0 => None,
         3 => Some(
             ErrorReport::new(
-                ErrorCode::Config,
+                ErrorKind::Config,
                 "no selected Live Check could run; see `checks`",
             )
             .with_hint("each unconfigured check's `message` says what it needs"),
         ),
         _ => Some(ErrorReport::new(
-            ErrorCode::Runtime,
+            ErrorKind::Runtime,
             "a Live Check failed or did not start; see `checks`",
         )),
     };
