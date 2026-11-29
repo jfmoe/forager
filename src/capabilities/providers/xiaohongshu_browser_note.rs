@@ -103,7 +103,7 @@ fn note_script(id: &str) -> String {
     if (!map) return {{ missing: 'note_map' }};
     const entry = map[id];
     const raw = entry && entry.note;
-    if (!raw || typeof raw !== 'object' || !raw.noteId) return {{ missing: 'note' }};
+    if (!raw || typeof raw !== 'object' || !raw.noteId) return {{ missing: 'requested_note' }};
     const note = JSON.parse(JSON.stringify(raw));
     let video = null;
     if (note.video && typeof note.video === 'object') {{
@@ -137,12 +137,13 @@ async fn observe_note(
     let mut reading = Reading::new(page);
     reading.navigate(&requested.access_url(token)).await?;
     let mut read = None;
+    let mut shown = false;
     let mut timed_out = true;
     while reading.page().reading() {
         if let Ok(answer) = reading.page().evaluate::<NoteRead>(&script).await {
+            shown = matches!(answer, NoteRead::Note(_));
             read = Some(answer);
         }
-        let shown = matches!(read, Some(NoteRead::Note(_)));
         let ended = reading.poll().await?;
         if shown || ended {
             timed_out = false;
@@ -153,7 +154,7 @@ async fn observe_note(
     if timed_out {
         reading.mark_timed_out();
     }
-    if matches!(read, Some(NoteRead::Note(_))) {
+    if shown {
         reading.clear_notice();
     }
     let observed = reading.finish()?;
@@ -177,7 +178,7 @@ fn note_outcome(
     })?;
     let note = match &data.read {
         Some(NoteRead::Note(note)) => note,
-        Some(NoteRead::Missing(missing)) => return Err(no_note(data, requested, Some(*missing))),
+        Some(NoteRead::Missing(absent)) => return Err(no_note(data, requested, Some(*absent))),
         None => return Err(no_note(data, requested, None)),
     };
     let shown = XiaohongshuRef::from_note_id(&note.note_id);
@@ -203,18 +204,14 @@ fn note_outcome(
 
 /// Fails a note read that ended without the note: on the note page at the read deadline it is a
 /// timeout that says where the page was and how far its state reached, so the next occurrence
-/// leaves evidence; `missing` is what the last note script answer lacked, if it ever answered.
-fn no_note(
-    data: &NoteData,
-    requested: &XiaohongshuRef,
-    missing: Option<Missing>,
-) -> AttemptFailure {
+/// leaves evidence; `absent` is what the last note script answer lacked, if it ever answered.
+fn no_note(data: &NoteData, requested: &XiaohongshuRef, absent: Option<Absent>) -> AttemptFailure {
     let on_note = is_note_page(&data.page.url, requested);
     unfinished_read(&data.page, data.timed_out, on_note, || {
-        let state = match missing {
-            Some(Missing::State) => "the page has no initial state",
-            Some(Missing::NoteMap) => "its state has no note map",
-            Some(Missing::Note) => "its note map does not hold the note",
+        let state = match absent {
+            Some(Absent::State) => "the page has no initial state",
+            Some(Absent::NoteMap) => "its state has no note map",
+            Some(Absent::RequestedNote) => "its note map does not hold the note",
             None => "its state was never read",
         };
         format!(
@@ -244,18 +241,18 @@ enum NoteRead {
     /// `__INITIAL_STATE__.note.noteDetailMap[<id>].note`, which the page rendered.
     Note(Box<NoteState>),
     /// The first part of that path the page state lacks.
-    Missing(Missing),
+    Missing(Absent),
 }
 
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(rename_all = "snake_case")]
-enum Missing {
+enum Absent {
     /// No `__INITIAL_STATE__`.
     State,
     /// A state without `note.noteDetailMap`.
     NoteMap,
     /// A note map without the requested note.
-    Note,
+    RequestedNote,
 }
 
 #[derive(Debug, Default, Deserialize)]

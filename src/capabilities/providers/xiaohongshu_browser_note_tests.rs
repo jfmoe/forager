@@ -41,7 +41,7 @@ fn without_the_note(missing: &str) -> Value {
 
 /// The stored observation without the note, on the page at `url` titled `title`.
 fn page_without_the_note(url: &str, title: &str) -> Value {
-    let mut data = without_the_note("note");
+    let mut data = without_the_note("requested_note");
     data["page"]["url"] = json!(url);
     data["page"]["title"] = json!(title);
     data
@@ -206,7 +206,7 @@ fn an_unavailable_note_names_the_likely_causes() {
 
 #[test]
 fn a_page_without_the_note_is_a_timeout_only_while_it_stays_on_the_note_page() {
-    let mut waiting = without_the_note("note");
+    let mut waiting = without_the_note("requested_note");
     waiting["timed_out"] = json!(true);
     let mut elsewhere = page_without_the_note(
         "https://www.xiaohongshu.com/website-login/captcha?redirectPath=https%3A%2F%2Fwww.xiaohongshu.com%2Fexplore",
@@ -326,10 +326,10 @@ fn the_access_token_appears_only_in_the_access_url_of_a_success() {
 
 #[test]
 fn a_failure_that_quotes_the_access_token_masks_it() {
-    let mut unavailable = without_the_note("note");
+    let mut unavailable = without_the_note("requested_note");
     unavailable["page"]["error_code"] = json!("300017");
     unavailable["page"]["notice"] = json!(format!("访问链接异常 xsec_token {TOKEN}"));
-    let mut redirected = without_the_note("note");
+    let mut redirected = without_the_note("requested_note");
     redirected["timed_out"] = json!(true);
     redirected["page"]["url"] = json!(format!(
         "https://www.xiaohongshu.com/website-login/captcha?redirectPath=https%3A%2F%2Fwww.xiaohongshu.com%2Fexplore%2F{NOTE_ID}%3Fxsec_token%3D{TOKEN_BODY}%253D"
