@@ -306,8 +306,38 @@ pub struct ArxivItemData {
 mod tests {
     use chrono::NaiveDate;
 
-    use super::{ArxivRef, ArxivSearchOptions, ArxivSort};
-    use crate::types::{Platform, PlatformRef, PlatformSearchOptions, PlatformSearchRequest};
+    use serde_json::json;
+
+    use super::{ArxivItemData, ArxivRef, ArxivSearchOptions, ArxivSort};
+    use crate::types::platform::listed_json;
+    use crate::types::{
+        Platform, PlatformItemData, PlatformRef, PlatformSearchOptions, PlatformSearchRequest,
+    };
+
+    #[test]
+    fn a_list_keeps_a_paper_abstract_whole() {
+        let abstract_text = "We propose a new architecture. ".repeat(40);
+
+        let item = listed_json(
+            Platform::Arxiv,
+            "arxiv:1706.03762v7",
+            PlatformItemData::Arxiv(ArxivItemData {
+                abstract_text: abstract_text.clone(),
+                updated: None,
+                primary_category: None,
+                categories: Vec::new(),
+                doi: None,
+                journal_ref: None,
+                comment: None,
+                pdf_url: None,
+            }),
+        );
+
+        assert_eq!(
+            (item["abstract"].clone(), item.get("abstract_chars")),
+            (json!(abstract_text), None)
+        );
+    }
 
     fn arxiv(input: &str) -> Option<String> {
         PlatformRef::parse(Platform::Arxiv, input)

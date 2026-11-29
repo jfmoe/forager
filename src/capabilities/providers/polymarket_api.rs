@@ -33,7 +33,7 @@ use crate::providers::shared::{
 use crate::providers::{PlatformFetch, PlatformSearch, route_limiter};
 use crate::rate_limit::RateLimiter;
 use crate::types::{
-    AttemptErrorKind, AttemptTarget, ContentDepth, Deadline, FullTextSource, Platform,
+    AttemptErrorKind, AttemptTarget, ContentDepth, Deadline, FullTextSource, NextPage, Platform,
     PlatformFetchOutcome, PlatformFetchRequest, PlatformItem, PlatformRef, PlatformSearchOptions,
     PlatformSearchOutcome, PlatformSearchRequest, PolymarketHistoryOutcome,
     PolymarketHistoryRequest, PolymarketKind, PolymarketRef, ProviderError,
@@ -271,7 +271,9 @@ impl PolymarketApi {
         }
         Ok(PlatformSearchOutcome {
             items,
-            next_page: (has_more && page < MAX_SEARCH_PAGE).then(|| (page + 1).to_string()),
+            next_page: NextPage::Position(
+                (has_more && page < MAX_SEARCH_PAGE).then(|| (page + 1).to_string()),
+            ),
             diagnostic: trail.diagnostic(),
             attempts: trail.attempts,
         })

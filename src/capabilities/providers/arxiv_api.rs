@@ -21,15 +21,15 @@ use crate::providers::route_declaration::{
     PlatformRoute, RouteAdapter, RouteContext, RouteDeclaration,
 };
 use crate::providers::shared::{
-    acquire_window, other_platform_message, parameter_error, redacted_urls_message,
+    acquire_window, distinct_update, other_platform_message, parameter_error, redacted_urls_message,
 };
 use crate::providers::{PlatformFetch, PlatformSearch, route_limiter};
 use crate::rate_limit::RateLimiter;
 use crate::types::{
     ArxivItemData, ArxivRef, ArxivSearchOptions, ArxivSort, AttemptErrorKind, AttemptTarget,
-    ContentDepth, Deadline, FullTextSource, Platform, PlatformFetchOutcome, PlatformFetchRequest,
-    PlatformItem, PlatformItemData, PlatformRef, PlatformSearchOptions, PlatformSearchOutcome,
-    PlatformSearchRequest, ProviderAttempt, ProviderError,
+    ContentDepth, Deadline, FullTextSource, NextPage, Platform, PlatformFetchOutcome,
+    PlatformFetchRequest, PlatformItem, PlatformItemData, PlatformRef, PlatformSearchOptions,
+    PlatformSearchOutcome, PlatformSearchRequest, ProviderAttempt, ProviderError,
 };
 
 const ROUTE: ProviderId = ProviderId::ArxivApi;
@@ -172,7 +172,7 @@ impl ArxivApi {
         let has_next_page = items.len() == usize::from(request.limit) && next_start < total_results;
         Ok(PlatformSearchOutcome {
             items,
-            next_page: has_next_page.then(|| next_start.to_string()),
+            next_page: NextPage::Position(has_next_page.then(|| next_start.to_string())),
             attempts: execution.attempts,
             diagnostic: execution.diagnostic,
         })
@@ -527,6 +527,7 @@ struct Category {
 
 impl Entry {
     fn into_item(self) -> Result<PlatformItem, String> {
+        let published = non_empty(self.published);
         let reference = ArxivRef::parse(&self.id)
             .map(PlatformRef::Arxiv)
             .map_err(|_| format!("arXiv entry has an unrecognized id `{}`", self.id))?;
@@ -546,10 +547,9 @@ impl Entry {
                 .map(|author| fold_whitespace(&author.name))
                 .filter(|name| !name.is_empty())
                 .collect(),
-            published: non_empty(self.published),
             data: PlatformItemData::Arxiv(ArxivItemData {
                 abstract_text: self.summary.as_deref().map_or_default(str::trim).to_owned(),
-                updated: non_empty(self.updated),
+                updated: distinct_update(published.as_deref(), non_empty(self.updated)),
                 primary_category: self.primary_category.map(|category| category.term),
                 categories: self
                     .categories
@@ -561,6 +561,7 @@ impl Entry {
                 comment: self.comment.as_deref().map(fold_whitespace),
                 pdf_url,
             }),
+            published,
         })
     }
 }

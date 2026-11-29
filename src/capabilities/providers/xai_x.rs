@@ -23,7 +23,7 @@ use crate::providers::responses_api::{Completed, ResponsesRequest, final_reply, 
 use crate::providers::shared::{normalize_main_search, other_platform_message, parameter_error};
 use crate::providers::types::with_time_context;
 use crate::types::{
-    ASK, AttemptErrorKind, AttemptTarget, ContentDepth, FullTextSource, Platform,
+    ASK, AttemptErrorKind, AttemptTarget, ContentDepth, FullTextSource, NextPage, Platform,
     PlatformFetchOutcome, PlatformFetchRequest, PlatformItem, PlatformItemData, PlatformRef,
     PlatformSearchOptions, PlatformSearchOutcome, PlatformSearchRequest, ProviderError, Source,
     XAskOutcome, XAskRequest, XPostData, XPostRole, XRef, XSearchOptions, XSource, XThreadPost,
@@ -105,7 +105,8 @@ impl Xai {
         let (items, dropped) = execution.value;
         Ok(PlatformSearchOutcome {
             items,
-            next_page: None,
+            // The model gives no sign of posts past those it lists.
+            next_page: NextPage::Unresumable(None),
             attempts: execution.attempts,
             diagnostic: combine_diagnostics(execution.diagnostic.into_iter().chain(dropped)),
         })
@@ -488,6 +489,7 @@ fn post_item(
         data: PlatformItemData::X(XPostData {
             author_handle,
             text,
+            text_chars: None,
             thread,
         }),
     }

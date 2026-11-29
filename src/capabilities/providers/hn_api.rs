@@ -471,6 +471,7 @@ fn thread_item(
             points: live.and_then(|live| live.score).or(root.node().points),
             comments,
             text: root.node().text.as_deref().and_then(hn_markdown),
+            text_chars: None,
             story_ref: comment_ref(item_type, story_id),
             story_title: (item_type == HnItemType::Comment)
                 .then_some(story_title)
@@ -582,6 +583,7 @@ impl FirebaseItem {
                 points: self.score,
                 comments: self.descendants,
                 text: self.text.as_deref().and_then(hn_markdown),
+                text_chars: None,
                 story_ref: None,
                 story_title: None,
                 parent_ref: comment_ref(item_type, self.parent),

@@ -134,6 +134,11 @@ pub(super) fn utc_second(time: DateTime<Utc>) -> String {
     time.format("%Y-%m-%dT%H:%M:%SZ").to_string()
 }
 
+/// The last-update time of an item, unless it repeats the publication time.
+pub(super) fn distinct_update(published: Option<&str>, updated: Option<String>) -> Option<String> {
+    updated.filter(|updated| Some(updated.as_str()) != published)
+}
+
 /// Normalizes an RFC 3339 time to a platform item timestamp.
 pub(super) fn utc_timestamp(value: &str) -> Option<String> {
     DateTime::parse_from_rfc3339(value)

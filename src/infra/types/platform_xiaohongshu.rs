@@ -292,7 +292,7 @@ pub struct XiaohongshuItemData {
 #[derive(Clone, Debug, Serialize)]
 /// The Xiaohongshu fields of a fetched note, read from the note page.
 pub struct XiaohongshuNoteData {
-    /// When the note was last edited, in Beijing time.
+    /// When the note was last edited; absent when it equals `published`.
     pub updated: Option<String>,
     /// `image` or `video`, or Xiaohongshu's own value for another kind.
     pub note_type: Option<String>,

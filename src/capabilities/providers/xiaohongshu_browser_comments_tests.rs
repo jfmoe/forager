@@ -180,13 +180,13 @@ fn comments_follow_the_cursor_chain_and_expand_the_first_selected_replies() {
                 "author_id": "00000000000000000000a001",
                 "text": "评论 1",
                 "likes": "3",
-                "published": "2025-10-08T13:06:40+08:00",
+                "published": "2025-10-08T05:06:40Z",
                 "ip_location": "上海",
                 "reply_count": "20",
                 "replies": [
-                    {"id": "00000000000000000c000101", "author": "拿铁", "author_id": "00000000000000000000a002", "text": "回复 101", "likes": "1", "published": "2025-10-08T14:06:40+08:00", "ip_location": "北京", "reply_to": "00000000000000000c000001"},
-                    {"id": "00000000000000000c000102", "author": "拿铁", "author_id": "00000000000000000000a002", "text": "回复 102", "likes": "1", "published": "2025-10-08T14:06:40+08:00", "ip_location": "北京", "reply_to": "00000000000000000c000001"},
-                    {"id": "00000000000000000c000103", "author": "拿铁", "author_id": "00000000000000000000a002", "text": "回复 103", "likes": "1", "published": "2025-10-08T14:06:40+08:00", "ip_location": "北京", "reply_to": "00000000000000000c000102"}
+                    {"id": "00000000000000000c000101", "author": "拿铁", "author_id": "00000000000000000000a002", "text": "回复 101", "likes": "1", "published": "2025-10-08T06:06:40Z", "ip_location": "北京", "reply_to": "00000000000000000c000001"},
+                    {"id": "00000000000000000c000102", "author": "拿铁", "author_id": "00000000000000000000a002", "text": "回复 102", "likes": "1", "published": "2025-10-08T06:06:40Z", "ip_location": "北京", "reply_to": "00000000000000000c000001"},
+                    {"id": "00000000000000000c000103", "author": "拿铁", "author_id": "00000000000000000000a002", "text": "回复 103", "likes": "1", "published": "2025-10-08T06:06:40Z", "ip_location": "北京", "reply_to": "00000000000000000c000102"}
                 ],
                 "replies_has_more": true
             }),

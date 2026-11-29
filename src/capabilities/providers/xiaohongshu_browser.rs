@@ -9,7 +9,7 @@
 use std::future::Future;
 use std::pin::Pin;
 
-use chrono::{DateTime, FixedOffset, SecondsFormat};
+use chrono::DateTime;
 #[cfg(test)]
 use serde::Deserialize;
 
@@ -22,6 +22,7 @@ use crate::providers::execution::ExecutionSettings;
 use crate::providers::route_declaration::{
     OperationRoute, PlatformRoute, RouteAdapter, RouteDeclaration, any_request,
 };
+use crate::providers::shared::utc_second;
 use crate::providers::{PlatformFetch, PlatformSearch, route_limiter};
 use crate::redact::CREDENTIAL_MASK;
 use crate::types::{
@@ -47,7 +48,6 @@ const SITE_HOST: &str = "www.xiaohongshu.com";
 const HOME_URL: &str = "https://www.xiaohongshu.com/explore";
 /// The page's own account request, which says whether the session is a guest's.
 const ACCOUNT_PATH: &str = "/api/sns/web/v2/user/me";
-const BEIJING_SECONDS: i32 = 8 * 3600;
 
 #[path = "xiaohongshu_browser_comments.rs"]
 mod comments;
@@ -350,13 +350,9 @@ fn count_text(value: Option<&serde_json::Value>) -> Option<String> {
     }
 }
 
-/// Converts milliseconds since the Unix epoch to an ISO 8601 timestamp in Beijing time.
-fn beijing_time(milliseconds: i64) -> Option<String> {
-    let beijing = FixedOffset::east_opt(BEIJING_SECONDS)?;
-    DateTime::from_timestamp_millis(milliseconds).map(|time| {
-        time.with_timezone(&beijing)
-            .to_rfc3339_opts(SecondsFormat::Secs, false)
-    })
+/// Converts milliseconds since the Unix epoch to a platform item timestamp.
+fn utc_time(milliseconds: i64) -> Option<String> {
+    DateTime::from_timestamp_millis(milliseconds).map(utc_second)
 }
 
 #[cfg(test)]

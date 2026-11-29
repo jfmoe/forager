@@ -8,7 +8,7 @@ use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 
 use super::attempt::ProviderAttempt;
-use super::platform::{ASK, Platform, PlatformRef, PlatformRefError};
+use super::platform::{ASK, Platform, PlatformRef, PlatformRefError, cut_listed};
 
 const X_MAX_LIMIT: u16 = 20;
 const MAX_HANDLES: usize = 20;
@@ -270,10 +270,20 @@ fn validate_query(query: &str, operation: &str) -> Result<(), String> {
 /// they may differ from the original.
 pub struct XPostData {
     pub author_handle: String,
+    /// The post's text; a list cuts it.
     pub text: String,
+    /// The full length of `text` in characters, when a list cut it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text_chars: Option<usize>,
     /// The post's conversation in the order the model gave it, at `thread` depth.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub thread: Option<Vec<XThreadPost>>,
+}
+
+impl XPostData {
+    pub(super) fn cut_for_list(&mut self) {
+        self.text_chars = cut_listed(&mut self.text);
+    }
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -368,9 +378,33 @@ pub(crate) struct XAskOutcome {
 mod tests {
     use chrono::NaiveDate;
 
-    use crate::types::{Platform, PlatformRef, PlatformSearchOptions, PlatformSearchRequest};
+    use serde_json::json;
 
-    use super::{XAskRequest, XRef, XSearchOptions};
+    use crate::types::platform::listed_json;
+    use crate::types::{
+        Platform, PlatformItemData, PlatformRef, PlatformSearchOptions, PlatformSearchRequest,
+    };
+
+    use super::{XAskRequest, XPostData, XRef, XSearchOptions};
+
+    #[test]
+    fn a_list_cuts_a_post_text_to_280_characters_beside_its_full_length() {
+        let item = listed_json(
+            Platform::X,
+            "x:20",
+            PlatformItemData::X(XPostData {
+                author_handle: "jack".into(),
+                text: "é".repeat(300),
+                text_chars: None,
+                thread: None,
+            }),
+        );
+
+        assert_eq!(
+            (item["text"].clone(), item["text_chars"].clone()),
+            (json!("é".repeat(280)), json!(300))
+        );
+    }
 
     fn x(input: &str) -> Option<String> {
         PlatformRef::parse(Platform::X, input)

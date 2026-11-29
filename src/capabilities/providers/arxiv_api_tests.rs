@@ -185,6 +185,18 @@ fn a_full_entry_maps_every_metadata_field() {
 }
 
 #[test]
+fn an_entry_never_updated_since_its_publication_reports_no_separate_update() {
+    let body = feed().replace("2024-02-03T04:05:06Z", "2024-01-02T18:59:59Z");
+
+    let item = &items(&body)[0];
+
+    assert_eq!(
+        (item["published"].clone(), item["updated"].clone()),
+        (json!("2024-01-02T18:59:59Z"), Value::Null)
+    );
+}
+
+#[test]
 fn total_results_are_read_from_the_opensearch_extension() {
     let page = read_feed(&feed()).expect("read feed");
 
@@ -434,7 +446,11 @@ fn a_full_page_below_the_total_continues_at_the_next_start_and_one_that_reaches_
     let (reaching, sent) = search_page(&later, &page(4, &ids));
 
     assert_eq!(
-        (below.next_page, reaching.next_page, sent["start"].as_str()),
+        (
+            below.next_page.into_position(),
+            reaching.next_page.into_position(),
+            sent["start"].as_str()
+        ),
         (Some("2".to_owned()), None, "2")
     );
 }
@@ -445,7 +461,10 @@ fn a_legitimate_empty_feed_is_an_empty_page() {
 
     let (outcome, _) = search_page(&request, &page(0, &[]));
 
-    assert_eq!((outcome.items.len(), outcome.next_page), (0, None));
+    assert_eq!(
+        (outcome.items.len(), outcome.next_page.into_position()),
+        (0, None)
+    );
 }
 
 #[test]

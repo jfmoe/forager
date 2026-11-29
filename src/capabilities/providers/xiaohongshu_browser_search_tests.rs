@@ -259,7 +259,7 @@ fn notes_repeated_across_pages_count_once_before_the_limit_truncates() {
 }
 
 #[test]
-fn the_unlisted_results_diagnostic_follows_the_last_page_and_the_truncation() {
+fn more_results_follow_the_last_page_and_the_truncation() {
     let cases = [
         // The site has more pages than the limit read.
         (1, vec![note(1)], true),
@@ -269,14 +269,18 @@ fn the_unlisted_results_diagnostic_follows_the_last_page_and_the_truncation() {
         (5, vec![hot_query(), note(1), note(2)], false),
     ];
 
-    let warned = cases.map(|(limit, items, has_more)| {
-        default_search(&search_data(0, &[default_page(has_more, &items)]), limit)
-            .expect("decoded search")
-            .incomplete
-            .is_some_and(|diagnostic| diagnostic == MORE_RESULTS)
+    let more = cases.map(|(limit, items, has_more)| {
+        let decoded = default_search(&search_data(0, &[default_page(has_more, &items)]), limit)
+            .expect("decoded search");
+        (
+            decoded.has_more,
+            decoded
+                .incomplete
+                .is_some_and(|diagnostic| diagnostic == MORE_RESULTS),
+        )
     });
 
-    assert_eq!(warned, [true, true, false]);
+    assert_eq!(more, [(true, true), (true, true), (false, false)]);
 }
 
 #[test]

@@ -338,6 +338,7 @@ fn discussion() -> PlatformItem {
             points: Some(10),
             comments: Some(6),
             text: Some("# My setup\n\nHow do you back up?".to_owned()),
+            text_chars: None,
             story_ref: None,
             story_title: None,
             parent_ref: None,
@@ -665,6 +666,7 @@ fn a_transcript_is_headed_by_its_video_and_links_each_paragraph_to_its_moment() 
         data: PlatformItemData::Youtube(YoutubeItemData {
             channel_ref: None,
             snippet: None,
+            snippet_chars: None,
             duration_seconds: Some(19),
             live_status: None,
             views: None,

@@ -350,7 +350,7 @@ fn search_options_map_to_data_api_parameters_and_the_key_travels_only_in_a_heade
             sent(&requests),
             key_placement(&requests[0]),
             outcome.items.len(),
-            outcome.next_page,
+            outcome.next_page.into_position(),
         ),
         (
             vec![(
@@ -470,7 +470,7 @@ fn search_results_carry_the_details_of_one_batched_video_request() {
             sent(&requests[1..]),
             key_placement(&requests[1]),
             to_json(&outcome.items),
-            outcome.next_page,
+            outcome.next_page.into_position(),
             outcome.diagnostic,
         ),
         (

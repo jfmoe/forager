@@ -10,8 +10,8 @@ use serde::Deserialize;
 
 use super::page::{Reading, Tracked, input_failure, page_script, site_capture};
 use super::{
-    PageFacts, XiaohongshuBrowser, beijing_time, classify_blocks, count_text, describe,
-    is_note_page, note_unavailable, runtime, unfinished_read, without_token,
+    PageFacts, XiaohongshuBrowser, classify_blocks, count_text, describe, is_note_page,
+    note_unavailable, runtime, unfinished_read, utc_time, without_token,
 };
 use crate::net::AttemptFailure;
 use crate::providers::browser::{
@@ -538,7 +538,7 @@ fn decode_comment(comment: &RawComment, expanded: Option<&CommentsPage>) -> Xiao
         author_id: text(comment.user_info.user_id.as_ref()),
         text: comment.content.clone().unwrap_or_default(),
         likes: count_text(comment.like_count.as_ref()),
-        published: comment.create_time.and_then(beijing_time),
+        published: comment.create_time.and_then(utc_time),
         ip_location: text(comment.ip_location.as_ref()),
         reply_count: count_text(comment.sub_comment_count.as_ref()),
         replies,
@@ -553,7 +553,7 @@ fn decode_reply(reply: &RawComment, root: &str) -> XiaohongshuReply {
         author_id: text(reply.user_info.user_id.as_ref()),
         text: reply.content.clone().unwrap_or_default(),
         likes: count_text(reply.like_count.as_ref()),
-        published: reply.create_time.and_then(beijing_time),
+        published: reply.create_time.and_then(utc_time),
         ip_location: text(reply.ip_location.as_ref()),
         reply_to: reply
             .target_comment
