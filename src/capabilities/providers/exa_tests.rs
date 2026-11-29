@@ -166,7 +166,7 @@ fn a_search_keeps_only_the_contents_it_asked_for() {
 }
 
 #[test]
-fn a_result_without_a_title_keeps_its_url_and_drops_its_media() {
+fn a_result_without_a_title_keeps_its_url() {
     let operation = ExaOperation::Search(search_request("rust async drop"));
 
     let results = decode(

@@ -427,15 +427,7 @@ pub(super) fn without_query_parameter(url: &str, parameter: &str) -> String {
 }
 
 fn source(title: &str, url: &str) -> Source {
-    Source {
-        title: title.trim().to_owned(),
-        url: url.to_owned(),
-        published_date: None,
-        author: None,
-        text: None,
-        highlights: Vec::new(),
-        id: None,
-    }
+    Source::new(title.trim(), url)
 }
 
 pub(crate) fn redacted_urls_message(message: &str, credentials: &CredentialPool) -> String {

@@ -96,7 +96,7 @@ mod tests {
     use crate::types::Source;
 
     #[test]
-    fn a_site_map_carries_the_site_and_its_urls_without_echoing_the_request() {
+    fn a_site_map_carries_its_provider_site_and_urls() {
         let map = MapOutcome {
             provider: "tavily",
             base_url: "https://docs.example.com".into(),
@@ -116,18 +116,13 @@ mod tests {
     }
 
     #[test]
-    fn an_exa_result_echoes_no_request() {
+    fn an_exa_result_carries_its_provider_and_sources() {
         let found = ExaOutcome {
             provider: "exa",
-            results: vec![Source {
-                title: "The Go Programming Language".into(),
-                url: "https://go.dev/".into(),
-                published_date: None,
-                author: None,
-                text: None,
-                highlights: Vec::new(),
-                id: None,
-            }],
+            results: vec![Source::new(
+                "The Go Programming Language",
+                "https://go.dev/",
+            )],
             attempts: Vec::new(),
             diagnostic: None,
         };

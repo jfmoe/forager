@@ -135,13 +135,8 @@ fn a_search_record_names_the_backend_that_answered() {
 fn a_failed_search_record_keeps_each_candidate_with_its_summary_and_each_gap() {
     let candidate = SearchCandidate::from_source(
         Source {
-            title: "Candidate".into(),
-            url: "https://example.test/candidate".into(),
-            published_date: None,
-            author: None,
             text: Some("Candidate summary".into()),
-            highlights: Vec::new(),
-            id: None,
+            ..Source::new("Candidate", "https://example.test/candidate")
         },
         "tavily",
         Capability::WebSearch,
@@ -176,7 +171,6 @@ fn a_failed_search_record_keeps_each_candidate_with_its_summary_and_each_gap() {
                 "title": "Candidate",
                 "url": "https://example.test/candidate",
                 "summary": "Candidate summary"
-
             }]),
             &json!([{
                 "capability": "docs_search",
@@ -185,18 +179,6 @@ fn a_failed_search_record_keeps_each_candidate_with_its_summary_and_each_gap() {
             }]),
         )
     );
-}
-
-fn source(title: &str, url: &str) -> Source {
-    Source {
-        title: title.into(),
-        url: url.into(),
-        published_date: None,
-        author: None,
-        text: None,
-        highlights: Vec::new(),
-        id: None,
-    }
 }
 
 /// One main-search attempt of xAI with the model `test-model`, ended as `kind`.
@@ -226,8 +208,8 @@ fn xai_attempt(kind: Option<AttemptErrorKind>) -> ProviderAttempt {
 #[test]
 fn a_search_record_keeps_the_query_plan_and_attempts_that_the_payload_leaves_out() {
     let sources = vec![
-        source("Primary", "https://example.test/source?token=********"),
-        source("", "https://example.test/inline"),
+        Source::new("Primary", "https://example.test/source?token=********"),
+        Source::new("", "https://example.test/inline"),
     ];
     let result = Ok(SearchOutcome {
         sources: sources.clone(),
