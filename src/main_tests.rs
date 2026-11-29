@@ -202,6 +202,30 @@ fn a_provider_failure_takes_its_code_and_exit_code_from_its_kind() {
 }
 
 #[test]
+fn an_auth_failure_hints_at_the_repair_its_route_kind_allows() {
+    let hints = ["serpapi", "reddit_browser", "youtube_web"].map(|provider| {
+        let failure = ProviderError {
+            kind: AttemptErrorKind::Auth,
+            message: "refused".into(),
+            attempts: vec![attempt(provider, AttemptErrorKind::Auth)],
+            diagnostic: None,
+        };
+        fetch(Err(failure), false).stdout["error"]["hint"].clone()
+    });
+
+    assert_eq!(
+        hints,
+        [
+            json!("run `forager doctor --provider serpapi` to check its keys"),
+            json!(
+                "ask the user to run `forager browser login reddit` and finish what the site asks"
+            ),
+            Value::Null,
+        ]
+    );
+}
+
+#[test]
 fn an_absent_value_is_left_out_at_every_depth_while_empty_collections_and_false_stay() {
     let rendered = render(CommandOutput::Report {
         fields: json!({
