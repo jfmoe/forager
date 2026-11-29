@@ -8,7 +8,7 @@ When design goals conflict, they rank in this order: distribution and startup ex
 
 ## Shape
 
-The project is one crate with a binary and a library. The library exposes exactly three facade modules, `app`, `config` and `types`; every other module is private to the crate. The binary parses arguments, renders output and maps errors to exit codes. Every command, on every path, prints one JSON object on stdout, with one shape for success and one for failure; only help and version print text. stderr carries only interactive prompts and the attempt log. Output formatting stays on the binary side, and only the CLI layer, the binary and `cli/`, writes to stdout and stderr; a repository rule enforces it.
+The project is one crate with a binary and a library. The library exposes exactly three facade modules, `app`, `config` and `types`; every other module is private to the crate. The binary parses arguments, renders output and maps errors to exit codes. Every command, on every path, prints one JSON object on stdout, with one shape for success and one for failure; only help and version print text. stderr carries only the attempt log and what a command shows a person while it runs: prompts, progress and notices. Output formatting stays on the binary side, and only the CLI layer, the binary and `cli/`, writes to stdout and stderr; a repository rule enforces it.
 
 Every command ends on the binary side once its exit code is settled, and only there does a retrieval command write its Invocation Telemetry record; an operator command writes none.
 
