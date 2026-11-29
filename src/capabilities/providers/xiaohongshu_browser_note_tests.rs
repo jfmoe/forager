@@ -90,8 +90,8 @@ fn metadata_reads_the_note_page_into_the_note_fields() {
                 "depth": "metadata",
                 "title": "手冲咖啡入门",
                 "authors": ["豆子"],
-                "published": "2025-10-08T13:06:40+08:00",
-                "updated": "2025-10-08T14:06:40+08:00",
+                "published": "2025-10-08T05:06:40Z",
+                "updated": "2025-10-08T06:06:40Z",
                 "note_type": "image",
                 "author_id": "00000000000000000000a001",
                 "likes": "1.2万",
@@ -110,6 +110,17 @@ fn metadata_reads_the_note_page_into_the_note_fields() {
             None
         ))
     );
+}
+
+#[test]
+fn a_note_never_edited_since_its_publication_reports_no_separate_update() {
+    let mut note = image_note();
+    note["lastUpdateTime"] = note["time"].clone();
+
+    let judged = judge(&note_data(&note), false)
+        .map(|(item, _)| (item["published"].clone(), item["updated"].clone()));
+
+    assert_eq!(judged, Ok((json!("2025-10-08T05:06:40Z"), Value::Null)));
 }
 
 #[test]

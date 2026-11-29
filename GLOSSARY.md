@@ -349,7 +349,7 @@ An opaque paging token for platform search results. It fully restores the origin
 position of the next page, and continues only on the route and Platform Operation that issued it.
 No cursor only means the results cannot be continued in another command; it does not prove they
 were all read. Xiaohongshu orders results differently on every visit, so its search never issues a
-cursor.
+cursor; an operation that cannot resume reports instead whether the upstream has more results.
 _Avoid_: offset, page token
 
 **SSRN Search Criteria**:

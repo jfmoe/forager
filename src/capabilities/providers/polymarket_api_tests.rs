@@ -345,7 +345,7 @@ fn a_page_with_more_results_continues_at_the_next_page() {
             &search_request("fed rate", 10, false),
             vec![ok_json(&search_page(&[fed_event()], has_more))],
         );
-        outcome.expect("search succeeds").next_page
+        outcome.expect("search succeeds").next_page.into_position()
     });
 
     assert_eq!(next_pages, [Some("2".to_owned()), None]);

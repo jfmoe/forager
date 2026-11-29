@@ -48,7 +48,7 @@ pub struct XiaohongshuComment {
     pub text: String,
     /// The like count exactly as Xiaohongshu shows it.
     pub likes: Option<String>,
-    /// When the comment was posted, in Beijing time.
+    /// When the comment was posted.
     pub published: Option<String>,
     pub ip_location: Option<String>,
     /// The reply count exactly as Xiaohongshu shows it.

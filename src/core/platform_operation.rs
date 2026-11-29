@@ -25,7 +25,7 @@ use crate::config::{
     PolymarketRouteRuntimeConfig, XaiRuntimeConfig,
 };
 use crate::net::RetryPolicy;
-use crate::page_cursor::{self, PagedRequest};
+use crate::page_cursor;
 use crate::platform_chain::{
     PlatformPreflightError, operation_target, plan_routes, route_candidates,
 };
@@ -33,8 +33,8 @@ use crate::platform_precheck::{PrecheckDepth, PrecheckPlan, plan_precheck, run_p
 use crate::providers::{self, OperationRoute, RouteContext};
 use crate::types::{
     ASK, AskedVideo, Body, CITED_BY, COMMENTS, ContentDepth, Deadline, HISTORY, HnStoriesOutcome,
-    HnStoriesRequest, HnStoriesResult, ModelAnswerOutcome, ModelTranscriptOutcome, Platform,
-    PlatformAskRequest, PlatformAskResult, PlatformCollection, PlatformCommentsPage,
+    HnStoriesRequest, HnStoriesResult, ModelAnswerOutcome, ModelTranscriptOutcome, NextPage,
+    Platform, PlatformAskRequest, PlatformAskResult, PlatformCollection, PlatformCommentsPage,
     PlatformCommentsRequest, PlatformContent, PlatformFetchResult, PlatformItem, PlatformItemData,
     PlatformRef, PlatformSearchOutcome, PlatformSearchPage, PlatformTranscribeResult,
     PolymarketHistoryOutcome, PolymarketHistoryRequest, PolymarketHistoryResult, ProviderAttempt,
@@ -391,18 +391,15 @@ pub(crate) async fn run_cited_by(
     let CitedByPlan { request, route } = plan;
     let answered = route.run(&request, &run).await?;
     let route = answered.route;
-    Ok(PlatformSearchPage {
-        platform: Platform::Scholar,
-        provider: route.name(),
-        collection: None,
-        items: answered.value.items,
-        next_cursor: answered
-            .value
-            .next_page
-            .map(|page| page_cursor::encode(route, request.at_page(page))),
-        attempts: answered.attempts,
-        diagnostic: answered.diagnostic,
-    })
+    Ok(PlatformSearchPage::new(
+        Platform::Scholar,
+        route.name(),
+        None,
+        answered.value.items,
+        page_cursor::next_page(route, &request, answered.value.next_page),
+        answered.attempts,
+        answered.diagnostic,
+    ))
 }
 
 /// The planned page of the videos of a YouTube playlist or channel.
@@ -460,17 +457,15 @@ pub(crate) async fn run_videos(
         collection: YoutubeCollection::Ref(outcome.collection),
         ..request
     };
-    Ok(PlatformSearchPage {
-        platform: Platform::Youtube,
-        provider: route.name(),
-        collection: Some(collection),
-        items: outcome.items,
-        next_cursor: outcome
-            .next_page
-            .map(|page| page_cursor::encode(route, resolved.at_page(page))),
-        attempts: answered.attempts,
-        diagnostic: answered.diagnostic,
-    })
+    Ok(PlatformSearchPage::new(
+        Platform::Youtube,
+        route.name(),
+        Some(collection),
+        outcome.items,
+        page_cursor::next_page(route, &resolved, NextPage::Position(outcome.next_page)),
+        answered.attempts,
+        answered.diagnostic,
+    ))
 }
 
 /// The planned transcription of a YouTube video: the precheck, then the route.
@@ -759,14 +754,15 @@ pub(crate) async fn run_stories(
     };
     let StoriesPlan { request, route } = plan;
     let answered = route.run(&request, &run).await?;
-    Ok(HnStoriesResult {
-        platform: Platform::Hn,
-        provider: answered.route.name(),
-        list: request.list,
-        items: answered.value.items,
-        attempts: answered.attempts,
-        diagnostic: answered.diagnostic,
-    })
+    Ok(HnStoriesResult::new(
+        answered.route.name(),
+        request.list,
+        HnStoriesOutcome {
+            attempts: answered.attempts,
+            diagnostic: answered.diagnostic,
+            ..answered.value
+        },
+    ))
 }
 
 /// The planned Price History of one outcome of a Polymarket market.
@@ -875,7 +871,7 @@ mod tests {
 
             let first = run(plan_videos(config, &runtime.platform_routes, request).expect("plan"))
                 .expect("the first page succeeds");
-            let cursor = first.next_cursor.clone().expect("a later page");
+            let cursor = first.next.clone().into_position().expect("a later page");
             let second =
                 run(plan_cursor_videos(config, &runtime.platform_routes, &cursor).expect("plan"))
                     .expect("the later page succeeds");
@@ -892,7 +888,7 @@ mod tests {
                 (
                     collection(&first),
                     collection(&second),
-                    second.next_cursor,
+                    second.next.into_position(),
                     sent
                 ),
                 (

@@ -312,7 +312,7 @@ fn a_first_page_short_of_the_last_names_the_next_page_position() {
     assert_eq!(
         (
             outcome
-                .map(|outcome| outcome.next_page)
+                .map(|outcome| outcome.next_page.into_position())
                 .map_err(|error| error.message),
             path(&requests[0]),
             query(&requests[0])
@@ -344,7 +344,7 @@ fn a_page_position_is_sent_as_the_algolia_page() {
     assert_eq!(
         (
             outcome
-                .map(|outcome| outcome.next_page)
+                .map(|outcome| outcome.next_page.into_position())
                 .map_err(|error| error.message),
             query(&requests[0])
         ),
@@ -372,7 +372,7 @@ fn no_next_page_is_named_past_the_first_thousand_results() {
     assert_eq!(
         (
             outcome
-                .map(|outcome| outcome.next_page)
+                .map(|outcome| outcome.next_page.into_position())
                 .map_err(|error| error.message),
             query(&requests[0]).get("page").cloned()
         ),
@@ -415,7 +415,7 @@ fn a_search_without_hits_is_an_empty_success() {
 
     assert_eq!(
         outcome
-            .map(|outcome| (outcome.items.len(), outcome.next_page))
+            .map(|outcome| (outcome.items.len(), outcome.next_page.into_position()))
             .map_err(|error| error.message),
         Ok((0, None))
     );
@@ -828,7 +828,7 @@ fn both_endpoints_wait_on_one_access_window() {
 // Stories.
 
 #[test]
-fn the_front_page_lists_items_in_rank_order_and_reads_unindexed_ones_from_firebase() {
+fn the_front_page_lists_its_first_items_in_rank_order_and_reads_unindexed_ones_from_firebase() {
     let too_new = with(
         story_item(&[]),
         &json!({"id": 20, "by": "erin", "score": 5, "title": "Too new", "descendants": 0}),
@@ -849,7 +849,7 @@ fn the_front_page_lists_items_in_rank_order_and_reads_unindexed_ones_from_fireba
             paths(&requests),
             query(&requests[1]),
             outcome
-                .map(|outcome| ranked(&outcome))
+                .map(|outcome| (ranked(&outcome), outcome.has_more))
                 .map_err(|error| error.message),
         ),
         (
@@ -862,11 +862,14 @@ fn the_front_page_lists_items_in_rank_order_and_reads_unindexed_ones_from_fireba
                 ("filters", "objectID:30 OR objectID:10 OR objectID:20"),
                 ("hitsPerPage", "3"),
             ]),
-            Ok(vec![
-                (1, "hn:30".to_owned(), Some("Thirty".to_owned())),
-                (2, "hn:10".to_owned(), Some("Ten".to_owned())),
-                (3, "hn:20".to_owned(), Some("Too new".to_owned())),
-            ]),
+            Ok((
+                vec![
+                    (1, "hn:30".to_owned(), Some("Thirty".to_owned())),
+                    (2, "hn:10".to_owned(), Some("Ten".to_owned())),
+                    (3, "hn:20".to_owned(), Some("Too new".to_owned())),
+                ],
+                true
+            )),
         )
     );
 }
@@ -889,11 +892,13 @@ fn deleted_and_dead_items_are_skipped_with_one_diagnostic() {
         (
             path(&requests[0]),
             ranked(&outcome),
+            outcome.has_more,
             outcome.diagnostic.as_deref()
         ),
         (
             "/v0/askstories.json".to_owned(),
             vec![(1, "hn:1".to_owned(), Some("One".to_owned()))],
+            false,
             Some("skipped 2 deleted, dead, or missing items of the HN ask list")
         )
     );

@@ -9,14 +9,14 @@ use serde::Deserialize;
 
 use super::page::{Reading, page_script, site_capture};
 use super::{
-    PageFacts, ROUTE, XiaohongshuBrowser, beijing_time, classify_blocks, count_text, describe,
-    is_note_page, note_unavailable, runtime, unexpected_page, unfinished_read, without_token,
+    PageFacts, ROUTE, XiaohongshuBrowser, classify_blocks, count_text, describe, is_note_page,
+    note_unavailable, runtime, unexpected_page, unfinished_read, utc_time, without_token,
 };
 use crate::catalog::PlatformOperation;
 use crate::net::AttemptFailure;
 use crate::providers::browser::{CaptureLevel, Page};
 use crate::providers::execution::execute_anonymous;
-use crate::providers::shared::{other_platform_message, parameter_error};
+use crate::providers::shared::{distinct_update, other_platform_message, parameter_error};
 use crate::types::{
     AccessToken, AttemptErrorKind, Body, ContentDepth, FullTextSource, PlatformFetchOutcome,
     PlatformFetchRequest, PlatformItem, PlatformItemData, PlatformRef, ProviderError,
@@ -355,14 +355,17 @@ fn note_item(note: &NoteState, reference: &XiaohongshuRef, token: &AccessToken) 
             height: rendition.and_then(|rendition| rendition.height),
         }
     });
+    let published = note.time.and_then(utc_time);
     PlatformItem {
         url: reference.canonical_url(),
         depth: ContentDepth::Metadata,
         title: Some(note.title.as_deref().map_or_default(str::trim).to_owned()),
         authors: text(note.user.nickname.as_ref()).into_iter().collect(),
-        published: note.time.and_then(beijing_time),
         data: PlatformItemData::XiaohongshuNote(XiaohongshuNoteData {
-            updated: note.last_update_time.and_then(beijing_time),
+            updated: distinct_update(
+                published.as_deref(),
+                note.last_update_time.and_then(utc_time),
+            ),
             note_type: note.kind.as_deref().map(|kind| match kind {
                 "normal" => "image".to_owned(),
                 other => other.to_owned(),
@@ -395,6 +398,7 @@ fn note_item(note: &NoteState, reference: &XiaohongshuRef, token: &AccessToken) 
             ip_location: text(note.ip_location.as_ref()),
             access_url: reference.access_url(token),
         }),
+        published,
         reference: PlatformRef::Xiaohongshu(reference.clone()),
     }
 }

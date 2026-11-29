@@ -37,6 +37,7 @@ pub(super) fn zoo(duration_seconds: Option<u64>) -> PlatformItem {
         data: PlatformItemData::Youtube(YoutubeItemData {
             channel_ref: None,
             snippet: None,
+            snippet_chars: None,
             duration_seconds,
             live_status: None,
             views: None,

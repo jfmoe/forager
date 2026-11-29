@@ -6,7 +6,7 @@ use crate::net::combine_diagnostics;
 use crate::providers::execution::execute_anonymous;
 use crate::providers::shared::{other_platform_message, parameter_error};
 use crate::types::{
-    PlatformItem, PlatformSearchOptions, PlatformSearchOutcome, PlatformSearchRequest,
+    NextPage, PlatformItem, PlatformSearchOptions, PlatformSearchOutcome, PlatformSearchRequest,
     ProviderError, SsrnSearchOptions,
 };
 use crate::types::{SsrnSearchScope, SsrnSort, SsrnSortOrder};
@@ -62,7 +62,7 @@ impl SsrnCrossref {
         let page = SearchPage::from_list(execution.value, offset, u64::from(request.limit));
         Ok(PlatformSearchOutcome {
             items: page.items,
-            next_page: page.next_page,
+            next_page: NextPage::Position(page.next_page),
             attempts: execution.attempts,
             diagnostic: combine_diagnostics(
                 execution

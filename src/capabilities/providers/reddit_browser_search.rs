@@ -20,7 +20,7 @@ use crate::providers::browser_route::PageReading;
 use crate::providers::execution::execute_anonymous;
 use crate::providers::shared::{other_platform_message, parameter_error};
 use crate::types::{
-    ContentDepth, PlatformItem, PlatformItemData, PlatformRef, PlatformSearchOptions,
+    ContentDepth, NextPage, PlatformItem, PlatformItemData, PlatformRef, PlatformSearchOptions,
     PlatformSearchOutcome, PlatformSearchRequest, ProviderError, RedditItemData, RedditRef,
     RedditSearchOptions, RedditSnippetSource,
 };
@@ -78,7 +78,7 @@ impl RedditBrowser {
         let decoded = execution.value;
         Ok(PlatformSearchOutcome {
             items: decoded.items,
-            next_page: None,
+            next_page: NextPage::Unresumable(Some(decoded.has_more)),
             attempts: execution.attempts,
             diagnostic: combine_diagnostics(
                 [execution.diagnostic, decoded.skipped, decoded.incomplete]
@@ -355,6 +355,8 @@ fn listed_posts(records: &[ResultRecord]) -> usize {
 #[derive(Debug)]
 struct Decoded {
     items: Vec<PlatformItem>,
+    /// Whether the site has results past those delivered.
+    has_more: bool,
     skipped: Option<String>,
     incomplete: Option<String>,
 }
@@ -377,6 +379,7 @@ fn search_outcome(
     if projection.no_results {
         return Ok(Decoded {
             items: Vec::new(),
+            has_more: false,
             skipped: None,
             incomplete: None,
         });
@@ -425,6 +428,7 @@ fn decode(projection: &SearchProjection, limit: usize) -> Result<Decoded, Attemp
     items.truncate(limit);
     Ok(Decoded {
         items,
+        has_more: read > limit || projection.next_page,
         skipped: (skipped > 0)
             .then(|| format!("skipped {skipped} Reddit search results that could not be read")),
         incomplete: (read < limit && projection.next_page).then(|| {

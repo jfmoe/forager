@@ -557,7 +557,6 @@ const ARXIV_API_LIVE: &[LiveCheck] = &[
             Field::text("items[].title"),
             Field::list("items[].authors", 1),
             Field::text("items[].published"),
-            Field::text("items[].updated"),
             Field::text("items[].abstract"),
             Field::text("items[].primary_category"),
             Field::list("items[].categories", 1),

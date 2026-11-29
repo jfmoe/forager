@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use super::body::TranscriptChapter;
 use super::platform::{
     ContentDepth, Platform, PlatformRef, PlatformRefError, TranscriptInfo, TranscriptSource,
+    cut_listed,
 };
 
 const YOUTUBE_MAX_LIMIT: u16 = 50;
@@ -458,13 +459,16 @@ pub enum YoutubeDuration {
     Long,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Default, Serialize)]
 /// The YouTube fields of a video. A field a route cannot read is `null`, never guessed.
 pub struct YoutubeItemData {
     /// The channel that published the video.
     pub channel_ref: Option<PlatformRef>,
-    /// The description excerpt a listing carries; `null` outside listings.
+    /// The description excerpt a listing carries, cut by the list; absent outside listings.
     pub snippet: Option<String>,
+    /// The full length of `snippet` in characters, when a list cut it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub snippet_chars: Option<usize>,
     pub duration_seconds: Option<u64>,
     pub live_status: Option<YoutubeLiveStatus>,
     pub views: Option<u64>,
@@ -489,6 +493,12 @@ pub struct YoutubeItemData {
     /// The 0-based position in the playlist a videos listing reads.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub position: Option<u64>,
+}
+
+impl YoutubeItemData {
+    pub(super) fn cut_for_list(&mut self) {
+        self.snippet_chars = self.snippet.as_mut().and_then(cut_listed);
+    }
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -612,11 +622,31 @@ fn timestamp_seconds(timestamp: &str) -> Option<u64> {
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
     use super::{
-        YoutubeChapter, YoutubeCollection, YoutubeFetchOptions, YoutubeRef,
+        YoutubeChapter, YoutubeCollection, YoutubeFetchOptions, YoutubeItemData, YoutubeRef,
         chapters_from_description,
     };
-    use crate::types::{ContentDepth, Platform, PlatformRef};
+    use crate::types::platform::listed_json;
+    use crate::types::{ContentDepth, Platform, PlatformItemData, PlatformRef};
+
+    #[test]
+    fn a_list_cuts_a_description_excerpt_to_280_characters_beside_its_full_length() {
+        let item = listed_json(
+            Platform::Youtube,
+            "youtube:jNQXAC9IVRw",
+            PlatformItemData::Youtube(YoutubeItemData {
+                snippet: Some("x".repeat(1000)),
+                ..YoutubeItemData::default()
+            }),
+        );
+
+        assert_eq!(
+            (item["snippet"].clone(), item["snippet_chars"].clone()),
+            (json!("x".repeat(280)), json!(1000))
+        );
+    }
 
     #[test]
     fn a_moment_of_a_video_opens_its_watch_page_at_that_second() {

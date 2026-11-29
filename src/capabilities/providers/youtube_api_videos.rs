@@ -361,6 +361,7 @@ fn listed_video(entry: PlaylistItem) -> Result<Listed, Refusal> {
         data: PlatformItemData::Youtube(YoutubeItemData {
             channel_ref: channel_ref(snippet.video_owner_channel_id.as_deref()),
             snippet: excerpt,
+            snippet_chars: None,
             duration_seconds: None,
             live_status: None,
             views: None,

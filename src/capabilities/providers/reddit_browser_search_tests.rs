@@ -39,6 +39,7 @@ fn outcome(
         .map(|decoded| {
             serde_json::json!({
                 "items": decoded.items,
+                "has_more": decoded.has_more,
                 "skipped": decoded.skipped,
                 "incomplete": decoded.incomplete,
             })
@@ -201,20 +202,25 @@ fn a_post_that_a_later_page_repeats_is_delivered_once_and_the_items_stop_at_the_
     let decoded = outcome(&observed(merged), 3).expect("a results page");
 
     assert_eq!(
-        (ids(&decoded), decoded["incomplete"].clone()),
+        (
+            ids(&decoded),
+            decoded["has_more"].clone(),
+            decoded["incomplete"].clone()
+        ),
         (
             vec![
                 "reddit:1a2b3c4".to_owned(),
                 "reddit:1d5e6f7".to_owned(),
                 "reddit:f9g8h7".to_owned()
             ],
+            Value::Bool(true),
             Value::Null
         )
     );
 }
 
 #[test]
-fn fewer_results_than_the_limit_with_a_next_page_left_say_the_list_is_incomplete() {
+fn fewer_results_than_the_limit_with_a_next_page_left_say_more_remain() {
     let with_next_page = outcome(&observed(projection(SEARCH_PAGE)), 10).expect("a results page");
     let last_page = outcome(
         &observed(SearchProjection {
@@ -227,14 +233,23 @@ fn fewer_results_than_the_limit_with_a_next_page_left_say_the_list_is_incomplete
 
     assert_eq!(
         (
-            with_next_page["incomplete"].clone(),
-            last_page["incomplete"].clone()
+            (
+                with_next_page["has_more"].clone(),
+                with_next_page["incomplete"].clone()
+            ),
+            (
+                last_page["has_more"].clone(),
+                last_page["incomplete"].clone()
+            )
         ),
         (
-            Value::from(
-                "Reddit has more results than the 4 this command read; Reddit search issues no cursor to continue from, so narrow the query, the subreddit, or the time window to reach them"
+            (
+                Value::Bool(true),
+                Value::from(
+                    "Reddit has more results than the 4 this command read; Reddit search issues no cursor to continue from, so narrow the query, the subreddit, or the time window to reach them"
+                )
             ),
-            Value::Null
+            (Value::Bool(false), Value::Null)
         )
     );
 }

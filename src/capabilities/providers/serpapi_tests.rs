@@ -130,7 +130,7 @@ fn fetch(
 }
 
 fn next_page(outcome: Result<PlatformSearchOutcome, ProviderError>) -> Option<String> {
-    outcome.expect("a page").next_page
+    outcome.expect("a page").next_page.into_position()
 }
 
 // The HTTP 200 success protocol.
@@ -358,7 +358,7 @@ fn a_page_without_a_next_link_ends_the_search() {
             (
                 query(&requests[0]).get("start").cloned(),
                 outcome.items.len(),
-                outcome.next_page
+                outcome.next_page.into_position()
             ),
             (page.map(str::to_owned), 2, None),
             "page: {page:?}"
@@ -438,7 +438,11 @@ fn a_fully_empty_answer_is_an_empty_page() {
     let outcome = outcome.expect("an empty page");
 
     assert_eq!(
-        (outcome.items.len(), outcome.next_page, requests.len()),
+        (
+            outcome.items.len(),
+            outcome.next_page.into_position(),
+            requests.len()
+        ),
         (0, None, 1)
     );
 }
@@ -745,7 +749,11 @@ fn a_paper_without_citing_works_lists_nothing_and_succeeds() {
     let outcome = outcome.expect("an empty page");
 
     assert_eq!(
-        (outcome.items.len(), outcome.next_page, requests.len()),
+        (
+            outcome.items.len(),
+            outcome.next_page.into_position(),
+            requests.len()
+        ),
         (0, None, 1)
     );
 }

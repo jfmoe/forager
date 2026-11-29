@@ -15,7 +15,7 @@ use crate::providers::shared::{
     Refusal, count, other_platform_message, parameter_error, utc_timestamp,
 };
 use crate::types::{
-    ContentDepth, PlatformItem, PlatformItemData, PlatformRef, PlatformSearchOptions,
+    ContentDepth, NextPage, PlatformItem, PlatformItemData, PlatformRef, PlatformSearchOptions,
     PlatformSearchOutcome, PlatformSearchRequest, ProviderError, YoutubeDuration, YoutubeItemData,
     YoutubeLiveStatus, YoutubeRef, YoutubeSearchOptions, YoutubeSort,
 };
@@ -110,7 +110,7 @@ impl YoutubeApi {
         }
         Ok(PlatformSearchOutcome {
             items,
-            next_page,
+            next_page: NextPage::Position(next_page),
             attempts,
             diagnostic: combine_diagnostics(notes),
         })
@@ -220,6 +220,7 @@ fn listed_item(result: SearchResult) -> Result<PlatformItem, Refusal> {
         data: PlatformItemData::Youtube(YoutubeItemData {
             channel_ref: channel_ref(snippet.channel_id.as_deref()),
             snippet: excerpt,
+            snippet_chars: None,
             duration_seconds: None,
             live_status,
             views: None,

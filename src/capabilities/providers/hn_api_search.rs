@@ -10,8 +10,9 @@ use crate::catalog::PlatformOperation;
 use crate::providers::shared::{Trail, other_platform_message, parameter_error};
 use crate::types::{
     AttemptErrorKind, ContentDepth, HnItemData, HnItemType, HnRankedItem, HnRef, HnSearchOptions,
-    HnSort, HnStoriesOutcome, HnStoriesRequest, PlatformItem, PlatformItemData, PlatformRef,
-    PlatformSearchOptions, PlatformSearchOutcome, PlatformSearchRequest, ProviderError, STORIES,
+    HnSort, HnStoriesOutcome, HnStoriesRequest, NextPage, PlatformItem, PlatformItemData,
+    PlatformRef, PlatformSearchOptions, PlatformSearchOutcome, PlatformSearchRequest,
+    ProviderError, STORIES,
 };
 
 /// Algolia returns at most the first 1000 hits of any query.
@@ -106,6 +107,7 @@ impl Hit {
                 points: self.points,
                 comments: self.num_comments,
                 text,
+                text_chars: None,
                 story_ref: comment_ref(item_type, self.story_id),
                 story_title: is_comment.then_some(self.story_title).flatten(),
                 parent_ref: comment_ref(item_type, self.parent_id),
@@ -172,7 +174,7 @@ impl HnApi {
             .then(|| (page + 1).to_string());
         Ok(PlatformSearchOutcome {
             items,
-            next_page,
+            next_page: NextPage::Position(next_page),
             diagnostic: trail.diagnostic(),
             attempts: trail.attempts,
         })
@@ -204,6 +206,7 @@ impl HnApi {
                     format!("HN Firebase API returned no {list} story list"),
                 )
             })?;
+        let has_more = ids.len() > usize::from(request.limit);
         let ids = ids
             .into_iter()
             .take(usize::from(request.limit))
@@ -211,6 +214,7 @@ impl HnApi {
         if ids.is_empty() {
             return Ok(HnStoriesOutcome {
                 items: Vec::new(),
+                has_more,
                 diagnostic: trail.diagnostic(),
                 attempts: trail.attempts,
             });
@@ -255,6 +259,7 @@ impl HnApi {
         }
         Ok(HnStoriesOutcome {
             items,
+            has_more,
             diagnostic: trail.diagnostic(),
             attempts: trail.attempts,
         })

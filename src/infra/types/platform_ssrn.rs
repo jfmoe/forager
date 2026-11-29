@@ -128,8 +128,34 @@ pub struct SsrnItemData {
 
 #[cfg(test)]
 mod tests {
-    use super::SsrnRef;
-    use crate::types::{Platform, PlatformRef, PlatformSearchOptions, PlatformSearchRequest};
+    use serde_json::json;
+
+    use super::{SsrnItemData, SsrnRef};
+    use crate::types::platform::listed_json;
+    use crate::types::{
+        Platform, PlatformItemData, PlatformRef, PlatformSearchOptions, PlatformSearchRequest,
+    };
+
+    #[test]
+    fn a_list_keeps_a_paper_abstract_whole() {
+        let abstract_text = "This paper studies momentum. ".repeat(40);
+
+        let item = listed_json(
+            Platform::Ssrn,
+            "ssrn:2042750",
+            PlatformItemData::Ssrn(SsrnItemData {
+                abstract_text: Some(abstract_text.clone()),
+                doi: None,
+                crossref_type: None,
+                crossref_created: None,
+            }),
+        );
+
+        assert_eq!(
+            (item["abstract"].clone(), item.get("abstract_chars")),
+            (json!(abstract_text), None)
+        );
+    }
 
     fn ssrn(input: &str) -> Option<String> {
         PlatformRef::parse(Platform::Ssrn, input)

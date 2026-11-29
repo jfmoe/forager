@@ -7,6 +7,7 @@ use serde_json::Value;
 
 use crate::catalog::{Field, LiveContract, SampleRule, Shape};
 pub(super) use crate::types::LiveCheckRule as Rule;
+use crate::types::PAGE_LEVEL_FIELDS;
 
 /// Which rule a check broke, where, and what was there.
 #[derive(Debug, PartialEq, Serialize)]
@@ -112,8 +113,10 @@ impl Observed {
     }
 }
 
-/// Returns the first rule `payload` breaks, or `None` when it meets `contract`.
+/// Returns the first rule `payload` breaks, or `None` when it meets `contract`. A field a list
+/// reports once beside its items counts as each item's own.
 pub(super) fn violation(contract: &LiveContract, payload: &Value) -> Option<Detail> {
+    let payload = &with_page_level_fields_in_items(payload);
     runtime_attempt(payload)
         .or_else(|| {
             contract
@@ -127,6 +130,27 @@ pub(super) fn violation(contract: &LiveContract, payload: &Value) -> Option<Deta
                 .iter()
                 .find_map(|rule| sample_violation(*rule, payload))
         })
+}
+
+fn with_page_level_fields_in_items(payload: &Value) -> Value {
+    let mut payload = payload.clone();
+    let shared = PAGE_LEVEL_FIELDS
+        .iter()
+        .filter_map(|field| Some((*field, payload.get(*field)?.clone())))
+        .collect::<Vec<_>>();
+    for item in payload
+        .get_mut("items")
+        .and_then(Value::as_array_mut)
+        .into_iter()
+        .flatten()
+    {
+        if let Value::Object(item) = item {
+            for (field, value) in &shared {
+                item.insert((*field).to_owned(), value.clone());
+            }
+        }
+    }
+    payload
 }
 
 /// A delivered document must name a file that holds as many characters as it reports, so a

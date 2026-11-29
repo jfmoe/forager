@@ -89,7 +89,7 @@ fn next_page(
     outcome: Result<PlatformSearchOutcome, ProviderError>,
 ) -> Result<Option<String>, String> {
     outcome
-        .map(|outcome| outcome.next_page)
+        .map(|outcome| outcome.next_page.into_position())
         .map_err(|error| error.message)
 }
 
@@ -373,7 +373,7 @@ fn the_last_page_is_judged_before_non_ssrn_records_are_dropped() {
 
     assert_eq!(
         outcome
-            .map(|outcome| (outcome.items.len(), outcome.next_page))
+            .map(|outcome| (outcome.items.len(), outcome.next_page.into_position()))
             .map_err(|error| error.message),
         Ok((1, Some("2".to_owned())))
     );
@@ -436,7 +436,7 @@ fn a_legitimate_empty_result_is_an_empty_success() {
 
     assert_eq!(
         outcome
-            .map(|outcome| (outcome.items.len(), outcome.next_page))
+            .map(|outcome| (outcome.items.len(), outcome.next_page.into_position()))
             .map_err(|error| error.message),
         Ok((0, None))
     );

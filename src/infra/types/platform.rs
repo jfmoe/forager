@@ -6,7 +6,9 @@
 use std::borrow::Cow;
 use std::fmt;
 
+use serde::ser::Error as _;
 use serde::{Deserialize, Serialize, Serializer};
+use serde_json::{Map, Value};
 use thiserror::Error;
 
 use super::ProviderAttempt;
@@ -399,25 +401,165 @@ pub enum PlatformItemData {
     Reddit(RedditItemData),
 }
 
-#[derive(Clone, Debug, Serialize)]
+/// The most characters a list item keeps of a body-like text field; a fetch delivers the rest.
+pub(crate) const LISTED_TEXT_CHARS: usize = 280;
+
+/// Cuts a body-like `text` of a list item to [`LISTED_TEXT_CHARS`] characters, and returns its
+/// full length in characters when it was longer.
+pub(crate) fn cut_listed(text: &mut String) -> Option<usize> {
+    let (end, _) = text.char_indices().nth(LISTED_TEXT_CHARS)?;
+    let chars = LISTED_TEXT_CHARS + text[end..].chars().count();
+    text.truncate(end);
+    Some(chars)
+}
+
+impl PlatformItem {
+    /// The item as a list carries it: its body-like text fields cut, discovery summaries whole.
+    #[must_use]
+    pub(crate) fn listed(mut self) -> Self {
+        match &mut self.data {
+            PlatformItemData::Hn(data) => data.cut_for_list(),
+            PlatformItemData::Youtube(data) => data.cut_for_list(),
+            PlatformItemData::Reddit(data) => data.cut_for_list(),
+            PlatformItemData::X(data) => data.cut_for_list(),
+            PlatformItemData::Arxiv(_)
+            | PlatformItemData::Ssrn(_)
+            | PlatformItemData::Scholar(_)
+            | PlatformItemData::Xiaohongshu(_)
+            | PlatformItemData::XiaohongshuNote(_)
+            | PlatformItemData::Polymarket(_) => {}
+        }
+        self
+    }
+}
+
+/// The item fields a list reports once, beside its items, when every item has the same value.
+pub(crate) const PAGE_LEVEL_FIELDS: [&str; 2] = ["depth", "item_type"];
+
+/// The serialized `items` of a list, and the page-level fields every one of them shares, which
+/// the items no longer carry.
+pub(super) fn page_level<T: Serialize>(
+    items: &[T],
+) -> Result<(Map<String, Value>, Vec<Value>), serde_json::Error> {
+    let mut items = items
+        .iter()
+        .map(serde_json::to_value)
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut shared = Map::new();
+    for field in PAGE_LEVEL_FIELDS {
+        let Some(value) = items.first().and_then(|item| item.get(field)).cloned() else {
+            continue;
+        };
+        if items.iter().all(|item| item.get(field) == Some(&value)) {
+            for item in &mut items {
+                if let Value::Object(item) = item {
+                    item.remove(field);
+                }
+            }
+            shared.insert(field.to_owned(), value);
+        }
+    }
+    Ok((shared, items))
+}
+
+/// How a list continues past one page.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) enum NextPage {
+    /// The operation resumes from a cursor: the position of the next page, or `None` when no
+    /// page follows.
+    Position(Option<String>),
+    /// The operation cannot resume: whether the upstream has results past this page, or `None`
+    /// when it does not say.
+    Unresumable(Option<bool>),
+}
+
+impl NextPage {
+    #[cfg(test)]
+    /// The position of the next page, when the operation resumes and one follows.
+    pub(crate) fn into_position(self) -> Option<String> {
+        match self {
+            Self::Position(position) => position,
+            Self::Unresumable(_) => None,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
 /// One page of platform search results, or of the items a collection lists.
 pub struct PlatformSearchPage {
     pub platform: Platform,
     /// The route that produced the page.
     pub provider: &'static str,
     /// The collection the page lists, for an operation that lists one.
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub collection: Option<PlatformCollection>,
+    /// The items as a list carries them.
     pub items: Vec<PlatformItem>,
-    /// An opaque cursor for the next page, or `null` when the route issues no cursor that
-    /// another command can continue from. `null` alone does not prove the results are
-    /// exhausted: Xiaohongshu search never issues a cursor.
-    pub next_cursor: Option<String>,
+    /// How the page continues; its position is the cursor of the next page, which only the
+    /// route that issued it may run.
+    pub(crate) next: NextPage,
     /// Every attempt of the command; the binary lists them only under `--verbose`.
-    #[serde(skip)]
     pub attempts: Vec<ProviderAttempt>,
-    #[serde(skip)]
     pub diagnostic: Option<String>,
+}
+
+impl PlatformSearchPage {
+    /// A page of `items`, each cut as a list carries it; `next` holds the next page's cursor.
+    pub(crate) fn new(
+        platform: Platform,
+        provider: &'static str,
+        collection: Option<PlatformCollection>,
+        items: Vec<PlatformItem>,
+        next: NextPage,
+        attempts: Vec<ProviderAttempt>,
+        diagnostic: Option<String>,
+    ) -> Self {
+        Self {
+            platform,
+            provider,
+            collection,
+            items: items.into_iter().map(PlatformItem::listed).collect(),
+            next,
+            attempts,
+            diagnostic,
+        }
+    }
+}
+
+impl Serialize for PlatformSearchPage {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        #[derive(Serialize)]
+        struct Page<'a> {
+            platform: Platform,
+            provider: &'static str,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            collection: Option<&'a PlatformCollection>,
+            #[serde(flatten)]
+            shared: Map<String, Value>,
+            items: Vec<Value>,
+            /// The cursor of the next page; absent when no page follows or the operation cannot
+            /// resume.
+            #[serde(skip_serializing_if = "Option::is_none")]
+            next_cursor: Option<&'a str>,
+            /// Whether results remain past the page, for an operation that cannot resume.
+            #[serde(skip_serializing_if = "Option::is_none")]
+            has_more: Option<bool>,
+        }
+        let (shared, items) = page_level(&self.items).map_err(S::Error::custom)?;
+        let (next_cursor, has_more) = match &self.next {
+            NextPage::Position(cursor) => (cursor.as_deref(), None),
+            NextPage::Unresumable(has_more) => (None, *has_more),
+        };
+        Page {
+            platform: self.platform,
+            provider: self.provider,
+            collection: self.collection.as_ref(),
+            shared,
+            items,
+            next_cursor,
+            has_more,
+        }
+        .serialize(serializer)
+    }
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -536,8 +678,8 @@ impl PlatformAskResult {
 /// One route's search result before cursor encoding.
 pub(crate) struct PlatformSearchOutcome {
     pub(crate) items: Vec<PlatformItem>,
-    /// The route-owned position of the next page, when one exists.
-    pub(crate) next_page: Option<String>,
+    /// How the results continue; a position is route-owned.
+    pub(crate) next_page: NextPage,
     pub(crate) attempts: Vec<ProviderAttempt>,
     pub(crate) diagnostic: Option<String>,
 }
@@ -711,5 +853,172 @@ impl PlatformContent {
             body,
             doc: None,
         }
+    }
+}
+
+#[cfg(test)]
+/// The JSON of the `reference` item with `data` as a one-item list page carries it, with the
+/// page's fields beside it.
+pub(crate) fn listed_json(platform: Platform, reference: &str, data: PlatformItemData) -> Value {
+    let reference = PlatformRef::parse(platform, reference).expect("a valid ref");
+    let item = PlatformItem {
+        url: reference.canonical_url(),
+        reference,
+        depth: ContentDepth::Snippet,
+        title: None,
+        authors: Vec::new(),
+        published: None,
+        data,
+    };
+    let page = PlatformSearchPage::new(
+        platform,
+        "route",
+        None,
+        vec![item],
+        NextPage::Position(None),
+        Vec::new(),
+        None,
+    );
+    let mut page = serde_json::to_value(page).expect("a page serializes");
+    let mut item = page["items"][0].take();
+    for field in PAGE_LEVEL_FIELDS {
+        if let Some(value) = page.get(field) {
+            item[field] = value.clone();
+        }
+    }
+    item
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Value, json};
+
+    use super::{ContentDepth, NextPage, Platform, PlatformItem, PlatformItemData, PlatformRef};
+    use super::{PlatformSearchPage, cut_listed};
+    use crate::types::{HnItemData, HnItemType};
+
+    fn hn_item(id: &str, depth: ContentDepth, item_type: HnItemType) -> PlatformItem {
+        let reference = PlatformRef::parse(Platform::Hn, id).expect("an hn ref");
+        PlatformItem {
+            url: reference.canonical_url(),
+            reference,
+            depth,
+            title: None,
+            authors: Vec::new(),
+            published: None,
+            data: PlatformItemData::Hn(HnItemData {
+                item_type,
+                link_url: None,
+                points: None,
+                comments: None,
+                text: None,
+                text_chars: None,
+                story_ref: None,
+                story_title: None,
+                parent_ref: None,
+                comments_delivered: None,
+                order: None,
+            }),
+        }
+    }
+
+    fn page(items: Vec<PlatformItem>, next: NextPage) -> Value {
+        serde_json::to_value(PlatformSearchPage::new(
+            Platform::Hn,
+            "hn_api",
+            None,
+            items,
+            next,
+            Vec::new(),
+            None,
+        ))
+        .expect("a page serializes")
+    }
+
+    /// The page's own depth and item type, and each item's.
+    fn levels(page: &Value) -> (Value, Vec<Value>) {
+        let level = |value: &Value| json!([value.get("depth"), value.get("item_type")]);
+        let items = page["items"].as_array().expect("items");
+        (level(page), items.iter().map(level).collect())
+    }
+
+    #[test]
+    fn a_page_reports_once_the_depth_and_item_type_every_item_shares() {
+        let shared = page(
+            vec![
+                hn_item("hn:1", ContentDepth::Snippet, HnItemType::Story),
+                hn_item("hn:2", ContentDepth::Snippet, HnItemType::Story),
+            ],
+            NextPage::Position(None),
+        );
+        let mixed = page(
+            vec![
+                hn_item("hn:1", ContentDepth::Snippet, HnItemType::Story),
+                hn_item("hn:2", ContentDepth::Snippet, HnItemType::Comment),
+            ],
+            NextPage::Position(None),
+        );
+
+        assert_eq!(
+            [levels(&shared), levels(&mixed)],
+            [
+                (
+                    json!(["snippet", "story"]),
+                    vec![json!([null, null]), json!([null, null])]
+                ),
+                (
+                    json!(["snippet", null]),
+                    vec![json!([null, "story"]), json!([null, "comment"])]
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn an_empty_page_keeps_its_items_and_reports_no_shared_field() {
+        assert_eq!(
+            page(Vec::new(), NextPage::Position(None)),
+            json!({"platform": "hn", "provider": "hn_api", "items": []})
+        );
+    }
+
+    #[test]
+    fn a_resumable_page_names_its_cursor_and_an_unresumable_one_whether_more_remain() {
+        let continuations = [
+            NextPage::Position(Some("v1.hn_api.e30".into())),
+            NextPage::Position(None),
+            NextPage::Unresumable(Some(false)),
+            NextPage::Unresumable(None),
+        ]
+        .map(|next| {
+            let page = page(Vec::new(), next);
+            (
+                page.get("next_cursor").cloned(),
+                page.get("has_more").cloned(),
+            )
+        });
+
+        assert_eq!(
+            continuations,
+            [
+                (Some(json!("v1.hn_api.e30")), None),
+                (None, None),
+                (None, Some(json!(false))),
+                (None, None),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_listed_text_keeps_its_first_280_characters_and_reports_its_full_length() {
+        let mut long = "字".repeat(281);
+        let mut short = "a".repeat(280);
+
+        let lengths = (cut_listed(&mut long), cut_listed(&mut short));
+
+        assert_eq!(
+            (lengths, long.chars().count(), short.len()),
+            ((Some(281), None), 280, 280)
+        );
     }
 }

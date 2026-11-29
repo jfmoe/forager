@@ -126,7 +126,7 @@ pub(in crate::app) struct YoutubeVideosArgs {
     #[arg(required_unless_present = "cursor", conflicts_with = "cursor")]
     collection: Option<String>,
     /// Maximum videos on this page.
-    #[arg(long, default_value_t = 20, value_parser = clap::value_parser!(u16).range(1..=50), conflicts_with = "cursor")]
+    #[arg(long, default_value_t = 10, value_parser = clap::value_parser!(u16).range(1..=50), conflicts_with = "cursor")]
     limit: u16,
     /// Opaque `next_cursor` from a previous page; it restores the collection and the limit.
     #[arg(long)]
@@ -796,7 +796,7 @@ mod youtube_api_tests {
                 ),
                 (
                     YoutubeCollection::Handle("@examplemaths".to_owned()),
-                    20,
+                    10,
                     None
                 ),
             ]

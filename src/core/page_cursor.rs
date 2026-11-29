@@ -11,9 +11,13 @@
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use serde_json::Value;
 
 use crate::catalog::ProviderId;
-use crate::types::{Platform, PlatformSearchRequest, ScholarCitedByRequest, YoutubeVideosRequest};
+use crate::types::{
+    NextPage, Platform, PlatformSearchOptions, PlatformSearchRequest, ScholarCitedByRequest,
+    YoutubeVideosRequest,
+};
 
 use page::{Codec, PageRequest};
 
@@ -152,10 +156,36 @@ impl Codec for YoutubeVideosRequest {
     }
 }
 
-/// Encodes the cursor of the page `request` asks for, which only `route` may run.
+/// How the page of `request` that `route` answered continues: a position becomes the cursor of
+/// the next page.
+pub(crate) fn next_page<Q: PagedRequest>(
+    route: ProviderId,
+    request: &Q,
+    next: NextPage,
+) -> NextPage {
+    match next {
+        NextPage::Position(position) => {
+            NextPage::Position(position.map(|page| encode(route, request.at_page(page))))
+        }
+        NextPage::Unresumable(has_more) => NextPage::Unresumable(has_more),
+    }
+}
+
+/// Encodes the cursor of the page `request` asks for, which only `route` may run. The payload
+/// leaves out every search option at its default, which decoding restores.
 pub(crate) fn encode<Q: PagedRequest>(route: ProviderId, request: Q) -> String {
-    let payload =
-        serde_json::to_vec(&request.into_page()).expect("a page request always serializes to JSON");
+    let page = request.into_page();
+    let mut payload =
+        serde_json::to_value(&page).expect("a page request always serializes to JSON");
+    if let PageRequest::Search(request) = &page
+        && let Some(options) = payload.get_mut("options").and_then(Value::as_object_mut)
+    {
+        let defaults =
+            serde_json::to_value(PlatformSearchOptions::defaults(request.options.platform()))
+                .expect("search options always serialize to JSON");
+        options.retain(|key, value| key == "platform" || defaults.get(key) != Some(value));
+    }
+    let payload = payload.to_string();
     format!(
         "{CURSOR_VERSION}.{}.{}",
         route.name(),
@@ -263,6 +293,41 @@ mod tests {
                 (true, Ok((route, PageRequest::Search(request))))
             );
         }
+    }
+
+    #[test]
+    fn a_cursor_leaves_out_every_option_at_its_default() {
+        let payload = |cursor: String| {
+            let payload = cursor.rsplit('.').next().expect("payload").to_owned();
+            URL_SAFE_NO_PAD
+                .decode(payload)
+                .ok()
+                .and_then(|payload| serde_json::from_slice::<Value>(&payload).ok())
+        };
+        let (_, cited_by) = decode::<ScholarCitedByRequest>(
+            &cited_by_cursor(&json!({"sort": "relevance"})),
+            Platform::Scholar,
+            CITED_BY,
+        )
+        .expect("a cited-by cursor");
+
+        let payloads = [
+            payload(encode(ProviderId::ArxivApi, request())),
+            payload(encode(ProviderId::Serpapi, cited_by)),
+        ];
+
+        assert_eq!(
+            payloads,
+            [
+                Some(json!({
+                    "query": "dark matter",
+                    "limit": 5,
+                    "options": {"platform": "arxiv", "categories": ["cs.AI"]},
+                    "page": "10",
+                })),
+                Some(json!({"cited": 18_208_131_694_456_651_388_u64, "limit": 20, "page": "20"})),
+            ]
+        );
     }
 
     #[test]

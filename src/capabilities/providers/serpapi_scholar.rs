@@ -11,11 +11,11 @@ use crate::catalog::PlatformOperation;
 use crate::net::{AttemptFailure, combine_diagnostics};
 use crate::providers::shared::{is_http_url, other_platform_message, parameter_error};
 use crate::types::{
-    AttemptErrorKind, CITED_BY, ContentDepth, FullTextSource, Platform, PlatformFetchOutcome,
-    PlatformFetchRequest, PlatformItem, PlatformItemData, PlatformRef, PlatformSearchOptions,
-    PlatformSearchOutcome, PlatformSearchRequest, ProviderError, SCHOLAR_MAX_LIMIT,
-    ScholarCitedByRequest, ScholarCitedBySort, ScholarCluster, ScholarItemData, ScholarRef,
-    ScholarResource, ScholarResult, ScholarVersion,
+    AttemptErrorKind, CITED_BY, ContentDepth, FullTextSource, NextPage, Platform,
+    PlatformFetchOutcome, PlatformFetchRequest, PlatformItem, PlatformItemData, PlatformRef,
+    PlatformSearchOptions, PlatformSearchOutcome, PlatformSearchRequest, ProviderError,
+    SCHOLAR_MAX_LIMIT, ScholarCitedByRequest, ScholarCitedBySort, ScholarCluster, ScholarItemData,
+    ScholarRef, ScholarResource, ScholarResult, ScholarVersion,
 };
 
 /// The platform this engine serves.
@@ -145,7 +145,7 @@ impl Serpapi {
         let has_next_page = has_next_page && next_start.saturating_add(page_size) <= MAX_PAGE_END;
         Ok(PlatformSearchOutcome {
             items,
-            next_page: has_next_page.then(|| next_start.to_string()),
+            next_page: NextPage::Position(has_next_page.then(|| next_start.to_string())),
             attempts: execution.attempts,
             diagnostic: combine_diagnostics(execution.diagnostic.into_iter().chain(skipped)),
         })

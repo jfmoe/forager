@@ -546,6 +546,7 @@ fn read_player(
                 .and_then(YoutubeRef::channel)
                 .map(PlatformRef::Youtube),
             snippet: None,
+            snippet_chars: None,
             duration_seconds: count(details.length_seconds.as_deref())
                 .filter(|seconds| *seconds > 0),
             live_status,

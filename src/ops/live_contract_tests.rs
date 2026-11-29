@@ -8,14 +8,21 @@ use serde_json::{Value, json};
 use super::{Detail, Observed, Rule, delivered_file, violation};
 use crate::catalog::{Field, LiveContract, SampleRule};
 use crate::live::declared;
+use crate::types::PAGE_LEVEL_FIELDS;
 
 fn passing_outputs() -> BTreeMap<String, Value> {
     serde_json::from_str(include_str!("live_contract_outputs.json")).expect("parse the outputs")
 }
 
-/// Removes the field `path` names from every item it reaches; a path that ends in a list's items
-/// leaves each item null instead.
+/// Removes the field `path` names from every item it reaches, and from beside the items when a
+/// list reports it there; a path that ends in a list's items leaves each item null instead.
 fn remove(value: &mut Value, path: &str) {
+    if let Some(field) = path.strip_prefix("items[].")
+        && PAGE_LEVEL_FIELDS.contains(&field)
+        && let Some(object) = value.as_object_mut()
+    {
+        object.remove(field);
+    }
     let (step, rest) = path
         .split_once('.')
         .map_or((path, None), |(step, rest)| (step, Some(rest)));
@@ -258,6 +265,31 @@ fn each_shape_rule_names_the_rule_the_item_and_what_it_found() {
                 Some(Observed::Null)
             )),
         )
+    );
+}
+
+#[test]
+fn a_field_a_list_reports_beside_its_items_counts_as_each_items_own() {
+    const ITEMS: LiveContract = LiveContract::fields(&[
+        Field::list("items", 2),
+        Field::text("items[].item_type"),
+        Field::text("items[].depth"),
+    ]);
+    let page = json!({
+        "item_type": "story",
+        "items": [{"depth": "snippet"}, {"depth": "metadata"}],
+    });
+
+    assert_eq!(
+        (
+            violation(&ITEMS, &page).map(|detail| detail.path),
+            violation(
+                &ITEMS,
+                &json!({"items": [{"depth": "snippet"}, {"depth": "snippet"}]})
+            )
+            .map(|detail| detail.path),
+        ),
+        (None, Some(Some("items[].item_type")))
     );
 }
 

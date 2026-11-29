@@ -5,7 +5,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use super::platform::{Platform, PlatformRefError};
+use super::platform::{Platform, PlatformRefError, cut_listed};
 
 const REDDIT_MAX_LIMIT: u16 = 25;
 const REF_PREFIX: &str = "reddit:";
@@ -318,8 +318,11 @@ pub struct RedditItemData {
     /// Whether Reddit marks the post as adult content.
     pub nsfw: Option<bool>,
     pub spoiler: Option<bool>,
-    /// The excerpt Reddit's search shows for the post.
+    /// The excerpt Reddit's search shows for the post; a list cuts it.
     pub snippet: Option<String>,
+    /// The full length of `snippet` in characters, when a list cut it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub snippet_chars: Option<usize>,
     pub snippet_source: Option<RedditSnippetSource>,
     /// The post's own text as Markdown, without its comments or linked page.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -335,11 +338,40 @@ pub struct RedditItemData {
     pub order: Option<RedditThreadOrder>,
 }
 
+impl RedditItemData {
+    pub(super) fn cut_for_list(&mut self) {
+        self.snippet_chars = self.snippet.as_mut().and_then(cut_listed);
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use crate::types::{Platform, PlatformRef, PlatformSearchOptions, PlatformSearchRequest};
+    use serde_json::json;
 
-    use super::{RedditSearchOptions, RedditSort, RedditTime};
+    use crate::types::platform::listed_json;
+    use crate::types::{
+        Platform, PlatformItemData, PlatformRef, PlatformSearchOptions, PlatformSearchRequest,
+    };
+
+    use super::{RedditItemData, RedditSearchOptions, RedditSnippetSource, RedditSort, RedditTime};
+
+    #[test]
+    fn a_list_cuts_a_post_snippet_to_280_characters_beside_its_full_length() {
+        let item = listed_json(
+            Platform::Reddit,
+            "reddit:1abcd2",
+            PlatformItemData::Reddit(RedditItemData {
+                snippet: Some("word ".repeat(100)),
+                snippet_source: Some(RedditSnippetSource::Post),
+                ..RedditItemData::default()
+            }),
+        );
+
+        assert_eq!(
+            (item["snippet"].clone(), item["snippet_chars"].clone()),
+            (json!("word ".repeat(56)), json!(500))
+        );
+    }
 
     fn reddit(input: &str) -> Option<String> {
         PlatformRef::parse(Platform::Reddit, input)

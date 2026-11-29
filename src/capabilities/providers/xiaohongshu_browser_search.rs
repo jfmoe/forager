@@ -23,10 +23,10 @@ use crate::providers::browser::{
 use crate::providers::execution::execute_anonymous;
 use crate::providers::shared::{other_platform_message, parameter_error};
 use crate::types::{
-    AccessToken, ContentDepth, PlatformItem, PlatformItemData, PlatformRef, PlatformSearchOptions,
-    PlatformSearchOutcome, PlatformSearchRequest, ProviderError, XiaohongshuItemData,
-    XiaohongshuNoteType, XiaohongshuPublishTime, XiaohongshuRef, XiaohongshuSearchOptions,
-    XiaohongshuSort,
+    AccessToken, ContentDepth, NextPage, PlatformItem, PlatformItemData, PlatformRef,
+    PlatformSearchOptions, PlatformSearchOutcome, PlatformSearchRequest, ProviderError,
+    XiaohongshuItemData, XiaohongshuNoteType, XiaohongshuPublishTime, XiaohongshuRef,
+    XiaohongshuSearchOptions, XiaohongshuSort,
 };
 
 const PAGE_SIZE: u16 = 20;
@@ -116,7 +116,7 @@ impl XiaohongshuBrowser {
         let decoded = execution.value;
         Ok(PlatformSearchOutcome {
             items: decoded.items,
-            next_page: None,
+            next_page: NextPage::Unresumable(Some(decoded.has_more)),
             attempts: execution.attempts,
             diagnostic: combine_diagnostics(
                 [execution.diagnostic, decoded.skipped, decoded.incomplete]
@@ -733,6 +733,8 @@ fn is_results_page(url: &str) -> bool {
 /// The decoded items and the diagnostics that say what they leave out.
 struct Decoded {
     items: Vec<PlatformItem>,
+    /// Whether the site has results past those delivered.
+    has_more: bool,
     skipped: Option<String>,
     incomplete: Option<String>,
 }
@@ -756,6 +758,7 @@ fn decode(verified: &VerifiedPages, limit: u16, now: NaiveDateTime) -> Result<De
         }
         return Ok(Decoded {
             items: Vec::new(),
+            has_more: false,
             skipped: None,
             incomplete: None,
         });
@@ -784,6 +787,7 @@ fn decode(verified: &VerifiedPages, limit: u16, now: NaiveDateTime) -> Result<De
     let upstream_has_more = verified.pages.last().is_some_and(|page| page.has_more);
     Ok(Decoded {
         items,
+        has_more: upstream_has_more || truncated,
         skipped: (skipped > 0).then(|| {
             format!("skipped {skipped} Xiaohongshu notes without a valid note ID or access token")
         }),

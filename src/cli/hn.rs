@@ -67,7 +67,7 @@ pub(in crate::app) struct HnSearchArgs {
     #[arg(long, value_name = "N", conflicts_with = "cursor")]
     min_comments: Option<u64>,
     /// Maximum results on this page; a search reaches at most its first 1000 results.
-    #[arg(long, default_value_t = 20, value_parser = clap::value_parser!(u16).range(1..=100), conflicts_with = "cursor")]
+    #[arg(long, default_value_t = 10, value_parser = clap::value_parser!(u16).range(1..=100), conflicts_with = "cursor")]
     limit: u16,
     /// Opaque `next_cursor` from a previous page; it restores the complete original request.
     #[arg(long)]
@@ -98,7 +98,7 @@ pub(in crate::app) struct HnStoriesArgs {
     #[arg(value_enum, default_value_t = HnListArg::Top)]
     list: HnListArg,
     /// Maximum items. The list has no cursor; it changes constantly.
-    #[arg(long, default_value_t = 30, value_parser = clap::value_parser!(u16).range(1..=100))]
+    #[arg(long, default_value_t = 15, value_parser = clap::value_parser!(u16).range(1..=100))]
     limit: u16,
     #[command(flatten)]
     common: PlatformCommonArgs,
@@ -408,7 +408,7 @@ mod tests {
                 }),
                 Some(PlatformSearchRequest {
                     query: "dropbox".to_owned(),
-                    limit: 20,
+                    limit: 10,
                     options: PlatformSearchOptions::Hn(HnSearchOptions::default()),
                     page: None,
                 }),

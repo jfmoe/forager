@@ -4,10 +4,14 @@
 use std::fmt;
 
 use chrono::NaiveDate;
-use serde::{Deserialize, Serialize};
+use serde::ser::Error as _;
+use serde::{Deserialize, Serialize, Serializer};
+use serde_json::{Map, Value};
 
 use super::attempt::ProviderAttempt;
-use super::platform::{Platform, PlatformItem, PlatformRef, PlatformRefError};
+use super::platform::{
+    Platform, PlatformItem, PlatformRef, PlatformRefError, cut_listed, page_level,
+};
 
 const HN_MAX_LIMIT: u16 = 100;
 /// The attempt-target name of the Hacker News stories operation.
@@ -260,8 +264,11 @@ pub struct HnItemData {
     pub points: Option<u64>,
     /// The number of comments in the item's discussion.
     pub comments: Option<u64>,
-    /// The item's own body as Markdown, without its comments or linked page.
+    /// The item's own body as Markdown, without its comments or linked page; a list cuts it.
     pub text: Option<String>,
+    /// The full length of `text` in characters, when a list cut it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text_chars: Option<usize>,
     /// The story a comment belongs to; `null` for other types.
     pub story_ref: Option<PlatformRef>,
     pub story_title: Option<String>,
@@ -273,6 +280,12 @@ pub struct HnItemData {
     /// How the discussion file orders its comments, at `thread` depth.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub order: Option<HnThreadOrder>,
+}
+
+impl HnItemData {
+    pub(super) fn cut_for_list(&mut self) {
+        self.text_chars = self.text.as_mut().and_then(cut_listed);
+    }
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -319,7 +332,7 @@ pub struct HnRankedItem {
     pub rank: usize,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug)]
 /// The current items of one story list, in list order. No cursor exists: the list changes
 /// constantly, so a later page could not continue this one.
 pub struct HnStoriesResult {
@@ -327,17 +340,71 @@ pub struct HnStoriesResult {
     /// The route that read the list.
     pub provider: &'static str,
     pub list: HnStoriesList,
+    /// The items as a list carries them.
     pub items: Vec<HnRankedItem>,
+    /// Whether the list holds more items than the limit let through.
+    pub has_more: bool,
     /// Every attempt of the command; the binary lists them only under `--verbose`.
-    #[serde(skip)]
     pub attempts: Vec<ProviderAttempt>,
-    #[serde(skip)]
     pub diagnostic: Option<String>,
+}
+
+impl HnStoriesResult {
+    /// The listing of `outcome`, its items cut as a list carries them.
+    pub(crate) fn new(
+        provider: &'static str,
+        list: HnStoriesList,
+        outcome: HnStoriesOutcome,
+    ) -> Self {
+        Self {
+            platform: Platform::Hn,
+            provider,
+            list,
+            items: outcome
+                .items
+                .into_iter()
+                .map(|ranked| HnRankedItem {
+                    item: ranked.item.listed(),
+                    rank: ranked.rank,
+                })
+                .collect(),
+            has_more: outcome.has_more,
+            attempts: outcome.attempts,
+            diagnostic: outcome.diagnostic,
+        }
+    }
+}
+
+impl Serialize for HnStoriesResult {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        #[derive(Serialize)]
+        struct Listing {
+            platform: Platform,
+            provider: &'static str,
+            list: HnStoriesList,
+            #[serde(flatten)]
+            shared: Map<String, Value>,
+            items: Vec<Value>,
+            has_more: bool,
+        }
+        let (shared, items) = page_level(&self.items).map_err(S::Error::custom)?;
+        Listing {
+            platform: self.platform,
+            provider: self.provider,
+            list: self.list,
+            shared,
+            items,
+            has_more: self.has_more,
+        }
+        .serialize(serializer)
+    }
 }
 
 /// One route's listing before the chain attaches the route and the planning attempts.
 pub(crate) struct HnStoriesOutcome {
     pub(crate) items: Vec<HnRankedItem>,
+    /// Whether the list holds more items than the request's limit.
+    pub(crate) has_more: bool,
     pub(crate) attempts: Vec<ProviderAttempt>,
     pub(crate) diagnostic: Option<String>,
 }
@@ -346,9 +413,14 @@ pub(crate) struct HnStoriesOutcome {
 mod tests {
     use chrono::NaiveDate;
 
-    use crate::types::{Platform, PlatformRef, PlatformSearchOptions, PlatformSearchRequest};
+    use serde_json::json;
 
-    use super::{HnSearchOptions, HnSearchType};
+    use crate::types::platform::listed_json;
+    use crate::types::{
+        Platform, PlatformItemData, PlatformRef, PlatformSearchOptions, PlatformSearchRequest,
+    };
+
+    use super::{HnItemData, HnItemType, HnSearchOptions, HnSearchType};
 
     fn hn(input: &str) -> Option<String> {
         PlatformRef::parse(Platform::Hn, input)
@@ -512,6 +584,43 @@ mod tests {
                 Some("hn search needs a query".into()),
                 Some("--limit must be between 1 and 100".into()),
                 Some("--limit must be between 1 and 100".into()),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_list_cuts_an_item_text_to_280_characters_beside_its_full_length() {
+        let item = |text: &str| {
+            listed_json(
+                Platform::Hn,
+                "hn:8863",
+                PlatformItemData::Hn(HnItemData {
+                    item_type: HnItemType::Comment,
+                    link_url: None,
+                    points: None,
+                    comments: None,
+                    text: Some(text.to_owned()),
+                    text_chars: None,
+                    story_ref: None,
+                    story_title: None,
+                    parent_ref: None,
+                    comments_delivered: None,
+                    order: None,
+                }),
+            )
+        };
+        let long = format!("{}tail", "a".repeat(280));
+
+        let (cut, whole) = (item(&long), item("short"));
+
+        assert_eq!(
+            [
+                (cut["text"].clone(), cut.get("text_chars").cloned()),
+                (whole["text"].clone(), whole.get("text_chars").cloned()),
+            ],
+            [
+                (json!("a".repeat(280)), Some(json!(284))),
+                (json!("short"), None),
             ]
         );
     }

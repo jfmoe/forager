@@ -399,6 +399,7 @@ fn fetched_item(
         data: PlatformItemData::Youtube(YoutubeItemData {
             channel_ref: channel_ref(snippet.channel_id.as_deref()),
             snippet: None,
+            snippet_chars: None,
             duration_seconds: details
                 .as_ref()
                 .and_then(|details| details.duration.as_deref())

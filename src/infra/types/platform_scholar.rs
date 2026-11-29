@@ -115,6 +115,16 @@ pub(crate) enum ScholarCitedBySort {
     Date,
 }
 
+impl ScholarCitedBySort {
+    #[expect(
+        clippy::trivially_copy_pass_by_ref,
+        reason = "serde's `skip_serializing_if` passes the field by reference"
+    )]
+    fn is_relevance(&self) -> bool {
+        *self == Self::Relevance
+    }
+}
+
 /// A request for one page of the works Google Scholar counts as citing a paper; a page cursor
 /// encodes it completely.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -131,7 +141,7 @@ pub(crate) struct ScholarCitedByRequest {
     pub(crate) year_from: Option<u16>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) year_to: Option<u16>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "ScholarCitedBySort::is_relevance")]
     pub(crate) sort: ScholarCitedBySort,
     /// The route-owned position of the requested page; absent for the first page.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -295,9 +305,38 @@ pub struct ScholarResource {
 
 #[cfg(test)]
 mod tests {
-    use crate::types::{Platform, PlatformRef, PlatformSearchOptions, PlatformSearchRequest};
+    use serde_json::json;
 
-    use super::ScholarSearchOptions;
+    use crate::types::platform::listed_json;
+    use crate::types::{
+        Platform, PlatformItemData, PlatformRef, PlatformSearchOptions, PlatformSearchRequest,
+    };
+
+    use super::{ScholarItemData, ScholarResult, ScholarSearchOptions};
+
+    #[test]
+    fn a_list_keeps_a_result_snippet_whole() {
+        let snippet = "Returns to buying winners and selling losers. ".repeat(10);
+
+        let item = listed_json(
+            Platform::Scholar,
+            "scholar:18208131694456651388",
+            PlatformItemData::Scholar(ScholarItemData::Result(ScholarResult {
+                snippet: Some(snippet.clone()),
+                link: None,
+                source: None,
+                cited_by: None,
+                version_count: None,
+                resources: Vec::new(),
+                result_type: None,
+            })),
+        );
+
+        assert_eq!(
+            (item["snippet"].clone(), item.get("snippet_chars")),
+            (json!(snippet), None)
+        );
+    }
 
     fn scholar(input: &str) -> Option<String> {
         PlatformRef::parse(Platform::Scholar, input)

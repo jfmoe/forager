@@ -24,9 +24,10 @@ fn verified_posts_become_snippet_items_dated_by_their_id() {
             output.status.code(),
             &page["platform"],
             &page["provider"],
+            &page["depth"],
             page.get("next_cursor")
         ),
-        (Some(0), &json!("x"), &json!("xai"), None),
+        (Some(0), &json!("x"), &json!("xai"), &json!("snippet"), None),
         "stderr: {}",
         stderr(&output)
     );
@@ -35,7 +36,6 @@ fn verified_posts_become_snippet_items_dated_by_their_id() {
         json!({
             "ref": "x:2106088717546398899",
             "url": "https://x.com/i/status/2106088717546398899",
-            "depth": "snippet",
             "authors": ["example_dev1"],
             "published": "2026-10-02T18:27:34Z",
             "author_handle": "example_dev1",

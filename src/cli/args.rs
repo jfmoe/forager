@@ -782,3 +782,70 @@ mod doctor_tests {
         );
     }
 }
+
+/// The list commands' default limits, read from their definitions.
+#[cfg(test)]
+mod list_limit_tests {
+    use clap::CommandFactory;
+
+    use super::Cli;
+
+    /// The default `--limit` of the command `path` names.
+    fn default_limit(path: &[&str]) -> Option<String> {
+        let mut command = Cli::command();
+        for name in path {
+            command = command.find_subcommand(name)?.clone();
+        }
+        let limit = command
+            .get_arguments()
+            .find(|argument| argument.get_id() == "limit")?;
+        let default = limit.get_default_values().first()?;
+        Some(default.to_string_lossy().into_owned())
+    }
+
+    #[test]
+    fn a_list_defaults_to_a_short_page_unless_its_upstream_answers_a_fixed_page() {
+        let lists = [
+            ["arxiv", "search"],
+            ["ssrn", "search"],
+            ["scholar", "search"],
+            ["scholar", "cited-by"],
+            ["hn", "search"],
+            ["hn", "stories"],
+            ["polymarket", "search"],
+            ["youtube", "search"],
+            ["youtube", "videos"],
+            ["youtube", "comments"],
+            ["x", "search"],
+            ["reddit", "search"],
+            ["xiaohongshu", "search"],
+            ["xiaohongshu", "comments"],
+        ];
+
+        let defaults = lists.map(|[platform, list]| {
+            (
+                format!("{platform} {list}"),
+                default_limit(&["platform", platform, list]),
+            )
+        });
+
+        let expected = [
+            ("arxiv search", "10"),
+            ("ssrn search", "10"),
+            ("scholar search", "20"),
+            ("scholar cited-by", "20"),
+            ("hn search", "10"),
+            ("hn stories", "15"),
+            ("polymarket search", "10"),
+            ("youtube search", "20"),
+            ("youtube videos", "10"),
+            ("youtube comments", "20"),
+            ("x search", "10"),
+            ("reddit search", "10"),
+            ("xiaohongshu search", "20"),
+            ("xiaohongshu comments", "20"),
+        ]
+        .map(|(list, limit)| (list.to_owned(), Some(limit.to_owned())));
+        assert_eq!(defaults, expected);
+    }
+}

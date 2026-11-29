@@ -707,6 +707,7 @@ mod tests {
                     points: None,
                     comments: None,
                     text: None,
+                    text_chars: None,
                     story_ref: None,
                     story_title: None,
                     parent_ref: None,

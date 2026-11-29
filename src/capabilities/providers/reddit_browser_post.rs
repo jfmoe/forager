@@ -402,6 +402,7 @@ fn post_item(
             nsfw: projection.screenview.as_ref().and_then(|view| view.nsfw),
             spoiler: None,
             snippet: None,
+            snippet_chars: None,
             snippet_source: None,
             text: post.body.as_deref().and_then(markdown),
             comments_delivered: None,

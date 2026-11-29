@@ -16,7 +16,7 @@ use crate::chain::{
 };
 use crate::config::{self, BrowserRuntimeConfig, PlatformRouteConfig, PlatformRuntimeConfig};
 use crate::net::RetryPolicy;
-use crate::page_cursor::{self, PagedRequest};
+use crate::page_cursor;
 use crate::providers;
 use crate::types::{
     AttemptTarget, Deadline, OptInRefusal, Platform, PlatformSearchPage, PlatformSearchRequest,
@@ -156,15 +156,15 @@ pub(crate) async fn run_search(
     .await;
     let outcome = LeadingTrace::new(skipped).lead(result)?;
     let (route, items, next_page) = outcome.value;
-    Ok(PlatformSearchPage {
+    Ok(PlatformSearchPage::new(
         platform,
-        provider: route.name(),
-        collection: None,
+        route.name(),
+        None,
         items,
-        next_cursor: next_page.map(|page| page_cursor::encode(route, request.at_page(page))),
-        attempts: outcome.attempts,
-        diagnostic: outcome.diagnostic,
-    })
+        page_cursor::next_page(route, &request, next_page),
+        outcome.attempts,
+        outcome.diagnostic,
+    ))
 }
 
 pub(crate) fn route_identity(config: &PlatformRouteConfig) -> StepIdentity {
