@@ -6,7 +6,7 @@ use chrono::Utc;
 use super::dispatch::{AppError, CommandOutput};
 use crate::telemetry::{self, Invocation, LocalKind, ResultSignal, TerminalKind};
 use crate::types::{
-    AttemptErrorKind, PlatformAskResult, PlatformCommentsPage, PlatformFetchResult,
+    AttemptErrorKind, ErrorKind, PlatformAskResult, PlatformCommentsPage, PlatformFetchResult,
     ProviderAttempt, ProviderError,
 };
 
@@ -106,9 +106,11 @@ impl AppError {
     /// What a command that ended with this error before its result leaves for its record.
     #[must_use]
     pub fn invocation(&self) -> Invocation {
-        Invocation::preflight(match self.exit_code() {
-            2 => TerminalKind::Local(LocalKind::Argument),
-            3 => TerminalKind::Local(LocalKind::Config),
+        Invocation::preflight(match self.code() {
+            ErrorKind::Argument => TerminalKind::Local(LocalKind::Argument),
+            ErrorKind::Config => TerminalKind::Local(LocalKind::Config),
+            ErrorKind::OptInDisabled => TerminalKind::Local(LocalKind::OptInDisabled),
+            ErrorKind::BrowserNotReady => TerminalKind::Local(LocalKind::BrowserNotReady),
             _ => TerminalKind::Attempt(AttemptErrorKind::Runtime),
         })
     }
@@ -154,4 +156,53 @@ pub fn record_invocation(command: RetrievalCommand, invocation: Invocation, exit
         return;
     };
     let _ = telemetry::record(&directory, command, invocation, exit_code, Utc::now());
+}
+
+#[cfg(test)]
+mod tests {
+    use chrono::Utc;
+
+    use super::super::dispatch::AppError;
+    use crate::telemetry::{Record, RetrievalCommand};
+    use crate::types::{OptInRefusal, Platform};
+
+    #[test]
+    fn a_command_refused_before_any_request_records_the_code_of_its_error() {
+        let refusal = OptInRefusal {
+            platform: Platform::Reddit,
+            route: "reddit_browser",
+            enable_steps: Vec::new(),
+            risk: "",
+        };
+        let errors = [
+            AppError::Argument("bad".into()),
+            AppError::OptIn {
+                message: "off".into(),
+                refusal,
+            },
+            AppError::BrowserNotReady("missing".into()),
+            AppError::Runtime("broken".into()),
+        ];
+
+        let recorded = errors.map(|error| {
+            let record = Record::new(
+                RetrievalCommand::Fetch,
+                error.invocation(),
+                error.exit_code(),
+                Utc::now(),
+            );
+            serde_json::to_value(record).expect("record JSON")["error_kind"].clone()
+        });
+
+        assert_eq!(
+            recorded,
+            [
+                "argument",
+                "opt_in_disabled",
+                "browser_not_ready",
+                "runtime"
+            ]
+            .map(serde_json::Value::from)
+        );
+    }
 }

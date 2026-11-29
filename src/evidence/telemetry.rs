@@ -108,6 +108,10 @@ pub(crate) enum LocalKind {
     Argument,
     /// A configuration error before any request.
     Config,
+    /// The only routes that could serve the request are opt-in and off.
+    OptInDisabled,
+    /// The Managed Browser a browser route needs is not ready.
+    BrowserNotReady,
 }
 
 impl Invocation {
