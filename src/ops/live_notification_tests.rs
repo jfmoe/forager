@@ -77,6 +77,28 @@ fn a_new_confirmed_failure_opens_its_providers_issue() {
 }
 
 #[test]
+fn a_recorded_error_kind_forager_does_not_name_shows_as_unrecognised() {
+    let current = scheduled(
+        2,
+        json!([failed("exa:search", "https://gateway.internal.example/v1")]),
+    );
+
+    let body = decide(&[], &current)
+        .into_iter()
+        .map(|notification| notification.body)
+        .collect::<String>();
+
+    assert_eq!(
+        (
+            body.contains("- `exa:search`: `unrecognised`, HTTP 502\n"),
+            body.contains("gateway.internal.example")
+        ),
+        (true, false),
+        "{body}"
+    );
+}
+
+#[test]
 fn the_same_failure_again_changes_nothing() {
     let history = [scheduled(1, json!([failed("exa:search", "network")]))];
     let current = scheduled(2, json!([failed("exa:search", "network")]));

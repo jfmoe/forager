@@ -418,7 +418,7 @@ fn an_unattended_runs_issue_text_holds_only_check_identifiers_error_kinds_and_ht
     };
 
     let network = notice("network");
-    // The code comes from the command's output, so one forager does not name is not shown.
+    // The code comes from the command's output, so one forager does not name is not recorded.
     let unnamed = notice("https://gateway.internal.example/v1");
 
     let text = format!("{network}{unnamed}");
@@ -428,9 +428,9 @@ fn an_unattended_runs_issue_text_holds_only_check_identifiers_error_kinds_and_ht
             network[0]["body"]
                 .as_str()
                 .is_some_and(|body| body.contains("- `exa:docs_search`: `network`, HTTP 502\n")),
-            unnamed[0]["body"].as_str().is_some_and(
-                |body| body.contains("- `exa:docs_search`: `unrecognised`, HTTP 502\n")
-            ),
+            unnamed[0]["body"]
+                .as_str()
+                .is_some_and(|body| body.contains("- `exa:docs_search`: `runtime`, HTTP 502\n")),
             markers
                 .into_iter()
                 .filter(|marker| text.contains(marker))

@@ -47,9 +47,9 @@ gives its run a longer time limit than the default, so its failures have room to
 
 **Confirmation.** An unattended run observes a failed check a second time, after one delay that
 all its failed checks share, and only a second failure is confirmed. An authentication failure or
-an upstream rejection is confirmed without a rerun, and a browser check is never rerun. A failure the
-run could not observe twice is unconfirmed: the run still exits as failed, but the failure opens,
-updates and closes nothing and is no baseline for later runs. A run that is not unattended is
+forager's own refusal of its arguments is confirmed without a rerun, and a browser check is never
+rerun. A failure the run could not observe twice is unconfirmed: the run still exits as failed,
+but the failure opens, updates and closes nothing and is no baseline for later runs. A run that is not unattended is
 recorded but is never a baseline either. There is no counting of failures across runs.
 
 **Notification.** A pure decision over the scheduled run records keeps one monitoring issue per
@@ -96,10 +96,12 @@ for its interval.
   A bot account or a token in the repository would be one more secret to keep.
 - A single network blip opening a public issue would train the maintainer to ignore them. A second,
   independent observation in the same job filters it without a cross-run counter, which would need
-  its own state and delay a real failure by a whole interval. A rejected key or request gives the
-  same answer however long the run waits, so rerunning it only spends quota; a browser check opens
-  pages of a logged-in site, so it is never repeated. An unconfirmed failure still fails the run,
-  because nothing showed the check healthy, but it reaches no issue.
+  its own state and delay a real failure by a whole interval. A rejected key or argument gives the
+  same answer however long the run waits, so rerunning it only spends quota. An upstream rejection
+  is rerun, because Web Fetch and HTTP routes report a target's 403, 429 or 5xx as one, and one
+  of those may not recur. A browser check opens pages of a logged-in site, so it is never
+  repeated. An unconfirmed failure still fails the run, because nothing showed the check healthy,
+  but it reaches no issue.
 - A fallback provider failed all of its attempts for 30 days and was found only by reading the
   journal by hand. Against the period before, a provider that has been failing all along shows no
   change, so the failing rule does not depend on the comparison.
