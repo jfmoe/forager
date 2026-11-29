@@ -355,7 +355,7 @@ fn an_event_with_several_markets_names_the_first_ten_and_reads_no_history() {
         (error.kind, error.message, error.diagnostic, requests.len()),
         (
             AttemptErrorKind::UpstreamRejected,
-            "polymarket:how-many-fed-rate-cuts-in-2026 has 12 markets and history reads one; pass a market ref, such as one listed on stderr".to_owned(),
+            "polymarket:how-many-fed-rate-cuts-in-2026 has 12 markets and history reads one; pass a market ref, such as one listed in `warnings`".to_owned(),
             Some(format!("markets: {listed}, and 2 more")),
             1,
         )
