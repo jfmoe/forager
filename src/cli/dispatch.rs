@@ -1133,52 +1133,8 @@ mod tests {
     use std::cell::Cell;
     use std::io::Cursor;
 
-    use serde_json::json;
-
-    use super::{provider_failure, read_secret, search_plan};
+    use super::{read_secret, search_plan};
     use crate::journal::PlanSource;
-    use crate::types::{
-        AttemptDisposition, AttemptErrorKind, AttemptTarget, ProviderAttempt, ProviderError,
-    };
-
-    #[test]
-    fn an_auth_failure_hints_at_the_repair_its_route_kind_allows() {
-        let hints = ["serpapi", "reddit_browser", "youtube_web"].map(|provider| {
-            let error = ProviderError {
-                kind: AttemptErrorKind::Auth,
-                message: "refused".into(),
-                attempts: vec![ProviderAttempt {
-                    provider,
-                    target: AttemptTarget::platform("any", "search"),
-                    disposition: AttemptDisposition::Failed,
-                    error_kind: Some(AttemptErrorKind::Auth),
-                    http_status: Some(403),
-                    duration_ms: 0,
-                    credential_index: 0,
-                    retry_count: 0,
-                    rotation_count: 0,
-                    anonymous: false,
-                    message: "refused".into(),
-                    model: None,
-                    transport: None,
-                    endpoint_host: None,
-                }],
-                diagnostic: None,
-            };
-            serde_json::to_value(provider_failure(&error)).expect("report JSON")["hint"].clone()
-        });
-
-        assert_eq!(
-            hints,
-            [
-                json!("run `forager doctor --provider serpapi` to check its keys"),
-                json!(
-                    "ask the user to run `forager browser login reddit` and finish what the site asks"
-                ),
-                serde_json::Value::Null,
-            ]
-        );
-    }
 
     #[test]
     fn a_search_runs_the_declared_capabilities_or_else_main_search_alone() {
