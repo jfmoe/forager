@@ -39,7 +39,7 @@ The step is done when `forager config list` loads and shows the value the failed
 ## Check providers
 
 - `forager doctor`: which providers are configured and answer, permissions and state
-  directories. When one does not answer, its `error` names it and the `hint` the next check.
+  directories. Its `error` names every problem, and its `hint` the next step.
 - `forager doctor --offline`: the same without any request.
 - `forager doctor --provider PROVIDER`: one provider's configuration, prerequisites and, where
   the provider offers a free account check, each key's state. It sends no billed request and
