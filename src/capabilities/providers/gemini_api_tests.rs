@@ -4,7 +4,6 @@ use serde_json::{Value, json};
 
 use super::{GeminiApi, GenerateResponse, decode_answer, decode_generated, failure_message};
 use crate::config::ModelRouteRuntimeConfig;
-use crate::delivery;
 use crate::fixture_server::{Fixture, Response, block_on, header, ok_json, path, request_json};
 use crate::gemini_api_samples::{error, generated};
 use crate::net::{RetryPolicy, build_client};
@@ -12,7 +11,7 @@ use crate::providers::RouteContext;
 use crate::providers::test_projection::failure;
 use crate::samples::sample_json;
 use crate::types::{
-    AttemptDisposition, AttemptErrorKind, AttemptTarget, Body, ContentDepth, Deadline, ModelUsage,
+    AttemptDisposition, AttemptErrorKind, AttemptTarget, ContentDepth, Deadline, ModelUsage,
     PlatformItem, PlatformItemData, PlatformRef, ProviderAttempt, TranscriptSource, YoutubeChapter,
     YoutubeItemData, YoutubeRef,
 };
@@ -394,7 +393,8 @@ fn the_key_never_reaches_a_failure_or_its_attempts() {
 // Transcribe.
 
 #[test]
-fn a_transcription_asks_for_the_transcript_schema_and_renders_the_model_transcript() {
+fn a_transcription_asks_for_the_transcript_schema_and_reads_the_model_transcript_with_its_chapters()
+{
     let fixture = Fixture::start_sequence(vec![ok_json(&sample_json(
         "gemini_api/generate-content-transcript.json",
     ))]);
@@ -456,14 +456,35 @@ fn a_transcription_asks_for_the_transcript_schema_and_renders_the_model_transcri
             )],
         )
     );
-    let markdown = delivery::render(&zoo(Some(19)), &Body::Transcript(outcome.transcript));
-    assert!(
-        markdown.contains(
-            "### Intro\n\n[00:01](https://www.youtube.com/watch?v=jNQXAC9IVRw&t=1s) All right, so here we are, in front of the elephants. The cool thing"
-        ) && markdown.contains(
-            "\n\n[00:16](https://www.youtube.com/watch?v=jNQXAC9IVRw&t=16s) And that's pretty much"
-        ) && !markdown.contains("past the end"),
-        "{markdown}"
+    assert_eq!(
+        (
+            outcome
+                .transcript
+                .cues()
+                .iter()
+                .map(|cue| (cue.start_ms(), cue.text()))
+                .collect::<Vec<_>>(),
+            outcome
+                .transcript
+                .chapters()
+                .iter()
+                .map(|chapter| (chapter.start_seconds, chapter.title.as_str()))
+                .collect::<Vec<_>>(),
+        ),
+        (
+            vec![
+                (
+                    1200,
+                    "All right, so here we are, in front of the elephants."
+                ),
+                (
+                    5300,
+                    "The cool thing about these guys is that they have really long trunks."
+                ),
+                (16_900, "And that's pretty much all there is to say."),
+            ],
+            vec![(0, "Intro")],
+        )
     );
 }
 

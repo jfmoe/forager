@@ -6,7 +6,6 @@ use super::search::{SearchResponse, search_support};
 use super::thread::decode_tree;
 use super::{FirebaseItem, HnApi, decode_json, fetch_support, thread_item};
 use crate::config::HnRouteRuntimeConfig;
-use crate::delivery;
 use crate::fixture_server::{Fixture, Response, block_on, ok_json, pairs, path, query};
 use crate::hn_api_samples::story_list;
 use crate::net::{RetryPolicy, build_client};
@@ -18,7 +17,7 @@ use crate::types::{
     AttemptErrorKind, Body, ContentDepth, Deadline, FullTextSource, HnItemType, HnRef,
     HnSearchOptions, HnSearchType, HnSort, HnStoriesList, HnStoriesOutcome, HnStoriesRequest,
     PlatformFetchOutcome, PlatformFetchRequest, PlatformRef, PlatformSearchOptions,
-    PlatformSearchOutcome, PlatformSearchRequest, ProviderError,
+    PlatformSearchOutcome, PlatformSearchRequest, ProviderError, Thread,
 };
 
 /// The stored search page holding `hits` as page `page` of `pages`.
@@ -146,12 +145,45 @@ fn stories(
     (outcome, fixture.finish_all())
 }
 
-/// The file of the native body the route read.
-fn native(outcome: &PlatformFetchOutcome) -> String {
+/// The discussion the route read, one `(depth, id, author, published, text)` per comment in
+/// reading order.
+fn comments(outcome: &PlatformFetchOutcome) -> Vec<(usize, String, String, String, String)> {
     match &outcome.content_source {
-        FullTextSource::Native(body) => delivery::render(&outcome.item, body),
-        FullTextSource::Urls(urls) => panic!("expected a native body, got {urls:?}"),
+        FullTextSource::Native(Body::Thread(thread)) => listed(thread),
+        other => panic!("expected a discussion, got {other:?}"),
     }
+}
+
+fn listed(thread: &Thread) -> Vec<(usize, String, String, String, String)> {
+    thread
+        .comments
+        .iter()
+        .map(|comment| {
+            (
+                comment.depth,
+                comment.id.clone(),
+                comment.author.clone().unwrap_or_default(),
+                comment.published.clone().unwrap_or_default(),
+                comment.text.clone().unwrap_or_default(),
+            )
+        })
+        .collect()
+}
+
+/// Comment `id` of the stored discussion at `depth`, posted `id` seconds after the story.
+fn posted(
+    depth: usize,
+    id: u64,
+    author: &str,
+    text: &str,
+) -> (usize, String, String, String, String) {
+    (
+        depth,
+        id.to_string(),
+        author.to_owned(),
+        format!("2007-04-04T19:16:{}Z", 40 + id),
+        text.to_owned(),
+    )
 }
 
 fn hit(id: u64, title: &str) -> Value {
@@ -173,39 +205,6 @@ fn ranked(outcome: &HnStoriesOutcome) -> Vec<(usize, String, Option<String>)> {
             )
         })
         .collect()
-}
-
-const HEADER: &str = "# My YC app: Dropbox - Throw away your USB drive\n\n- Ref: `hn:8863` <https://news.ycombinator.com/item?id=8863>\n- Link: <http://www.getdropbox.com/u/2/screencast.html>\n- Author: dhouston\n";
-
-/// Top-level comment `number` of the discussion file, posted `id` seconds after the story, as
-/// its section.
-fn section(number: usize, author: &str, id: u64, replies: usize, text: &str) -> String {
-    format!(
-        "\n### [{number}] {author} · 2007-04-04T19:16:{}Z · hn:{id} · {replies} {}\n\n{text}\n",
-        40 + id,
-        if replies == 1 { "reply" } else { "replies" }
-    )
-}
-
-/// One reply of the discussion file at `depth` below the top level, posted `id` seconds after
-/// the story.
-fn comment(depth: usize, author: &str, id: u64, text: &str) -> String {
-    let indent = "  ".repeat(depth - 1);
-    let lines = text
-        .lines()
-        .map(|line| {
-            if line.is_empty() {
-                String::new()
-            } else {
-                format!("{indent}  {line}")
-            }
-        })
-        .collect::<Vec<_>>()
-        .join("\n");
-    format!(
-        "\n{indent}- **{author}** · 2007-04-04T19:16:{} · `hn:{id}`\n\n{lines}\n",
-        format_args!("{}Z", 40 + id)
-    )
 }
 
 // Search.
@@ -451,10 +450,8 @@ fn a_discussion_ranks_top_level_comments_by_firebase_and_replies_by_time() {
     let live = decode_json::<FirebaseItem>(&sample("hn_api/firebase-item.json")).expect("an item");
 
     let (item, thread) = thread_item(hn(8863), HnItemType::Story, tree, Some(&live), None, None);
-    let markdown = delivery::render(&item, &Body::Thread(thread));
-
     assert_eq!(
-        (to_json(&item), markdown),
+        (to_json(&item), listed(&thread)),
         (
             json!({
                 "ref": "hn:8863",
@@ -474,18 +471,14 @@ fn a_discussion_ranks_top_level_comments_by_firebase_and_replies_by_time() {
                 "comments_delivered": 6,
                 "order": "ranked_top_level"
             }),
-            [
-                format!(
-                    "{HEADER}- Points: 104\n- Comments: 71\n- Published: 2007-04-04T19:16:40Z\n\n## Comments\n"
-                ),
-                section(1, "carol", 12, 0, "Third"),
-                section(2, "alice", 10, 3, "First\n\nSecond"),
-                comment(1, "dave", 13, "reply b"),
-                comment(2, "frank", 14, "deep"),
-                comment(1, "erin", 15, "reply c"),
-                section(3, "bob", 11, 0, "Second top"),
+            vec![
+                posted(0, 12, "carol", "Third"),
+                posted(0, 10, "alice", "First\n\nSecond"),
+                posted(1, 13, "dave", "reply b"),
+                posted(2, 14, "frank", "deep"),
+                posted(1, 15, "erin", "reply c"),
+                posted(0, 11, "bob", "Second top"),
             ]
-            .concat()
         )
     );
 }
@@ -502,7 +495,7 @@ fn a_thread_reads_the_algolia_tree_and_then_the_firebase_rank() {
     assert_eq!(
         (
             paths(&requests),
-            native(&outcome).starts_with(HEADER),
+            comments(&outcome).len(),
             to_json(&outcome.item)["order"].clone()
         ),
         (
@@ -510,7 +503,7 @@ fn a_thread_reads_the_algolia_tree_and_then_the_firebase_rank() {
                 "/api/v1/items/8863".to_owned(),
                 "/v0/item/8863.json".to_owned()
             ],
-            true,
+            6,
             json!("ranked_top_level")
         )
     );
@@ -526,21 +519,16 @@ fn without_the_firebase_rank_every_comment_is_in_time_order() {
 
     let outcome = outcome.expect("a discussion");
     assert_eq!(
-        (native(&outcome).as_str(), outcome.diagnostic.as_deref()),
+        (comments(&outcome), outcome.diagnostic.as_deref()),
         (
-            [
-                format!(
-                    "{HEADER}- Points: 100\n- Comments: 6\n- Published: 2007-04-04T19:16:40Z\n\n## Comments\n"
-                ),
-                section(1, "alice", 10, 3, "First\n\nSecond"),
-                comment(1, "dave", 13, "reply b"),
-                comment(2, "frank", 14, "deep"),
-                comment(1, "erin", 15, "reply c"),
-                section(2, "bob", 11, 0, "Second top"),
-                section(3, "carol", 12, 0, "Third"),
-            ]
-            .concat()
-            .as_str(),
+            vec![
+                posted(0, 10, "alice", "First\n\nSecond"),
+                posted(1, 13, "dave", "reply b"),
+                posted(2, 14, "frank", "deep"),
+                posted(1, 15, "erin", "reply c"),
+                posted(0, 11, "bob", "Second top"),
+                posted(0, 12, "carol", "Third"),
+            ],
             Some(
                 "HN Firebase API unavailable (HN Firebase API returned HTTP 503 (Service Unavailable)); comments are in chronological order and counts may lag"
             )
@@ -572,7 +560,11 @@ fn a_comment_thread_names_its_story_from_firebase() {
 
     let outcome = outcome.expect("a discussion");
     assert_eq!(
-        (paths(&requests), native(&outcome).as_str()),
+        (
+            paths(&requests),
+            ["story_ref", "story_title", "text"].map(|key| to_json(&outcome.item)[key].clone()),
+            comments(&outcome)
+        ),
         (
             vec![
                 "/api/v1/items/8952".to_owned(),
@@ -580,11 +572,17 @@ fn a_comment_thread_names_its_story_from_firebase() {
                 "/v0/item/8863.json".to_owned()
             ],
             [
-                "# Comment by brett\n\n- Ref: `hn:8952` <https://news.ycombinator.com/item?id=8952>\n- Story: My YC app: Dropbox - Throw away your USB drive `hn:8863`\n- Author: brett\n- Published: 2007-04-04T19:17:32Z\n\nRoot *comment*\n\n## Comments\n",
-                "\n### [1] erin · 2007-04-04T21:46:40Z · hn:9000 · 0 replies\n\nreply\n",
-            ]
-            .concat()
-            .as_str()
+                json!("hn:8863"),
+                json!("My YC app: Dropbox - Throw away your USB drive"),
+                json!("Root *comment*")
+            ],
+            vec![(
+                0,
+                "9000".to_owned(),
+                "erin".to_owned(),
+                "2007-04-04T21:46:40Z".to_owned(),
+                "reply".to_owned()
+            )]
         )
     );
 }

@@ -682,11 +682,11 @@ fn deliver(
 
 #[cfg(test)]
 mod tests {
-    use super::{deliver, destination, parse_date};
+    use super::{deliver, parse_date};
     use crate::delivery::Destination;
     use crate::types::{
-        AttemptErrorKind, Body, ContentDepth, ErrorKind, HnItemData, HnItemType, Platform,
-        PlatformContent, PlatformFetchResult, PlatformItem, PlatformItemData, PlatformRef,
+        AttemptErrorKind, Body, ContentDepth, HnItemData, HnItemType, Platform, PlatformContent,
+        PlatformFetchResult, PlatformItem, PlatformItemData, PlatformRef,
     };
 
     fn a_thread_with_its_full_text() -> PlatformFetchResult {
@@ -740,18 +740,6 @@ mod tests {
             (AttemptErrorKind::Runtime, true),
             "{}",
             error.message
-        );
-    }
-
-    #[test]
-    fn an_out_dir_that_cannot_be_written_is_a_configuration_error_before_any_request() {
-        let blocker = tempfile::NamedTempFile::new().expect("a file where the directory should be");
-
-        let refused = destination(Some(blocker.path().join("docs"))).map(|_| ());
-
-        assert!(
-            matches!(&refused, Err(error) if error.code() == ErrorKind::Config && error.exit_code() == 3),
-            "{refused:?}"
         );
     }
 

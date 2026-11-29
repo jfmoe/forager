@@ -8,16 +8,15 @@ use super::{
     read_transcript, read_watch_page,
 };
 use crate::config::HttpRouteRuntimeConfig;
-use crate::delivery;
 use crate::fixture_server::{Fixture, Response, block_on, header, pairs, query, request_json};
 use crate::net::{RetryPolicy, build_client};
 use crate::providers::RouteContext;
 use crate::providers::test_projection::refused;
 use crate::samples::sample;
 use crate::types::{
-    AttemptDisposition, AttemptErrorKind, ContentDepth, Deadline, FullTextSource,
+    AttemptDisposition, AttemptErrorKind, Body, ContentDepth, Deadline, FullTextSource,
     PlatformFetchOptions, PlatformFetchOutcome, PlatformFetchRequest, PlatformRef, ProviderError,
-    YoutubeFetchOptions, YoutubeLiveStatus, YoutubeRef,
+    Transcript, TranscriptSource, YoutubeFetchOptions, YoutubeLiveStatus, YoutubeRef,
 };
 
 /// The video every stored sample describes.
@@ -28,35 +27,6 @@ const STORED_ORIGIN: &str = "https://www.youtube.com";
 const STORED_KEY: &str = "AIzaSyFixtureInnertubeKey_0123456789";
 
 /// The stored samples' video rendered from its English publisher track.
-const ZOO_TRANSCRIPT: &str = "# Me at the zoo
-
-- Ref: `youtube:jNQXAC9IVRw`
-- Channel: jawed
-- Published: 2005-04-24T03:31:52Z
-- Duration: 00:19
-- Transcript: `en`, captions the publisher uploaded
-
-> This document holds only caption text; nothing here describes the video's picture or its non-speech sounds.
-
-## Description
-
-The first video on YouTube.
-
-00:00 Intro
-00:05 The cool thing
-00:17 End
-
-## Transcript
-
-### Intro
-
-[00:01](https://www.youtube.com/watch?v=jNQXAC9IVRw&t=1s) All right, so here we are, in front of the elephants
-
-### The cool thing
-
-[00:05](https://www.youtube.com/watch?v=jNQXAC9IVRw&t=5s) the cool thing about these guys is that they have really... really really long trunks and that's cool (baaaaaaaaaaahhh!!) and that's pretty much all there is to say
-";
-
 fn watch_page() -> String {
     sample("youtube_web/watch.html")
 }
@@ -150,14 +120,21 @@ fn zoo() -> YoutubeRef {
     YoutubeRef::video(ZOO).expect("video ref")
 }
 
-/// The file of the transcript a full-text fetch read.
-fn native(outcome: &PlatformFetchOutcome) -> String {
+/// The transcript a full-text fetch read.
+fn native(outcome: &PlatformFetchOutcome) -> &Transcript {
     match &outcome.content_source {
-        FullTextSource::Native(body) => delivery::render(&outcome.item, body),
-        FullTextSource::Urls(urls) => {
-            panic!("a full-text fetch returns the transcript, not {urls:?}")
-        }
+        FullTextSource::Native(Body::Transcript(transcript)) => transcript,
+        other => panic!("a full-text fetch returns the transcript, not {other:?}"),
     }
+}
+
+/// A transcript's cues as `(start in milliseconds, text)`.
+fn cues(transcript: &Transcript) -> Vec<(u64, &str)> {
+    transcript
+        .cues()
+        .iter()
+        .map(|cue| (cue.start_ms(), cue.text()))
+        .collect()
 }
 
 /// What the watch page `page` and the player answer `player` give a fetch of the stored video
@@ -299,7 +276,7 @@ fn a_full_text_fetch_requests_the_page_the_player_and_the_chosen_track_in_englis
 }
 
 #[test]
-fn a_full_text_fetch_returns_the_rendered_transcript_and_reports_it_on_the_item() {
+fn a_full_text_fetch_returns_the_caption_track_with_the_description_and_chapters() {
     let fixture = Fixture::start_sequence_for(|origin| {
         vec![
             html(&watch_page()),
@@ -312,11 +289,36 @@ fn a_full_text_fetch_returns_the_rendered_transcript_and_reports_it_on_the_item(
     fixture.finish_all();
     let item = serde_json::to_value(&outcome.item).expect("serialize item");
 
+    let transcript = native(&outcome);
+
     assert_eq!(
-        (&item["transcript"], native(&outcome).as_str()),
+        (
+            &item["transcript"],
+            (transcript.language(), transcript.source()),
+            cues(transcript),
+            transcript.description(),
+            transcript
+                .chapters()
+                .iter()
+                .map(|chapter| (chapter.start_seconds, chapter.title.as_str()))
+                .collect::<Vec<_>>(),
+        ),
         (
             &json!({"language": "en", "source": "manual", "cues": 6}),
-            ZOO_TRANSCRIPT
+            ("en", TranscriptSource::Manual),
+            vec![
+                (1200, "All right, so here we are, in front of the elephants"),
+                (
+                    5318,
+                    "the cool thing about these guys is that they have really..."
+                ),
+                (7974, "really really long trunks"),
+                (12_616, "and that's cool"),
+                (14_421, "(baaaaaaaaaaahhh!!)"),
+                (16_881, "and that's pretty much all there is to say"),
+            ],
+            "The first video on YouTube.\n\n00:00 Intro\n00:05 The cool thing\n00:17 End",
+            vec![(0, "Intro"), (5, "The cool thing"), (17, "End")],
         )
     );
 }
@@ -373,18 +375,19 @@ fn requested_languages_read_the_first_publisher_track_in_their_order() {
     let outcome =
         fetch(&fixture.url, ContentDepth::FullText, &["fr", "de"]).expect("fetch succeeds");
     let requests = fixture.finish_all();
-    let markdown = native(&outcome);
+    let transcript = native(&outcome);
 
     assert_eq!(
         (
             query(&requests[2]).get("lang").cloned(),
-            markdown.contains("- Transcript: `de`, captions the publisher uploaded\n"),
-            markdown
-                .trim_end()
-                .ends_with("and that's pretty much all there is to say"),
+            (transcript.language(), transcript.source()),
+            cues(transcript).last().copied(),
         ),
-        (Some("de".to_owned()), true, true),
-        "{markdown}"
+        (
+            Some("de".to_owned()),
+            ("de", TranscriptSource::Manual),
+            Some((16_881, "and that's pretty much all there is to say")),
+        )
     );
 }
 

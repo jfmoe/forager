@@ -6,7 +6,9 @@ use super::{DeliveryError, Destination, deliver, render};
 use crate::samples::sample_json;
 use crate::types::{
     Body, ContentDepth, DeliveredDoc, HnItemData, HnItemType, HnThreadOrder, OutlineEntry,
-    Platform, PlatformItem, PlatformItemData, PlatformRef, Thread, ThreadComment,
+    Platform, PlatformItem, PlatformItemData, PlatformRef, RedditItemData, RedditThreadOrder,
+    Thread, ThreadComment, Transcript, TranscriptChapter, TranscriptCue, TranscriptSource,
+    YoutubeItemData,
 };
 
 fn delivered(markdown: &str) -> DeliveredDoc {
@@ -160,10 +162,14 @@ fn a_body_without_headings_has_no_outline_and_counts_characters_not_bytes() {
     let doc = delivered(&page);
 
     assert_eq!(
-        (doc.outline.is_empty(), doc.outline_total, doc.chars),
-        (true, None, page.chars().count())
+        (
+            doc.outline.is_empty(),
+            doc.outline_total,
+            doc.chars,
+            page.len()
+        ),
+        (true, None, 1606, 2068)
     );
-    assert!(doc.chars < page.len());
 }
 
 #[test]
@@ -288,7 +294,7 @@ fn writing_to_the_default_location_removes_its_week_old_files_but_never_an_out_d
 }
 
 #[test]
-fn an_out_dir_that_cannot_be_written_is_refused_before_anything_is_delivered() {
+fn an_out_dir_that_cannot_be_written_is_refused_when_it_is_named() {
     let blocker = tempfile::NamedTempFile::new().expect("a file where the directory should be");
 
     let refused = Destination::out_dir(blocker.path().join("docs"));
@@ -460,5 +466,252 @@ fn a_converted_pdf_is_outlined_by_its_numbered_sections_across_its_page_markers(
             25,
             Some(27)
         )
+    );
+}
+
+#[test]
+fn a_comment_s_discussion_is_headed_by_its_author_and_names_its_story_even_without_replies() {
+    let mut item = discussion();
+    let reference = PlatformRef::parse(Platform::Hn, "hn:8952").expect("a ref");
+    item.url = reference.canonical_url();
+    item.reference = reference;
+    item.title = None;
+    item.authors = vec!["brett".to_owned()];
+    if let PlatformItemData::Hn(data) = &mut item.data {
+        data.item_type = HnItemType::Comment;
+        data.points = None;
+        data.comments = None;
+        data.text = Some("Root *comment*".to_owned());
+        data.story_ref = PlatformRef::parse(Platform::Hn, "hn:8863").ok();
+        data.story_title = Some("My YC app: Dropbox".to_owned());
+    }
+
+    let file = render(&item, &Body::Thread(Thread::default()));
+
+    assert_eq!(
+        file,
+        "# Comment by brett\n\n\
+         - Ref: `hn:8952` <https://news.ycombinator.com/item?id=8952>\n\
+         - Story: My YC app: Dropbox `hn:8863`\n\
+         - Author: brett\n\
+         - Published: 2024-01-01T00:00:00Z\n\n\
+         Root *comment*\n\n\
+         ## Comments\n\n\
+         No comments.\n"
+    );
+}
+
+fn reddit_post(has_more_comments: bool) -> PlatformItem {
+    let reference = PlatformRef::parse(Platform::Reddit, "reddit:1q2w3e4").expect("a ref");
+    PlatformItem {
+        url: reference.canonical_url(),
+        reference,
+        depth: ContentDepth::Thread,
+        title: Some("Learning the example runtime feels slow".to_owned()),
+        authors: vec!["example_poster".to_owned()],
+        published: Some("2026-08-30T18:31:14Z".to_owned()),
+        data: PlatformItemData::Reddit(RedditItemData {
+            subreddit: Some("rust".to_owned()),
+            permalink: Some(
+                "https://www.reddit.com/r/rust/comments/1q2w3e4/learning_the_example_runtime/"
+                    .to_owned(),
+            ),
+            score: Some(389),
+            comments: Some(94),
+            text: Some("I have written C for years.\n\n# Why".to_owned()),
+            comments_delivered: Some(4),
+            has_more_comments: Some(has_more_comments),
+            order: Some(RedditThreadOrder::Best),
+            ..RedditItemData::default()
+        }),
+    }
+}
+
+fn reddit_comments() -> Thread {
+    let shown = |id: &str, depth, author, score, published, text| ThreadComment {
+        score: Some(score),
+        permalink: Some(format!(
+            "https://www.reddit.com/r/rust/comments/1q2w3e4/comment/{id}/"
+        )),
+        ..comment(id, depth, Some(author), Some(published), Some(text))
+    };
+    Thread {
+        comments: vec![
+            shown(
+                "c1top01",
+                0,
+                "example_one",
+                156,
+                "2026-08-30T19:48:51Z",
+                "Did you try the [tutorial](https://example.org/tutorial)?",
+            ),
+            shown(
+                "c1rep02",
+                1,
+                "example_two",
+                89,
+                "2026-08-31T01:55:59Z",
+                "> helped\n\nSame here.",
+            ),
+            comment("c1gone5", 0, None, Some("2026-08-31T00:02:17Z"), None),
+            shown(
+                "c1orph6",
+                1,
+                "example_six",
+                2,
+                "2026-08-31T14:01:27Z",
+                "What did they say?",
+            ),
+        ],
+    }
+}
+
+const REDDIT_DISCUSSION: &str = "# Learning the example runtime feels slow
+
+- Ref: `reddit:1q2w3e4` <https://www.reddit.com/comments/1q2w3e4/>
+- Permalink: <https://www.reddit.com/r/rust/comments/1q2w3e4/learning_the_example_runtime/>
+- Subreddit: r/rust
+- Author: u/example_poster
+- Score: 389
+- Comments: 94
+- Published: 2026-08-30T18:31:14Z
+
+I have written C for years.
+
+\\# Why
+
+## Comments
+
+The first batch of comments the post page loaded, in Reddit's best order: 4 of 94 comments.
+
+### [1] u/example_one · 156 points · 2026-08-30T19:48:51Z · [t1_c1top01](https://www.reddit.com/r/rust/comments/1q2w3e4/comment/c1top01/) · 1 reply
+
+Did you try the [tutorial](https://example.org/tutorial)?
+
+- **u/example_two** · 89 points · 2026-08-31T01:55:59Z · [t1_c1rep02](https://www.reddit.com/r/rust/comments/1q2w3e4/comment/c1rep02/)
+
+  > helped
+
+  Same here.
+
+### [2] [deleted] · 2026-08-31T00:02:17Z · t1_c1gone5 · 1 reply
+
+*[deleted or removed]*
+
+- **u/example_six** · 2 points · 2026-08-31T14:01:27Z · [t1_c1orph6](https://www.reddit.com/r/rust/comments/1q2w3e4/comment/c1orph6/)
+
+  What did they say?
+";
+
+#[test]
+fn a_reddit_discussion_says_which_batch_of_comments_it_holds_and_links_each_comment() {
+    let file = render(&reddit_post(false), &Body::Thread(reddit_comments()));
+    let more = render(&reddit_post(true), &Body::Thread(reddit_comments()));
+
+    assert_eq!(
+        (
+            file.as_str(),
+            more.lines()
+                .find(|line| line.starts_with("The first batch")),
+        ),
+        (
+            REDDIT_DISCUSSION,
+            Some(
+                "The first batch of comments the post page loaded, in Reddit's best order: 4 of 94 comments; Reddit has more that this file does not hold."
+            ),
+        )
+    );
+}
+
+const ZOO_TRANSCRIPT: &str = "# Me at the zoo
+
+- Ref: `youtube:jNQXAC9IVRw`
+- Channel: jawed
+- Published: 2005-04-24T03:31:52Z
+- Duration: 00:19
+- Transcript: `en`, captions the publisher uploaded
+
+> This document holds only caption text; nothing here describes the video's picture or its non-speech sounds.
+
+## Description
+
+The first video on YouTube.
+
+00:00 Intro
+00:05 The cool thing
+00:17 End
+
+## Transcript
+
+### Intro
+
+[00:01](https://www.youtube.com/watch?v=jNQXAC9IVRw&t=1s) All right, so here we are, in front of the elephants
+
+### The cool thing
+
+[00:05](https://www.youtube.com/watch?v=jNQXAC9IVRw&t=5s) the cool thing about these guys is that they have really... really really long trunks and that's cool (baaaaaaaaaaahhh!!) and that's pretty much all there is to say
+";
+
+#[test]
+fn a_transcript_is_headed_by_its_video_and_links_each_paragraph_to_its_moment() {
+    let reference = PlatformRef::parse(Platform::Youtube, "youtube:jNQXAC9IVRw").expect("a ref");
+    let video = PlatformItem {
+        url: reference.canonical_url(),
+        reference,
+        depth: ContentDepth::FullText,
+        title: Some("Me at the zoo".to_owned()),
+        authors: vec!["jawed".to_owned()],
+        published: Some("2005-04-24T03:31:52Z".to_owned()),
+        data: PlatformItemData::Youtube(YoutubeItemData {
+            channel_ref: None,
+            snippet: None,
+            duration_seconds: Some(19),
+            live_status: None,
+            views: None,
+            likes: None,
+            comments: None,
+            language: None,
+            has_captions: None,
+            caption_tracks: None,
+            description: None,
+            chapters: None,
+            transcript: None,
+            position: None,
+        }),
+    };
+    let cues = [
+        (
+            1.2,
+            3.36,
+            "All right, so here we are, in front of the elephants",
+        ),
+        (
+            5.318,
+            7.974,
+            "the cool thing about these guys is that they have really...",
+        ),
+        (7.974, 12.616, "really really long trunks"),
+        (12.616, 14.367, "and that's cool"),
+        (14.421, 15.733, "(baaaaaaaaaaahhh!!)"),
+        (16.881, 18.881, "and that's pretty much all there is to say"),
+    ]
+    .map(|(start, end, text)| TranscriptCue::from_seconds(start, end, text).expect("a cue"));
+    let chapters = [(0, "Intro"), (5, "The cool thing"), (17, "End")].map(|(start, title)| {
+        TranscriptChapter {
+            start_seconds: start,
+            title: title.to_owned(),
+        }
+    });
+    let transcript = Transcript::new(
+        "en",
+        TranscriptSource::Manual,
+        cues.to_vec(),
+        "The first video on YouTube.\n\n00:00 Intro\n00:05 The cool thing\n00:17 End",
+        chapters.to_vec(),
+    );
+
+    assert_eq!(
+        render(&video, &Body::Transcript(transcript)),
+        ZOO_TRANSCRIPT
     );
 }

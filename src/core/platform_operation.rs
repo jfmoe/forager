@@ -925,7 +925,7 @@ mod tests {
         use crate::net::{RetryPolicy, build_client};
         use crate::samples::sample_json;
         use crate::types::{
-            AttemptErrorKind, Deadline, Platform, PlatformAskRequest, ProviderError,
+            AttemptErrorKind, Body, Deadline, Platform, PlatformAskRequest, ProviderError,
             YoutubeAskRequest, YoutubeRef, YoutubeTranscribeRequest,
         };
 
@@ -1088,18 +1088,21 @@ mod tests {
             .expect("a video without a description is transcribed");
             api.finish();
             gemini.finish();
-            let fetched = transcribed.fetched;
-            let document = fetched
-                .content
-                .map_or_default(|content| crate::delivery::render(&fetched.item, &content.body));
+            let body = transcribed.fetched.content.map(|content| content.body);
+            let Some(Body::Transcript(transcript)) = &body else {
+                panic!("a transcript, not {body:?}");
+            };
 
-            assert!(
-                document.starts_with("# Me at the zoo\n")
-                    && document.contains("## Description\n\n(none)\n")
-                    && document.contains(
-                        "[00:01](https://www.youtube.com/watch?v=jNQXAC9IVRw&t=1s) All right, so here we are."
-                    ),
-                "{document}"
+            assert_eq!(
+                (
+                    transcript.description(),
+                    transcript
+                        .cues()
+                        .iter()
+                        .map(|cue| (cue.start_ms(), cue.text()))
+                        .collect::<Vec<_>>(),
+                ),
+                ("", vec![(1200, "All right, so here we are.")])
             );
         }
     }

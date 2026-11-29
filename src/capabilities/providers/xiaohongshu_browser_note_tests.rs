@@ -4,10 +4,9 @@
 use serde_json::{Value, json};
 
 use super::{NoteData, note_outcome, without_token};
-use crate::delivery;
 use crate::redact::CREDENTIAL_MASK;
 use crate::samples::sample_json;
-use crate::types::{AccessToken, AttemptErrorKind, FullTextSource, XiaohongshuRef};
+use crate::types::{AccessToken, AttemptErrorKind, Body, FullTextSource, XiaohongshuRef};
 
 const NOTE_ID: &str = "66f0a1b2c3d4e5f607100001";
 const TOKEN: &str = "ABfakeTOKENcanary4242=";
@@ -65,7 +64,8 @@ fn judge(
     note_outcome(&data, &requested(), &token(), full_text)
         .map(|(item, source)| {
             let body = match source {
-                FullTextSource::Native(body) => Some(delivery::render(&item, &body)),
+                FullTextSource::Native(Body::Markdown(markdown)) => Some(markdown),
+                FullTextSource::Native(body) => panic!("a note is Markdown, not {body:?}"),
                 FullTextSource::Urls(_) => None,
             };
             (serde_json::to_value(&item).expect("item JSON"), body)
