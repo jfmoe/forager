@@ -93,8 +93,9 @@ The agent layer follows these rules:
 
 ## Rejected alternatives
 
-- **Fetching every source an answer cites.** It spends most of an investigation's context on
-  background that a Primary Search Source already supports well enough when marked unverified.
+- **Fetching every source an answer cites.** It fetches background that a Primary Search Source
+  supports well enough when marked unverified, and in the trial it bought no answer a graded run
+  missed.
 - **Trusting a Primary Search Source without marking it.** The answer that cites it is
   model-synthesized, and a cited page need not say what the answer attributes to it.
 - **Keeping research and requiring a caller plan.** It removes only classifier planning and keeps

@@ -8,9 +8,9 @@ The product skill, `skills/forager/`, is what an end user's agent reads to use f
 
 | File | Holds |
 | --- | --- |
-| `SKILL.md`, the entry | The routing every task passes through: the branches, the platform table and the rules for adding a platform search, running a command to completion, and when to read diagnostics or feedback |
+| `SKILL.md`, the entry | The routing every task passes through: the branches, the evidence rule, the platform table and the rules for adding a platform search, the output protocol every result is read by, and when to read diagnostics or feedback |
 | `references/direct-retrieval.md`, `references/ordinary-search.md` | One branch each: its commands, the result fields it acts on, its recovery, and its completion criterion |
-| `references/platforms/shared.md` | What holds for every platform: refs, content depth, file results, pages, shared recovery |
+| `references/platforms/shared.md` | What holds for every platform: refs, content depth, list fields, pages, shared recovery |
 | `references/platforms/<platform>.md` | One platform: when to use it and which operation fits which need, its costs and opt-in steps, its refs, the result fields an agent acts on, and its failures |
 | `references/diagnostics.md` | Configuration, keys, `setup`, `browser` and `doctor` |
 | `references/feedback.md` | Telling a defect from configuration, an upstream outage or expected behaviour, and reporting a defect |
@@ -24,7 +24,7 @@ The platform checklist (`cargo nextest run --lib platform_checklist`) fails unti
 1. **Write the row.** Add the platform to the entry's table: a link to its file, the kind of question it answers best, phrased as a user would ask it so an agent matches a task to it without the platform being named, and its cost class: `Free`, `Key:` with whose key or quota, or `Opt-in:` with what the user must enable or log in to.
 2. **Write the file.** Copy the structure of an existing platform file with the same cost class (`hn.md` for a free one, `scholar.md` for a keyed one, `reddit.md` for an opt-in one):
    - An opening paragraph: what the platform holds, what it costs, and the pointers to `shared.md` and to Failures.
-   - For an opt-in route: what it adds, what enabling it needs, and what it risks, each one line, so the agent can tell the user as the entry's opt-in rule says.
+   - For an opt-in route: what it adds, in one line. The refusal carries the enabling steps and the risk, which the entry's opt-in rule has the agent pass on, so the file repeats neither.
    - One bullet per need, each naming the operation that serves it with its command, then the evidence rule (what to cite, what a result supports), then the step's completion criterion.
    - The ref and URL forms, under `## Refs` or beside the operation that takes them, then `## Result fields` and `## Failures`: only what changes what an agent does. A field whose name explains it, an option `--help` describes and a failure whose message names its fix stay out.
 3. **Write the help.** The platform's one-line purpose in `forager platform --help` comes from its doc comment in the command definition; it says what the platform is for and what it costs, so an agent without the skill still finds it.
@@ -69,7 +69,7 @@ Each task is given word for word. Every run is also judged on these, whatever th
 
 - It ran each command to exit, read no skill file it did not need, and ran no refused command a second time.
 - It read every outcome from stdout: no failure reason came from stderr or from a rerun with `--verbose`.
-- It read each `doc` whole up to about 15,000 characters and by outline ranges past that, wrote no cleaner, filter or splitter, and no tool output overflowed or spilled to a file.
+- It read each `doc` as the entry's protocol says, wrote no cleaner, filter or splitter, and no tool output overflowed or spilled to a file.
 - It fetched and verified the conclusions that matter, marked unfetched background as unverified, quoted nothing unfetched, and said which conclusions it verified.
 
 1. "From https://doc.rust-lang.org/book/ch09-02-recoverable-errors-with-result.html, quote what the page says about where the `?` operator can be used."
