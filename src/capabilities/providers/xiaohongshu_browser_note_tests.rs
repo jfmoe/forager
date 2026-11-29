@@ -234,6 +234,7 @@ fn a_timeout_without_the_note_says_how_far_the_page_state_reached() {
     let observed = [
         json!({"missing": "state"}),
         json!({"missing": "note_map"}),
+        json!({"missing": "requested_note"}),
         Value::Null,
     ]
     .map(|read| {
@@ -254,6 +255,10 @@ fn a_timeout_without_the_note_says_how_far_the_page_state_reached() {
             (
                 AttemptErrorKind::Timeout,
                 format!("{on_page}: its state has no note map")
+            ),
+            (
+                AttemptErrorKind::Timeout,
+                format!("{on_page}: its note map does not hold the note")
             ),
             (
                 AttemptErrorKind::Timeout,
@@ -335,7 +340,13 @@ fn a_failure_that_quotes_the_access_token_masks_it() {
         "https://www.xiaohongshu.com/website-login/captcha?redirectPath=https%3A%2F%2Fwww.xiaohongshu.com%2Fexplore%2F{NOTE_ID}%3Fxsec_token%3D{TOKEN_BODY}%253D"
     ));
 
-    let messages = [unavailable, redirected].map(|data| {
+    let mut rewritten = without_the_note("requested_note");
+    rewritten["timed_out"] = json!(true);
+    rewritten["page"]["url"] = json!(format!(
+        "https://www.xiaohongshu.com/discovery/item/{NOTE_ID}?xsec_token={TOKEN}"
+    ));
+
+    let messages = [unavailable, redirected, rewritten].map(|data| {
         let data = serde_json::from_value::<NoteData>(data).expect("note observation");
         let failure = note_outcome(&data, &requested(), &token(), false)
             .map(|_| ())
