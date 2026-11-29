@@ -671,7 +671,7 @@ fn deliver(
         Ok(doc) => {
             content.doc = Some(doc);
             if content.body.holds_item_text() {
-                fetched.item = fetched.item.beside_its_text();
+                fetched.item = fetched.item.cut_text_its_doc_holds();
             }
             Ok(fetched)
         }

@@ -1005,19 +1005,18 @@ fn http_status(payload: &Value) -> Option<u16> {
 fn nonzero_terminal(payload: Option<&Value>, credentials: &[Secret]) -> Failure {
     let reported = payload.and_then(|payload| {
         Some((
-            &payload["error"]["code"],
             payload["error"]["code"].as_str()?,
             payload["error"]["message"].as_str()?,
         ))
     });
-    let Some((value, code, message)) = reported else {
+    let Some((code, message)) = reported else {
         return Failure::of_run(
             FailureKind::Run,
             Rule::CommandSucceeds,
             "the command exited nonzero without an error code and message",
         );
     };
-    let (kind, text) = match ErrorKind::deserialize(value) {
+    let (kind, text) = match serde_json::from_value::<ErrorKind>(code.into()) {
         Ok(kind) => (
             FailureKind::Error(kind),
             format!("the command failed with {code}: {message}"),
