@@ -12,7 +12,7 @@ const NOTE_ID: &str = "66f0a1b2c3d4e5f607100001";
 const TOKEN: &str = "ABfakeTOKENcanary4242=";
 /// The token without its padding, which no URL encoding changes.
 const TOKEN_BODY: &str = "ABfakeTOKENcanary4242";
-const IMAGE_NOTE_MARKDOWN: &str = "# 手冲咖啡入门\n\n第一次手冲就成功了 #咖啡[话题]# #手冲[话题]#\n\n标签：咖啡，手冲\n\n![](http://sns-webpic-qc.xhscdn.com/202610081306/a1/1040g2sg31!nd_dft_wlteh_webp_3)\n![](https://sns-webpic-qc.xhscdn.com/202610081306/a2/1040g2sg32!nd_dft_wlteh_webp_3)";
+const IMAGE_NOTE_TEXT: &str = "第一次手冲就成功了 #咖啡[话题]# #手冲[话题]#\n\n标签：咖啡，手冲\n\n![](http://sns-webpic-qc.xhscdn.com/202610081306/a1/1040g2sg31!nd_dft_wlteh_webp_3)\n![](https://sns-webpic-qc.xhscdn.com/202610081306/a2/1040g2sg32!nd_dft_wlteh_webp_3)";
 
 /// The stored observation of the image note's page.
 fn stored_note() -> Value {
@@ -64,8 +64,8 @@ fn judge(
     note_outcome(&data, &requested(), &token(), full_text)
         .map(|(item, source)| {
             let body = match source {
-                FullTextSource::Native(Body::Markdown(markdown)) => Some(markdown),
-                FullTextSource::Native(body) => panic!("a note is Markdown, not {body:?}"),
+                FullTextSource::Native(Body::Post(text)) => Some(text),
+                FullTextSource::Native(body) => panic!("a note is a post, not {body:?}"),
                 FullTextSource::Urls(_) => None,
             };
             (serde_json::to_value(&item).expect("item JSON"), body)
@@ -127,7 +127,7 @@ fn a_note_never_edited_since_its_publication_reports_no_separate_update() {
 fn full_text_builds_the_native_note_body() {
     let body = judge(&note_data(&image_note()), true).map(|(_, body)| body);
 
-    assert_eq!(body, Ok(Some(IMAGE_NOTE_MARKDOWN.to_owned())));
+    assert_eq!(body, Ok(Some(IMAGE_NOTE_TEXT.to_owned())));
 }
 
 #[test]

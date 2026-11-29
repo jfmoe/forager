@@ -510,21 +510,14 @@ fn full_text_source(
     if let Some(url) = &data.link_url {
         return Ok(FullTextSource::Urls(vec![url.clone()]));
     }
-    let body = [
-        item.title.as_ref().map(|title| format!("# {title}")),
-        data.text.clone(),
-    ]
-    .into_iter()
-    .flatten()
-    .collect::<Vec<_>>()
-    .join("\n\n");
-    if body.is_empty() {
+    let text = data.text.clone().unwrap_or_default();
+    if item.title.as_deref().unwrap_or_default().is_empty() && text.is_empty() {
         return Err((
             AttemptErrorKind::EmptyContent,
             format!("hn:{reference} has no title or text to read"),
         ));
     }
-    Ok(FullTextSource::Native(Body::Markdown(body)))
+    Ok(FullTextSource::Native(Body::Post(text)))
 }
 
 /// One Firebase item. Firebase omits every absent field, so each one is optional.

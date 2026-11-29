@@ -199,7 +199,7 @@ fn note_outcome(
             "the Xiaohongshu note xiaohongshu:{requested} has no title, text, or images"
         ),
     })?;
-    Ok((item, FullTextSource::Native(Body::Markdown(body))))
+    Ok((item, FullTextSource::Native(Body::Post(body))))
 }
 
 /// Fails a note read that ended without the note: on the note page at the read deadline it is a
@@ -403,9 +403,9 @@ fn note_item(note: &NoteState, reference: &XiaohongshuRef, token: &AccessToken) 
     }
 }
 
-/// Builds the Markdown body of a note: the title as a heading, the text as the page shows it,
-/// the tags, the images, and a line for a video, which is never downloaded. A note without a
-/// title, text, or images has no body.
+/// Builds the Markdown text under a note's title: the text as the page shows it, the tags, the
+/// images, and a line for a video, which is never downloaded. A note without a title, text, or
+/// images has no body.
 fn native_body(item: &PlatformItem, desc: Option<&str>) -> Option<String> {
     let PlatformItemData::XiaohongshuNote(data) = &item.data else {
         return None;
@@ -416,9 +416,6 @@ fn native_body(item: &PlatformItem, desc: Option<&str>) -> Option<String> {
         return None;
     }
     let mut blocks = Vec::new();
-    if !title.is_empty() {
-        blocks.push(format!("# {title}"));
-    }
     if !desc.is_empty() {
         blocks.push(desc.to_owned());
     }

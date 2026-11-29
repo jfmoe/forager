@@ -9,6 +9,8 @@ use super::platform::{TranscriptInfo, TranscriptSource};
 pub enum Body {
     /// Markdown delivered as it was read.
     Markdown(String),
+    /// A post's own text as Markdown, which delivery heads with the item's title.
+    Post(String),
     /// A discussion: the item is its root, these are its comments.
     Thread(Thread),
     /// The timed text of a video.

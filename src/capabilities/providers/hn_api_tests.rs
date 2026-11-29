@@ -742,8 +742,8 @@ fn the_full_text_of_a_text_post_is_its_own_title_and_body() {
         outcome
             .map(|outcome| outcome.content_source)
             .map_err(|error| error.message),
-        Ok(FullTextSource::Native(Body::Markdown(
-            "# Ask HN: How do you back up?\n\nI use *rsync*.".to_owned()
+        Ok(FullTextSource::Native(Body::Post(
+            "I use *rsync*.".to_owned()
         )))
     );
 }
