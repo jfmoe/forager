@@ -8,8 +8,8 @@ shares, and Failures below after a non-zero exit.
   not meaning, and every term must match: use a few distinctive keywords and quote multi-word
   concepts, such as `'"world model" robot manipulation'`. Scattered words match unrelated papers.
   For an open-ended question, find papers with `forager search` first, then read them here.
-- **Filters**: `--category`, `--author`, `--title`, the submission dates and `--sort`, only when
-  the task states or implies them. A search needs a query or one of `--category`, `--author`,
+- **Filters**: `--category`, `--author`, `--title`, the submission dates and `--sort` (`submitted`
+  for the newest), only when the task states or implies them. A search needs a query or one of `--category`, `--author`,
   `--title`.
 - **One paper**: `forager platform arxiv fetch 'REF_OR_URL'` delivers the full text as a `doc`.
   Add `--depth abstract` when the abstract answers the task: it reads no body and is faster.

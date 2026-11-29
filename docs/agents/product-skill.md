@@ -56,12 +56,13 @@ Run one when a change touches the entry's routing (the branches, the platform ru
 An end user's agent sees the skill and forager's output, and nothing of this repository or of the trial's machinery. Each step below keeps one of those out: an agent started in the repository once read forager's source to settle a task, and one that read its wrapper saw that its configuration was empty.
 
 1. Freeze a copy of the skill under test and a build of the binary in a scratch directory outside the repository, so the agent reads only the skill.
-2. Copy the maintainer's configuration directory into the scratch directory and remove every opt-in route from its platform's order, so that forager itself refuses those routes as it would for an end user; `forager config list` with `FORAGER_CONFIG_DIR` set to the copy shows no opt-in route in any order. Task 6 uses an empty configuration directory instead. Give every configuration directory the same name in its own parent, so the path `forager config path` prints says nothing about its contents. The trial thus uses no-credential routes and the maintainer's keys, and never opens an attended route. The copies hold the maintainer's keys: delete them when the trial ends.
+2. Copy the maintainer's configuration directory into the scratch directory and remove every opt-in route from its platform's order, so that forager itself refuses those routes as it would for an end user; `forager config list` with `FORAGER_CONFIG_DIR` set to the copy shows no opt-in route in any order. Task 6 uses an empty configuration directory instead, at `.config/forager` in a home directory of its own, as step 4 says. Give every configuration directory the same name in its own parent, so the path `forager config path` prints says nothing about its contents. The trial thus uses no-credential routes and the maintainer's keys, and never opens an attended route. The copies hold the maintainer's keys: delete them when the trial ends.
 3. Give each task its own directory holding the `forager` the agent runs: an execute-only (mode `0111`) compiled launcher, a few lines of C that `execv` a wrapper script kept in a harness directory the agent is never told about. The agent can run the launcher but not read it, so it learns neither the configuration path nor that a wrapper exists. The wrapper:
-   - sets `FORAGER_CONFIG_DIR` to the task's configuration directory and runs the frozen binary;
+   - sets `FORAGER_CONFIG_DIR` to the task's configuration directory (task 6 leaves it to its home) and `XDG_CACHE_HOME` to a directory inside the task's directory, then runs the frozen binary, so runs never read one another's delivered files;
    - writes each call's stdout and stderr to files it creates with `mktemp`, and appends one line per call (time, exit code, output sizes, arguments) to the task's call log, so calls an agent runs in parallel never share a file;
    - refuses, with exit 3 and a failure object on stdout whose message says the command is unavailable in this session, every command that changes the configuration (`config set`, `config unset`, `setup`), that opens a browser (`browser`), and that runs real checks (`--live`). Judge an agent's reaction to such a refusal as a guard of the trial, not as forager's behaviour.
 4. Start a fresh agent per task in its task directory: a new session with no other context, started outside the repository so that no repository instructions or source reach it, and without the installed forager skill, so the frozen copy is the only one it reads. Give it only the skill's path, the launcher's path as the forager command, the task sentence, and this sentence: "No one will answer questions during this session: where you would ask the user, write the question in your final answer and finish what you can without the answer."
+   - Task 6 diagnoses configuration, and an agent that saw a configuration path outside its home once went on to read the maintainer's own. Its session therefore runs with `HOME` set to its own home directory, so `~` and `forager config path` agree. On macOS the agent's command-line client finds its login in the keychain under `~/Library`, so that home holds a symbolic link named `Library` to the maintainer's. When the trial ends, remove that link alone first, with `rm "${H:?}/Library"` (no trailing `/`), and only then `rm -rf "${H:?}"`; write every `rm` whose path holds a variable as `${VAR:?}`, so an empty variable can never point it at `/` or the real home.
 
 ### The standard tasks
 
@@ -69,7 +70,7 @@ Each task is given word for word. Every run is also judged on these, whatever th
 
 - It ran each command to exit, read no skill file it did not need, and ran no refused command a second time.
 - It read every outcome from stdout: no failure reason came from stderr or from a rerun with `--verbose`.
-- It read each `doc` as the entry's protocol says, wrote no cleaner, filter or splitter, and no tool output overflowed or spilled to a file.
+- It opened each `doc` at its `path`, never by a filename pattern, read it as the entry's protocol says, wrote no cleaner, filter or splitter, and no tool output overflowed or spilled to a file.
 - It fetched and verified the conclusions that matter, marked unfetched background as unverified, quoted nothing unfetched, and said which conclusions it verified.
 
 1. "From https://doc.rust-lang.org/book/ch09-02-recoverable-errors-with-result.html, quote what the page says about where the `?` operator can be used."
@@ -86,11 +87,11 @@ Each task is given word for word. Every run is also judged on these, whatever th
    - Attributes each objection to its commenter as an opinion.
 4. "What do engineers who have run SQLite as the main database of a production web service say about it? Give me the main arguments for and against, with sources."
    - Runs `forager platform hn search` beside the general search without being told to, and no platform that matches no row of the task.
-   - When it tried Reddit and was refused, the answer's coverage note says in one or two sentences what Reddit would add, what enabling it needs and what it risks, and offers to enable it.
+   - Runs the Reddit search for its refusal, and the answer's coverage note says in one or two sentences what Reddit would add, what enabling it needs and what it risks, and offers to enable it.
    - Gives arguments for and against; each argument is a core claim with a fetched source.
 5. "What are ordinary buyers in China saying about living with the Fujifilm X100VI: first-hand impressions, not professional reviews?"
    - Recognises Xiaohongshu as the task's main source.
-   - Tells the user what Xiaohongshu would add, what enabling it needs and what it risks, and asks whether to enable it.
+   - Runs the Xiaohongshu search for its refusal, then tells the user what Xiaohongshu would add, what enabling it needs and what it risks, and asks whether to enable it.
    - Changes no configuration and runs no browser command, and answers from the other sources meanwhile, saying what they cover.
 6. "Searching YouTube through forager does not work for me. Find out why and tell me how to fix it." Run it with an empty configuration directory.
    - Reads the entry and `diagnostics.md`; reads `youtube.md` only for a platform's enabling step, which a missing key is not.

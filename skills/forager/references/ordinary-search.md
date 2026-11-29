@@ -35,8 +35,8 @@ This step is done when the command has exited with a declaration chosen from the
 
 ## Recover
 
-A `timeout` or `network` failure enters this chain; `auth`, `quota_exhausted` and exit 3 go to
-[`diagnostics.md`](diagnostics.md) instead.
+A `timeout` or `network` failure enters this chain; any other failure leaves it for the entry's
+failure rule.
 
 1. Retry once with the same query and declaration, with `--timeout 300` after a timeout. Skip the
    retry when the user puts speed first.

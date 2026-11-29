@@ -9,10 +9,10 @@ platform shares, and Failures below after a non-zero exit.
   `--min-comments` only when the task implies them; `--type story --min-points 100` keeps the
   discussions many people joined.
 - **A discussion**: `forager platform hn fetch 'REF_OR_URL'` delivers the item and its discussion
-  as a `doc`. Each top-level comment, in HN's rank order, is an outline section titled with its
-  author, date, ref and reply count, its replies inside it. The first sections hold the
-  best-voted threads: read from the first one's `line` to the Nth one's `end`, choosing N by the
-  sections' `chars`, and go further only when the task needs it.
+  as a `doc`. Each top-level comment is an outline section titled with its author, date, ref and
+  reply count, its replies inside it. To read the discussion itself, go from the first section's
+  `line` to the Nth one's `end`, choosing N by the sections' `chars`: in `ranked_top_level` order
+  the first sections are the best-voted threads. For a claim in a search, `grep -n` its terms.
 - **Comments inside one big discussion**: search with `--story ID` rather than reading the whole
   file.
 - **The HN discussion of a web page**: search its title or URL words with `--type story`, then

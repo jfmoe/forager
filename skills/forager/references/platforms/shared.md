@@ -5,8 +5,8 @@
 - **One platform**: a platform command never falls back to another platform.
 - **Empty is not an error**: an empty `items` with exit 0 means nothing matched.
 - **Fields**: a field without a value is absent, never `null`. A list gives `depth` or
-  `item_type` once beside `items` when every item shares it, and cuts a long `text` or `snippet`
-  to 280 characters, adding `text_chars` or `snippet_chars`, its full length.
+  `item_type` once beside `items` when every item shares it. A cut `text` or `snippet` comes
+  with `text_chars` or `snippet_chars`, its full length.
 
 ## Content depth
 
