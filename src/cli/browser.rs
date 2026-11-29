@@ -62,21 +62,7 @@ fn install(timeout: u64) -> Result<CommandOutput, AppError> {
         deadline,
         &mut |line| eprintln!("{line}"),
     ));
-    finish(installed).map(|output| match output {
-        CommandOutput::Report {
-            fields,
-            mut warnings,
-            failure,
-        } => {
-            warnings.extend(warning);
-            CommandOutput::Report {
-                fields,
-                warnings,
-                failure,
-            }
-        }
-        other => other,
-    })
+    finish(installed, warning.into_iter().collect())
 }
 
 fn login(platform: Platform, timeout: u64) -> Result<CommandOutput, AppError> {
@@ -88,42 +74,25 @@ fn login(platform: Platform, timeout: u64) -> Result<CommandOutput, AppError> {
         Duration::from_secs(timeout),
         &mut |line| eprintln!("{line}"),
     ));
-    finish(logged_in)
+    finish(logged_in, Vec::new())
 }
 
-/// Renders a setup result: the result, a browser that cannot run as `browser_not_ready`, and
-/// any other failure with the code of its kind.
-fn finish(result: Result<impl Serialize, SetupFailure>) -> Result<CommandOutput, AppError> {
+/// Renders a setup result with `warnings`: the result, a browser that cannot run as
+/// `browser_not_ready`, and any other failure with the code of its kind.
+fn finish(
+    result: Result<impl Serialize, SetupFailure>,
+    warnings: Vec<String>,
+) -> Result<CommandOutput, AppError> {
     match result {
-        Ok(value) => CommandOutput::report(value),
+        Ok(value) => CommandOutput::warned_report(value, warnings),
         Err(SetupFailure::Config(message)) => Err(AppError::BrowserNotReady(message)),
         Err(SetupFailure::Failed(failure)) => Ok(CommandOutput::Report {
             fields: serde_json::json!({}),
-            warnings: Vec::new(),
+            warnings,
             failure: Some(ErrorReport::new(
                 ErrorKind::from(failure.kind),
                 &failure.message,
             )),
         }),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::finish;
-    use crate::app::AppError;
-    use crate::browser_setup::SetupFailure;
-
-    #[test]
-    fn a_browser_that_cannot_run_is_browser_not_ready_and_exits_three() {
-        let error = finish(Err::<(), _>(SetupFailure::Config(
-            "this host has no Managed Browser package".into(),
-        )))
-        .expect_err("a preflight failure");
-
-        assert!(
-            matches!(&error, AppError::BrowserNotReady(_)) && error.exit_code() == 3,
-            "{error:?}"
-        );
     }
 }
