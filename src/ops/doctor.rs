@@ -49,12 +49,12 @@ struct StateDirectories {
 }
 
 impl StateDirectories {
-    /// The hint of each directory that is not writable.
-    fn hints(&self) -> impl Iterator<Item = &str> {
+    /// Each checked directory that is not writable.
+    fn unwritable(&self) -> impl Iterator<Item = &DirectoryStatus> {
         [Some(&self.state), self.journal.directory.as_ref()]
             .into_iter()
             .flatten()
-            .filter_map(|directory| directory.hint.as_deref())
+            .filter(|directory| !directory.writable)
     }
 }
 
@@ -128,9 +128,9 @@ impl DoctorReport {
         let unanswered = self
             .providers
             .iter()
-            .filter(|provider| provider.hint.is_some())
+            .filter(|provider| provider.configured && provider.reachable == Some(false))
             .collect::<Vec<_>>();
-        let directory_hints = self.state_directories.hints().collect::<Vec<_>>();
+        let unwritable = self.state_directories.unwritable().collect::<Vec<_>>();
         let mut problems = Vec::new();
         if !unanswered.is_empty() {
             let names = unanswered
@@ -142,7 +142,7 @@ impl DoctorReport {
                 names.join(", ")
             ));
         }
-        if !directory_hints.is_empty() {
+        if !unwritable.is_empty() {
             problems.push("a state directory is not writable, see `state_directories`".into());
         }
         if problems.is_empty() {
@@ -156,7 +156,11 @@ impl DoctorReport {
         let mut hints = unanswered
             .iter()
             .filter_map(|provider| provider.hint.as_deref())
-            .chain(directory_hints);
+            .chain(
+                unwritable
+                    .iter()
+                    .filter_map(|directory| directory.hint.as_deref()),
+            );
         let hint = match (hints.next(), hints.next()) {
             (Some(only), None) => only.to_owned(),
             _ => "each provider and directory that failed has its own `hint`".to_owned(),

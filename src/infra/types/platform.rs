@@ -437,7 +437,7 @@ impl PlatformItem {
     /// The item as a fetch carries it beside a doc that holds its own text whole: that text cut
     /// as a list cuts it.
     #[must_use]
-    pub(crate) fn beside_its_text(mut self) -> Self {
+    pub(crate) fn cut_text_its_doc_holds(mut self) -> Self {
         match &mut self.data {
             PlatformItemData::Hn(data) => data.cut_text(),
             PlatformItemData::Reddit(data) => data.cut_text(),
