@@ -1,6 +1,7 @@
 //! Zero-IO shared shapes: capabilities, platforms, errors, attempts, and outcomes.
 
 mod attempt;
+mod body;
 mod capability;
 mod deadline;
 mod error;
@@ -28,6 +29,8 @@ mod search;
 mod web_url;
 
 pub use attempt::{AttemptDisposition, AttemptTarget, ProviderAttempt};
+pub(crate) use body::push_joined;
+pub use body::{Body, Thread, ThreadComment, Transcript, TranscriptChapter, TranscriptCue};
 pub use capability::{Capability, CapabilitySet, FallbackPolicy};
 pub(crate) use deadline::{Deadline, MIN_USEFUL_SLICE_SECONDS};
 pub use error::{AttemptErrorKind, ErrorFamily, ErrorKind, ProviderError};
@@ -102,7 +105,7 @@ pub use platform_youtube::{
     YoutubeKind, YoutubeLiveStatus, YoutubeRef, YoutubeSearchOptions, YoutubeSort,
 };
 pub(crate) use platform_youtube::{
-    YoutubeCollection, YoutubeFetchOptions, chapters_from_description,
+    YoutubeCollection, YoutubeFetchOptions, chapters_from_description, transcript_chapters,
 };
 pub use platform_youtube_comments::{YoutubeComment, YoutubeCommentsPage, YoutubeReply};
 pub(crate) use platform_youtube_comments::{

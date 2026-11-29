@@ -1,17 +1,18 @@
-//! Transcribe on `gemini_api`: the structured output the model must return, and its checked
-//! rendering as a model transcript.
+//! Transcribe on `gemini_api`: the structured output the model must return, checked and read
+//! as a model transcript.
 //!
 //! The model answers in a JSON schema: a language and timed segments in seconds from the start
-//! of the video. Output that is not valid JSON in that shape, or a segment the transcript module
-//! rejects, fails the whole transcript: a partial transcript is never delivered. Segments past
+//! of the video. Output that is not valid JSON in that shape, or a segment that is no valid cue,
+//! fails the whole transcript: a partial transcript is never delivered. Segments past
 //! the video's end, beyond a small tolerance, are dropped with a diagnostic.
 
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::providers::transcript::{Cue, Transcript};
-use crate::providers::youtube_transcript::YoutubeVideo;
-use crate::types::{PlatformItem, TranscriptInfo, TranscriptSource};
+use crate::types::{
+    PlatformItem, PlatformItemData, Transcript, TranscriptCue as Cue, TranscriptSource,
+    transcript_chapters,
+};
 
 pub(super) const INSTRUCTION: &str = "Transcribe all speech in this video in the language spoken, without translating it. Split it into segments of one or two sentences, in order, and give each segment's start and end in seconds from the start of the video. Set `language` to the BCP 47 tag of the main spoken language. If nobody speaks, return no segments.";
 
@@ -60,16 +61,16 @@ struct Segment {
     text: String,
 }
 
-/// A rendered model transcript and the diagnostic of the segments it dropped.
-pub(super) struct Rendered {
-    pub(super) markdown: String,
-    pub(super) info: TranscriptInfo,
+/// A model transcript and the diagnostic of the segments it dropped.
+pub(super) struct Read {
+    pub(super) transcript: Transcript,
     pub(super) diagnostic: Option<String>,
 }
 
-/// Checks the model's output and renders it under the header of `video`, the item the metadata
-/// check read; the error says why the output is no usable transcript.
-pub(super) fn render(output: &str, video: &PlatformItem) -> Result<Rendered, String> {
+/// Checks the model's output and reads it as the transcript of `video`, the item the metadata
+/// check read, with its description and chapters; the error says why the output is no usable
+/// transcript.
+pub(super) fn read(output: &str, video: &PlatformItem) -> Result<Read, String> {
     let transcript = serde_json::from_str::<ModelTranscript>(output).map_err(|error| {
         format!("the model's transcript is not valid JSON in the requested schema: {error}")
     })?;
@@ -77,8 +78,9 @@ pub(super) fn render(output: &str, video: &PlatformItem) -> Result<Rendered, Str
     if language.is_empty() {
         return Err("the model's transcript names no language".into());
     }
-    let video = YoutubeVideo::of(video);
-    let data = video.data;
+    let PlatformItemData::Youtube(data) = &video.data else {
+        unreachable!("only YouTube videos are transcribed")
+    };
     let limit = data.duration_seconds.map(|seconds| {
         f64::from(u32::try_from(seconds).unwrap_or(u32::MAX)) + DURATION_TOLERANCE_SECONDS
     });
@@ -96,14 +98,15 @@ pub(super) fn render(output: &str, video: &PlatformItem) -> Result<Rendered, Str
     if cues.is_empty() {
         return Err("the model's transcript has no segment within the video".into());
     }
-    let rendered = video.render(
-        &Transcript::new(language, TranscriptSource::Model, cues),
+    let transcript = Transcript::new(
+        language,
+        TranscriptSource::Model,
+        cues,
         data.description.as_deref().unwrap_or_default(),
-        data.chapters.as_deref().unwrap_or_default(),
+        transcript_chapters(data.chapters.as_deref().unwrap_or_default()),
     );
-    Ok(Rendered {
-        markdown: rendered.markdown,
-        info: rendered.info,
+    Ok(Read {
+        transcript,
         diagnostic: (dropped > 0).then(|| {
             format!(
                 "dropped {dropped} model transcript segment(s) that end past the video's {}-second length",
@@ -118,20 +121,20 @@ mod tests {
     use serde_json::json;
 
     use super::super::tests::{stored_segments, stored_transcript, zoo};
-    use super::render;
+    use super::read;
     use crate::types::TranscriptSource;
 
     #[test]
-    fn a_model_transcript_renders_with_its_chapters_and_drops_segments_past_the_end() {
-        let rendered =
-            render(&stored_transcript().to_string(), &zoo(Some(19))).expect("rendered transcript");
+    fn a_model_transcript_carries_its_video_chapters_and_drops_segments_past_the_end() {
+        let read = read(&stored_transcript().to_string(), &zoo(Some(19))).expect("transcript");
 
+        let transcript = &read.transcript;
         assert_eq!(
             (
-                rendered.info.language.as_str(),
-                rendered.info.source,
-                rendered.info.cues,
-                rendered.diagnostic.as_deref(),
+                transcript.language(),
+                transcript.source(),
+                transcript.cues().len(),
+                read.diagnostic.as_deref(),
             ),
             (
                 "en",
@@ -142,9 +145,18 @@ mod tests {
                 ),
             )
         );
-        assert!(rendered.markdown.contains(
-            "## Description\n\nThe first video.\n\n## Transcript\n\n### Intro\n\n[00:01](https://www.youtube.com/watch?v=jNQXAC9IVRw&t=1s) All right, so here we are, in front of the elephants."
-        ));
+        assert_eq!(
+            (
+                transcript.description(),
+                transcript.chapters()[0].title.as_str(),
+                transcript.cues()[0].text(),
+            ),
+            (
+                "The first video.",
+                "Intro",
+                "All right, so here we are, in front of the elephants."
+            )
+        );
     }
 
     #[test]
@@ -170,7 +182,7 @@ mod tests {
             stored_segments(&[]).to_string(),
             stored_segments(&[3]).to_string(),
         ]
-        .map(|output| render(&output, &zoo(Some(19))).is_err());
+        .map(|output| read(&output, &zoo(Some(19))).is_err());
 
         assert_eq!(refused, [true; 7]);
     }
@@ -178,9 +190,8 @@ mod tests {
     #[test]
     fn an_unknown_duration_keeps_every_segment() {
         // The stored segment that ends past the zoo video's real length.
-        let rendered =
-            render(&stored_segments(&[3]).to_string(), &zoo(None)).expect("rendered transcript");
+        let read = read(&stored_segments(&[3]).to_string(), &zoo(None)).expect("transcript");
 
-        assert_eq!((rendered.info.cues, rendered.diagnostic), (1, None));
+        assert_eq!((read.transcript.cues().len(), read.diagnostic), (1, None));
     }
 }

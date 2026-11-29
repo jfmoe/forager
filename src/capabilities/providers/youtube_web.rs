@@ -29,16 +29,14 @@ use crate::providers::route_declaration::{
 use crate::providers::shared::{
     Refusal, acquire_window, count, other_platform_message, parameter_error, utc_timestamp,
 };
-use crate::providers::transcript::Transcript;
-use crate::providers::youtube_transcript::YoutubeVideo;
 use crate::providers::{PlatformFetch, PlatformSearch, route_limiter};
 use crate::rate_limit::RateLimiter;
 use crate::types::{
-    AttemptErrorKind, AttemptTarget, ContentDepth, Deadline, FullTextSource, Platform,
+    AttemptErrorKind, AttemptTarget, Body, ContentDepth, Deadline, FullTextSource, Platform,
     PlatformFetchOptions, PlatformFetchOutcome, PlatformFetchRequest, PlatformItem,
-    PlatformItemData, PlatformRef, ProviderAttempt, ProviderError, TranscriptInfo,
-    TranscriptSource, YoutubeItemData, YoutubeKind, YoutubeLiveStatus, YoutubeRef,
-    chapters_from_description,
+    PlatformItemData, PlatformRef, ProviderAttempt, ProviderError, Transcript, TranscriptSource,
+    YoutubeItemData, YoutubeKind, YoutubeLiveStatus, YoutubeRef, chapters_from_description,
+    transcript_chapters,
 };
 
 #[path = "youtube_web_captions.rs"]
@@ -229,21 +227,21 @@ impl YoutubeWeb {
                 diagnostic: None,
             });
         };
-        let (markdown, info) = carry(
+        let transcript = carry(
             &mut attempts,
             self.send(
                 Step::Captions,
                 || self.client.get(caption.url.clone()),
-                |text| render_transcript(text, &caption, &item, &description),
+                |text| read_transcript(text, &caption, &description),
             )
             .await,
         )?;
         if let PlatformItemData::Youtube(data) = &mut item.data {
-            data.transcript = Some(info);
+            data.transcript = Some(transcript.info());
         }
         Ok(PlatformFetchOutcome {
             item,
-            content_source: FullTextSource::Native(markdown),
+            content_source: FullTextSource::Native(Body::Transcript(transcript)),
             attempts,
             diagnostic: None,
         })
@@ -621,14 +619,9 @@ fn live_status(
     }
 }
 
-/// Reads the srv1 track and renders its transcript; the description and chapters go into the
-/// document, not the item.
-fn render_transcript(
-    xml: &str,
-    caption: &Caption,
-    item: &PlatformItem,
-    description: &str,
-) -> Result<(String, TranscriptInfo), Refusal> {
+/// Reads the srv1 track as a transcript; the description and chapters go into the document,
+/// not the item.
+fn read_transcript(xml: &str, caption: &Caption, description: &str) -> Result<Transcript, Refusal> {
     let cues = srv1_cues(xml).map_err(|error| match error {
         Srv1Error::Empty => Refusal::new(
             AttemptErrorKind::Runtime,
@@ -636,12 +629,13 @@ fn render_transcript(
         ),
         Srv1Error::Invalid(message) => Refusal::new(AttemptErrorKind::Runtime, message),
     })?;
-    let rendered = YoutubeVideo::of(item).render(
-        &Transcript::new(&caption.language, caption.source, cues),
+    Ok(Transcript::new(
+        &caption.language,
+        caption.source,
+        cues,
         description,
-        &chapters_from_description(description),
-    );
-    Ok((rendered.markdown, rendered.info))
+        transcript_chapters(&chapters_from_description(description)),
+    ))
 }
 
 #[cfg(test)]

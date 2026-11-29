@@ -140,7 +140,7 @@ fn fetched(fetched: &PlatformFetchResult) -> (&[ProviderAttempt], &'static str, 
         .content
         .as_ref()
         .map_or_else(ResultSignal::default, |content| {
-            ResultSignal::content(&content.text)
+            ResultSignal::content_chars(content.len)
         });
     (&fetched.attempts, fetched.provider, signal)
 }

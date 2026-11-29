@@ -1,14 +1,13 @@
 //! Transcripts: one timed text of a video rendered as a Markdown document.
 //!
-//! The module knows no platform. A producer (a route that reads platform captions, or a model
-//! that transcribed the video) validates its timed cues here, then renders them with the item's
-//! header fields, its chapters, and a function that turns a moment of the video into a URL. The
-//! document breaks paragraphs at chapter boundaries, after about 45 seconds, and at a pause of
-//! two seconds; punctuated text prefers to break at a sentence end.
+//! The renderer knows no platform: it takes the item's header fields, the transcript a route
+//! handed over, and a function that turns a moment of the video into a URL. The document breaks
+//! paragraphs at chapter boundaries, after about 45 seconds, and at a pause of two seconds;
+//! punctuated text prefers to break at a sentence end.
 
 use std::fmt::Write as _;
 
-use crate::types::{TranscriptInfo, TranscriptSource};
+use crate::types::{Transcript, TranscriptChapter, TranscriptSource, push_joined};
 
 const PARAGRAPH_SPAN_MS: u64 = 45_000;
 // A punctuated paragraph that finds no sentence end still breaks here.
@@ -16,62 +15,6 @@ const MAX_PARAGRAPH_SPAN_MS: u64 = 90_000;
 const PAUSE_MS: u64 = 2_000;
 const SENTENCE_ENDS: [char; 8] = ['.', '?', '!', '…', '。', '？', '！', '؟'];
 const CLOSING_MARKS: [char; 6] = ['"', '\'', ')', '”', '’', '」'];
-
-/// One timed piece of text, in milliseconds from the start of the video.
-#[derive(Clone, Debug, PartialEq)]
-pub(super) struct Cue {
-    start_ms: u64,
-    end_ms: u64,
-    text: String,
-}
-
-impl Cue {
-    /// Builds a cue from times in seconds. Cues may overlap and leave silent gaps; each one
-    /// needs finite, non-negative times, an end no earlier than its start, and text. Line
-    /// breaks and runs of spaces in the text fold by the rule that joins cues.
-    pub(super) fn from_seconds(start: f64, end: f64, text: &str) -> Result<Self, String> {
-        let text = fold_spaces(text);
-        if text.is_empty() {
-            return Err(format!("the cue at {start}s has no text"));
-        }
-        let (Some(start_ms), Some(end_ms)) = (milliseconds(start), milliseconds(end)) else {
-            return Err(format!(
-                "the cue `{text}` has an invalid time ({start}s to {end}s)"
-            ));
-        };
-        if end_ms < start_ms {
-            return Err(format!(
-                "the cue `{text}` ends ({end}s) before it starts ({start}s)"
-            ));
-        }
-        Ok(Self {
-            start_ms,
-            end_ms,
-            text,
-        })
-    }
-}
-
-const MAX_EXACT_MILLISECONDS: f64 = 9_007_199_254_740_992.0;
-
-fn milliseconds(seconds: f64) -> Option<u64> {
-    let milliseconds = (seconds * 1000.0).round();
-    #[expect(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "the value is finite, non-negative, and below 2^53"
-    )]
-    (0.0..MAX_EXACT_MILLISECONDS)
-        .contains(&milliseconds)
-        .then_some(milliseconds as u64)
-}
-
-/// A chapter of the video: where it starts and its title.
-#[derive(Clone, Debug, PartialEq)]
-pub(super) struct TranscriptChapter {
-    pub(super) start_seconds: u64,
-    pub(super) title: String,
-}
 
 /// The item fields the document header shows; a missing field is left out.
 pub(super) struct TranscriptSubject<'a> {
@@ -81,107 +24,78 @@ pub(super) struct TranscriptSubject<'a> {
     pub(super) channel: Option<&'a str>,
     pub(super) published: Option<&'a str>,
     pub(super) duration_seconds: Option<u64>,
-    pub(super) description: &'a str,
 }
 
-/// The timed text of one video in one language, from one source.
-pub(super) struct Transcript {
-    language: String,
-    source: TranscriptSource,
-    cues: Vec<Cue>,
-}
-
-/// A rendered transcript document and what it holds.
-pub(super) struct RenderedTranscript {
-    pub(super) markdown: String,
-    pub(super) info: TranscriptInfo,
-}
-
-impl Transcript {
-    pub(super) fn new(language: &str, source: TranscriptSource, mut cues: Vec<Cue>) -> Self {
-        cues.sort_by_key(|cue| cue.start_ms);
-        Self {
-            language: language.to_owned(),
-            source,
-            cues,
-        }
-    }
-
-    /// Renders the document: the header, the description, then the paragraphs under their
-    /// chapter headings, each opened by a link to its moment that `moment_url` builds from a
-    /// whole second.
-    pub(super) fn render(
-        &self,
-        subject: &TranscriptSubject<'_>,
-        chapters: &[TranscriptChapter],
-        moment_url: &dyn Fn(u64) -> String,
-    ) -> RenderedTranscript {
-        let paragraphs = self.paragraphs(chapters);
-        let mut markdown = header(subject, &self.language, self.source);
-        markdown.push_str("## Transcript\n");
-        let mut chapter = None;
-        for paragraph in &paragraphs {
-            if paragraph.chapter != chapter {
-                chapter = paragraph.chapter;
-                if let Some(index) = chapter {
-                    let _ = write!(markdown, "\n### {}\n", chapters[index].title);
-                }
+/// Renders `transcript` as a document: the header, the description, then the paragraphs under
+/// their chapter headings, each opened by a link to its moment that `moment_url` builds from a
+/// whole second.
+pub(super) fn render(
+    transcript: &Transcript,
+    subject: &TranscriptSubject<'_>,
+    moment_url: &dyn Fn(u64) -> String,
+) -> String {
+    let chapters = transcript.chapters();
+    let paragraphs = paragraphs(transcript, chapters);
+    let mut markdown = header(
+        subject,
+        transcript.language(),
+        transcript.source(),
+        transcript.description(),
+    );
+    markdown.push_str("## Transcript\n");
+    let mut chapter = None;
+    for paragraph in &paragraphs {
+        if paragraph.chapter != chapter {
+            chapter = paragraph.chapter;
+            if let Some(index) = chapter {
+                let _ = write!(markdown, "\n### {}\n", chapters[index].title);
             }
-            let seconds = paragraph.start_ms / 1000;
-            let _ = write!(
-                markdown,
-                "\n[{}]({}) {}\n",
-                timestamp(seconds),
-                moment_url(seconds),
-                paragraph.text
-            );
         }
-        RenderedTranscript {
+        let seconds = paragraph.start_ms / 1000;
+        let _ = write!(
             markdown,
-            info: TranscriptInfo {
-                language: self.language.clone(),
-                source: self.source,
-                cues: self.cues.len(),
-            },
-        }
+            "\n[{}]({}) {}\n",
+            timestamp(seconds),
+            moment_url(seconds),
+            paragraph.text
+        );
     }
-
-    /// Merges the cues into paragraphs; a chapter boundary or a pause always breaks one.
-    fn paragraphs(&self, chapters: &[TranscriptChapter]) -> Vec<Paragraph> {
-        let punctuated = self.source != TranscriptSource::Asr;
-        let mut paragraphs: Vec<Paragraph> = Vec::new();
-        let mut open = false;
-        let mut last_end_ms = 0;
-        for cue in &self.cues {
-            let chapter = chapter_at(chapters, cue.start_ms);
-            let continues = open
-                && paragraphs
-                    .last()
-                    .is_some_and(|paragraph| paragraph.chapter == chapter)
-                && cue.start_ms.saturating_sub(last_end_ms) < PAUSE_MS;
-            match paragraphs.last_mut() {
-                Some(paragraph) if continues => push_joined(&mut paragraph.text, &cue.text),
-                _ => paragraphs.push(Paragraph {
-                    chapter,
-                    start_ms: cue.start_ms,
-                    text: cue.text.clone(),
-                }),
-            }
-            last_end_ms = last_end_ms.max(cue.end_ms);
-            let span = cue
-                .end_ms
-                .saturating_sub(paragraphs.last().map_or(0, |p| p.start_ms));
-            open = if punctuated {
-                span < MAX_PARAGRAPH_SPAN_MS
-                    && (span < PARAGRAPH_SPAN_MS || !ends_sentence(&cue.text))
-            } else {
-                span < PARAGRAPH_SPAN_MS
-            };
-        }
-        paragraphs
-    }
+    markdown
 }
 
+/// Merges the cues into paragraphs; a chapter boundary or a pause always breaks one.
+fn paragraphs(transcript: &Transcript, chapters: &[TranscriptChapter]) -> Vec<Paragraph> {
+    let punctuated = transcript.source() != TranscriptSource::Asr;
+    let mut paragraphs: Vec<Paragraph> = Vec::new();
+    let mut open = false;
+    let mut last_end_ms = 0;
+    for cue in transcript.cues() {
+        let chapter = chapter_at(chapters, cue.start_ms());
+        let continues = open
+            && paragraphs
+                .last()
+                .is_some_and(|paragraph| paragraph.chapter == chapter)
+            && cue.start_ms().saturating_sub(last_end_ms) < PAUSE_MS;
+        match paragraphs.last_mut() {
+            Some(paragraph) if continues => push_joined(&mut paragraph.text, cue.text()),
+            _ => paragraphs.push(Paragraph {
+                chapter,
+                start_ms: cue.start_ms(),
+                text: cue.text().to_owned(),
+            }),
+        }
+        last_end_ms = last_end_ms.max(cue.end_ms());
+        let span = cue
+            .end_ms()
+            .saturating_sub(paragraphs.last().map_or(0, |p| p.start_ms));
+        open = if punctuated {
+            span < MAX_PARAGRAPH_SPAN_MS && (span < PARAGRAPH_SPAN_MS || !ends_sentence(cue.text()))
+        } else {
+            span < PARAGRAPH_SPAN_MS
+        };
+    }
+    paragraphs
+}
 struct Paragraph {
     chapter: Option<usize>,
     start_ms: u64,
@@ -195,50 +109,18 @@ fn chapter_at(chapters: &[TranscriptChapter], moment_ms: u64) -> Option<usize> {
         .rposition(|chapter| chapter.start_seconds.saturating_mul(1000) <= moment_ms)
 }
 
-/// Folds the whitespace of a text: its words join by [`push_joined`].
-fn fold_spaces(text: &str) -> String {
-    let mut folded = String::with_capacity(text.len());
-    for word in text.split_whitespace() {
-        push_joined(&mut folded, word);
-    }
-    folded
-}
-
-/// Appends `next` to `text`, with a space between them unless [`needs_space`] says none.
-fn push_joined(text: &mut String, next: &str) {
-    if !text.is_empty() && needs_space(text, next) {
-        text.push(' ');
-    }
-    text.push_str(next);
-}
-
-/// Says whether two joined pieces of text need a space between them: Chinese and Japanese text, with its
-/// full-width punctuation, runs on without spaces; every other script, Korean included, keeps one.
-fn needs_space(before: &str, after: &str) -> bool {
-    let unspaced = |character: Option<char>| character.is_some_and(writes_without_spaces);
-    !(unspaced(before.chars().next_back()) && unspaced(after.chars().next()))
-}
-
-fn writes_without_spaces(character: char) -> bool {
-    matches!(
-        character,
-        '\u{3000}'..='\u{30FF}' // CJK punctuation, hiragana, katakana
-            | '\u{3100}'..='\u{312F}' // bopomofo
-            | '\u{3400}'..='\u{4DBF}' // CJK extension A
-            | '\u{4E00}'..='\u{9FFF}' // CJK unified ideographs
-            | '\u{F900}'..='\u{FAFF}' // CJK compatibility ideographs
-            | '\u{FF00}'..='\u{FFEF}' // full-width forms
-            | '\u{20000}'..='\u{3134F}' // CJK extensions B to G
-    )
-}
-
 fn ends_sentence(text: &str) -> bool {
     text.trim_end()
         .trim_end_matches(CLOSING_MARKS)
         .ends_with(SENTENCE_ENDS)
 }
 
-fn header(subject: &TranscriptSubject<'_>, language: &str, source: TranscriptSource) -> String {
+fn header(
+    subject: &TranscriptSubject<'_>,
+    language: &str,
+    source: TranscriptSource,
+    description: &str,
+) -> String {
     let mut header = format!("# {}\n\n", subject.title.unwrap_or(subject.reference));
     let _ = writeln!(header, "- Ref: `{}`", subject.reference);
     if let Some(channel) = subject.channel {
@@ -266,7 +148,7 @@ fn header(subject: &TranscriptSubject<'_>, language: &str, source: TranscriptSou
     };
     let _ = writeln!(header, "- Transcript: `{language}`, {origin}");
     let _ = write!(header, "\n> {notice}\n\n## Description\n\n");
-    let description = subject.description.trim();
+    let description = description.trim();
     if description.is_empty() {
         header.push_str("(none)\n\n");
     } else {
@@ -287,11 +169,11 @@ fn timestamp(seconds: u64) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Cue, Transcript, TranscriptChapter, TranscriptSubject, timestamp};
-    use crate::types::TranscriptSource;
+    use super::{TranscriptSubject, render, timestamp};
+    use crate::types::{Transcript, TranscriptChapter, TranscriptCue, TranscriptSource};
 
-    fn cue(start: f64, end: f64, text: &str) -> Cue {
-        Cue::from_seconds(start, end, text).expect("valid cue")
+    fn cue(start: f64, end: f64, text: &str) -> TranscriptCue {
+        TranscriptCue::from_seconds(start, end, text).expect("valid cue")
     }
 
     fn chapter(start_seconds: u64, title: &str) -> TranscriptChapter {
@@ -301,15 +183,23 @@ mod tests {
         }
     }
 
-    fn subject(description: &str) -> TranscriptSubject<'_> {
-        TranscriptSubject {
-            title: Some("Me at the zoo"),
-            reference: "youtube:jNQXAC9IVRw",
-            channel: Some("jawed"),
-            published: Some("2005-04-24T03:31:52Z"),
-            duration_seconds: Some(19),
-            description,
-        }
+    const SUBJECT: TranscriptSubject<'static> = TranscriptSubject {
+        title: Some("Me at the zoo"),
+        reference: "youtube:jNQXAC9IVRw",
+        channel: Some("jawed"),
+        published: Some("2005-04-24T03:31:52Z"),
+        duration_seconds: Some(19),
+    };
+
+    fn rendered(
+        language: &str,
+        source: TranscriptSource,
+        cues: Vec<TranscriptCue>,
+        description: &str,
+        chapters: &[TranscriptChapter],
+    ) -> String {
+        let transcript = Transcript::new(language, source, cues, description, chapters.to_vec());
+        render(&transcript, &SUBJECT, &moment)
     }
 
     fn moment(seconds: u64) -> String {
@@ -319,44 +209,17 @@ mod tests {
     /// Returns the transcript section's lines: chapter headings and paragraph openings.
     fn body(
         source: TranscriptSource,
-        cues: Vec<Cue>,
+        cues: Vec<TranscriptCue>,
         chapters: &[TranscriptChapter],
     ) -> Vec<String> {
-        let rendered = Transcript::new("en", source, cues).render(&subject(""), chapters, &moment);
+        let rendered = rendered("en", source, cues, "", chapters);
         let (_, body) = rendered
-            .markdown
             .split_once("## Transcript\n")
             .expect("transcript section");
         body.lines()
             .filter(|line| !line.is_empty())
             .map(str::to_owned)
             .collect()
-    }
-
-    #[test]
-    fn cues_need_text_and_ordered_finite_non_negative_times() {
-        let checked = [
-            Cue::from_seconds(1.2, 3.36, "  elephants ")
-                .map(|cue| (cue.start_ms, cue.end_ms, cue.text)),
-            Cue::from_seconds(2.0, 2.0, "instant").map(|cue| (cue.start_ms, cue.end_ms, cue.text)),
-        ];
-        let rejected = [
-            Cue::from_seconds(1.0, 2.0, " \n "),
-            Cue::from_seconds(-0.5, 2.0, "early"),
-            Cue::from_seconds(f64::NAN, 2.0, "unknown"),
-            Cue::from_seconds(1.0, f64::INFINITY, "endless"),
-            Cue::from_seconds(3.0, 2.0, "backwards"),
-        ]
-        .map(|cue| cue.is_err());
-
-        assert_eq!(
-            checked,
-            [
-                Ok((1200, 3360, "elephants".to_owned())),
-                Ok((2000, 2000, "instant".to_owned()))
-            ]
-        );
-        assert_eq!(rejected, [true; 5]);
     }
 
     #[test]
@@ -395,14 +258,16 @@ mod tests {
             chapter(14, "End"),
         ];
 
-        let rendered = Transcript::new("en", TranscriptSource::Manual, cues).render(
-            &subject("The first video.\n\n00:00 Intro\n00:05 The cool thing\n00:14 End"),
+        let rendered = rendered(
+            "en",
+            TranscriptSource::Manual,
+            cues,
+            "The first video.\n\n00:00 Intro\n00:05 The cool thing\n00:14 End",
             &chapters,
-            &moment,
         );
 
         assert_eq!(
-            rendered.markdown,
+            rendered,
             "# Me at the zoo\n\n\
              - Ref: `youtube:jNQXAC9IVRw`\n\
              - Channel: jawed\n\
@@ -419,14 +284,6 @@ mod tests {
              [00:05](https://v.test/watch?v=x&t=5s) the cool thing about these guys is that they have really... really really long trunks and that's cool\n\n\
              ### End\n\n\
              [00:14](https://v.test/watch?v=x&t=14s) (baaaaaaaaaaahhh!!) and that's pretty much all there is to say\n"
-        );
-        assert_eq!(
-            (
-                rendered.info.language.as_str(),
-                rendered.info.source,
-                rendered.info.cues,
-            ),
-            ("en", TranscriptSource::Manual, 6)
         );
     }
 
@@ -531,14 +388,15 @@ mod tests {
 
     #[test]
     fn a_model_transcript_says_it_is_not_verbatim() {
-        let rendered = Transcript::new(
+        let rendered = rendered(
             "de",
             TranscriptSource::Model,
             vec![cue(0.0, 1.0, "Hallo.")],
-        )
-        .render(&subject(""), &[], &moment);
+            "",
+            &[],
+        );
 
-        assert!(rendered.markdown.contains(
+        assert!(rendered.contains(
             "- Transcript: `de`, generated by a model that watched and listened to the video\n\n> A model generated this transcript; it is not guaranteed to be verbatim.\n\n## Description\n\n(none)\n"
         ));
     }

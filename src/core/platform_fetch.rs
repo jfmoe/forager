@@ -25,7 +25,7 @@ use crate::platform_chain::{
 };
 use crate::providers::{self, FetchRequest};
 use crate::types::{
-    AttemptErrorKind, ContentDepth, Deadline, FullTextSource, Platform, PlatformContent,
+    AttemptErrorKind, Body, ContentDepth, Deadline, FullTextSource, Platform, PlatformContent,
     PlatformFetchRequest, PlatformFetchResult, PlatformItem, ProviderAttempt, ProviderError,
 };
 
@@ -241,7 +241,11 @@ async fn read_url_full_text(
             Ok(outcome) => {
                 attempts.extend(outcome.attempts);
                 return Ok(ChainOutcome {
-                    value: PlatformContent::new(url, outcome.provider, outcome.content),
+                    value: PlatformContent::new(
+                        url,
+                        outcome.provider,
+                        Body::Markdown(outcome.content),
+                    ),
                     attempts,
                     diagnostic: outcome.diagnostic,
                 });

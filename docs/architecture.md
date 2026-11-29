@@ -12,11 +12,12 @@ The project is one crate with a binary and a library. The library exposes exactl
 
 Every command ends on the binary side once its exit code is settled, and only there does a retrieval command write its Invocation Telemetry record; an operator command writes none.
 
-`src/` holds six groups, each owning one kind of responsibility:
+`src/` holds seven groups, each owning one kind of responsibility:
 
 - **`cli/`**: the argument tree, command dispatch and the `app` facade. Dispatch runs the browser preflight check and writes the journal at the end of a command.
 - **`core/`**: orchestration of one invocation. This covers the search fan-out, the shared chain executor, route planning for each platform operation, and attempt attribution.
 - **`capabilities/`**: everything that reaches a provider. This covers the Capability Catalog and platform catalog, the HTTP boundary, credential pools, Access Policies, and the provider and route adapters, including the browser transport.
+- **`delivery/`**: the delivery of bodies: it turns the body a route or Web Fetch hands over into the document a caller reads. Pages pass through as they were extracted; discussions and transcripts arrive as structured content and are rendered here.
 - **`evidence/`**: what an invocation leaves behind: the Search Result Journal, the stderr attempt log and Invocation Telemetry, each a view of the one attempt chain that orchestration returns.
 - **`infra/`**: shared foundations: configuration, the shared types, redaction, secure file writing and cross-process state files.
 - **`ops/`**: operator commands outside a search: doctor, the Live Check runner behind `doctor --live` with the run records it keeps in the state directory, the health summary that doctor reads from Invocation Telemetry, those run records and the record of the GitHub scheduled workflows, and browser install and login.
@@ -28,7 +29,7 @@ Dependencies point one way, from top to bottom:
 ```
 entry (binary)
   → cli
-    → orchestration: core, evidence, ops
+    → orchestration: core, delivery, evidence, ops
       → capability infrastructure: capabilities, infra
         → types
 ```
@@ -37,7 +38,8 @@ Nothing depends on a layer above it. When two modules need the same thing, it mo
 
 - The Capability Catalog depends neither on configuration nor on provider adapters. Access Policies do not depend on the catalog.
 - Provider adapters never import each other. A Platform Route never imports a capability provider.
-- The browser transport, the shared Responses transport and the transcript formatting depend on no route adapter.
+- The browser transport and the shared Responses transport depend on no route adapter.
+- A route hands its discussion or transcript over as structured content and renders no document; the delivery group renders it, so no route depends on how a document looks. Converting an upstream's markup to Markdown is decoding and stays with the routes, because their list results carry it too.
 - A route adapter builds requests, decodes responses and declares where the full text lives. It does not plan, fall back or retry across routes.
 - `types` is the base. It does no IO and is the single definition point of every shape that crosses a layer. Parsing and validating refs, requests and options are pure functions there, and `types` does not depend on the argument parser.
 - The HTTP boundary owns the only HTTP client. Status codes become error kinds there, once; a route may only add a reason hook.

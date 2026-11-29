@@ -5,9 +5,10 @@ use serde_json::{Value, json};
 use super::{
     LiveBroadcastDetails, MicroformatRenderer, PlayabilityStatus, Video, VideoDetails, YoutubeWeb,
     check_playability, embedded_player_response, innertube_key, live_status, read_player,
-    read_watch_page, render_transcript,
+    read_transcript, read_watch_page,
 };
 use crate::config::HttpRouteRuntimeConfig;
+use crate::delivery;
 use crate::fixture_server::{Fixture, Response, block_on, header, pairs, query, request_json};
 use crate::net::{RetryPolicy, build_client};
 use crate::providers::RouteContext;
@@ -151,6 +152,16 @@ fn zoo() -> YoutubeRef {
 
 /// What the watch page `page` and the player answer `player` give a fetch of the stored video
 /// at `depth`, read under the stored tracks' origin.
+/// The file of the transcript a full-text fetch read.
+fn native(outcome: &PlatformFetchOutcome) -> String {
+    match &outcome.content_source {
+        FullTextSource::Native(body) => delivery::render(&outcome.item, body),
+        FullTextSource::Urls(urls) => {
+            panic!("a full-text fetch returns the transcript, not {urls:?}")
+        }
+    }
+}
+
 fn read(
     page: &str,
     player: &Value,
@@ -302,10 +313,10 @@ fn a_full_text_fetch_returns_the_rendered_transcript_and_reports_it_on_the_item(
     let item = serde_json::to_value(&outcome.item).expect("serialize item");
 
     assert_eq!(
-        (&item["transcript"], outcome.content_source),
+        (&item["transcript"], native(&outcome).as_str()),
         (
             &json!({"language": "en", "source": "manual", "cues": 6}),
-            FullTextSource::Native(ZOO_TRANSCRIPT.to_owned())
+            ZOO_TRANSCRIPT
         )
     );
 }
@@ -362,9 +373,7 @@ fn requested_languages_read_the_first_publisher_track_in_their_order() {
     let outcome =
         fetch(&fixture.url, ContentDepth::FullText, &["fr", "de"]).expect("fetch succeeds");
     let requests = fixture.finish_all();
-    let FullTextSource::Native(markdown) = outcome.content_source else {
-        panic!("a full-text fetch returns the transcript")
-    };
+    let markdown = native(&outcome);
 
     assert_eq!(
         (
@@ -532,12 +541,7 @@ fn an_empty_track_body_is_a_runtime_failure_about_a_soft_block() {
         .unwrap_or_else(|refusal| panic!("the read succeeds: {refusal:?}"));
     let caption = video.caption.expect("a full-text read picks a track");
 
-    let Err((kind, message)) = refused(render_transcript(
-        "",
-        &caption,
-        &video.item,
-        &video.description,
-    )) else {
+    let Err((kind, message)) = refused(read_transcript("", &caption, &video.description)) else {
         panic!("an empty track has no transcript")
     };
 

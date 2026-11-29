@@ -149,8 +149,8 @@ impl GeminiApi {
         })
     }
 
-    /// Transcribes the speech of the video `video` names and renders it as a transcript
-    /// document; the item supplies the header fields, the description, and the chapters.
+    /// Transcribes the speech of the video `video` names; the item supplies the description
+    /// and the chapters.
     pub(crate) async fn transcribe(
         &self,
         video: &PlatformItem,
@@ -165,17 +165,14 @@ impl GeminiApi {
                 decode_transcript(response, video)
             })
             .await?;
-        let (rendered, model, usage) = outcome.value;
+        let (read, model, usage) = outcome.value;
         Ok(ModelTranscriptOutcome {
-            markdown: rendered.markdown,
-            transcript: rendered.info,
+            transcript: read.transcript,
             model,
             usage,
             attempts: outcome.attempts,
             diagnostic: combine_diagnostics(
-                [outcome.diagnostic, rendered.diagnostic]
-                    .into_iter()
-                    .flatten(),
+                [outcome.diagnostic, read.diagnostic].into_iter().flatten(),
             ),
         })
     }
@@ -308,8 +305,8 @@ fn decode_answer(response: &GenerateResponse) -> Result<String, Refusal> {
 fn decode_transcript(
     response: &GenerateResponse,
     video: &PlatformItem,
-) -> Result<transcript::Rendered, Refusal> {
-    transcript::render(&response.text()?, video)
+) -> Result<transcript::Read, Refusal> {
+    transcript::read(&response.text()?, video)
         .map_err(|message| Refusal::new(AttemptErrorKind::EmptyContent, message))
 }
 

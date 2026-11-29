@@ -15,6 +15,7 @@ use super::dispatch::{
 };
 use crate::catalog::PlatformOperation;
 use crate::config::{ConfigError, PlatformRoutesRuntimeConfig, PlatformRuntimeConfig};
+use crate::delivery;
 use crate::net::RetryPolicy;
 use crate::platform_chain::{self, PlatformPreflightError};
 use crate::platform_fetch;
@@ -655,9 +656,9 @@ fn fetch(
     })
 }
 
-/// Delivers a fetched full text by writing it to the Markdown file `file_name` in
-/// `content_dir`, or in the invocation's temporary directory when none is given. A write
-/// failure is Runtime and never falls back to inline output.
+/// Delivers a fetched full text by rendering it and writing it to the Markdown file
+/// `file_name` in `content_dir`, or in the invocation's temporary directory when none is given.
+/// A write failure is Runtime and never falls back to inline output.
 fn deliver(
     mut fetched: PlatformFetchResult,
     content_dir: Option<PathBuf>,
@@ -666,11 +667,13 @@ fn deliver(
     let Some(content) = fetched.content.as_mut() else {
         return Ok(fetched);
     };
+    let markdown = delivery::render(&fetched.item, &content.body);
     let directory = content_dir.unwrap_or_else(|| invocation_temp_dir("forager-platform"));
     let path = directory.join(file_name);
-    match fs::create_dir_all(&directory).and_then(|()| fs::write(&path, &content.text)) {
+    match fs::create_dir_all(&directory).and_then(|()| fs::write(&path, &markdown)) {
         Ok(()) => {
             content.path = Some(path.display().to_string());
+            content.len = markdown.chars().count();
             Ok(fetched)
         }
         Err(error) => Err(ProviderError {
@@ -694,7 +697,7 @@ fn content_file_name(reference: &PlatformRef) -> String {
 mod tests {
     use super::{content_file_name, deliver, parse_date};
     use crate::types::{
-        AttemptErrorKind, ContentDepth, HnItemData, HnItemType, Platform, PlatformContent,
+        AttemptErrorKind, Body, ContentDepth, HnItemData, HnItemType, Platform, PlatformContent,
         PlatformFetchResult, PlatformItem, PlatformItemData, PlatformRef,
     };
 
@@ -726,7 +729,7 @@ mod tests {
             content: Some(PlatformContent::new(
                 "https://news.ycombinator.com/item?id=8863".to_owned(),
                 "hn_api",
-                "# A discussion".to_owned(),
+                Body::Markdown("# A discussion".to_owned()),
             )),
             attempts: Vec::new(),
             diagnostic: None,

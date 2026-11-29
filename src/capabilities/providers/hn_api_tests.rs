@@ -6,6 +6,7 @@ use super::search::{SearchResponse, search_support};
 use super::thread::decode_tree;
 use super::{FirebaseItem, HnApi, decode_json, fetch_support, thread_item};
 use crate::config::HnRouteRuntimeConfig;
+use crate::delivery;
 use crate::fixture_server::{Fixture, Response, block_on, ok_json, pairs, path, query};
 use crate::hn_api_samples::story_list;
 use crate::net::{RetryPolicy, build_client};
@@ -14,10 +15,10 @@ use crate::providers::test_projection::{failure, to_json};
 use crate::rate_limit::test_pacing::paced_limiters;
 use crate::samples::{sample, sample_json, with, without};
 use crate::types::{
-    AttemptErrorKind, ContentDepth, Deadline, FullTextSource, HnItemType, HnRef, HnSearchOptions,
-    HnSearchType, HnSort, HnStoriesList, HnStoriesOutcome, HnStoriesRequest, PlatformFetchOutcome,
-    PlatformFetchRequest, PlatformRef, PlatformSearchOptions, PlatformSearchOutcome,
-    PlatformSearchRequest, ProviderError,
+    AttemptErrorKind, Body, ContentDepth, Deadline, FullTextSource, HnItemType, HnRef,
+    HnSearchOptions, HnSearchType, HnSort, HnStoriesList, HnStoriesOutcome, HnStoriesRequest,
+    PlatformFetchOutcome, PlatformFetchRequest, PlatformRef, PlatformSearchOptions,
+    PlatformSearchOutcome, PlatformSearchRequest, ProviderError,
 };
 
 /// The stored search page holding `hits` as page `page` of `pages`.
@@ -145,9 +146,10 @@ fn stories(
     (outcome, fixture.finish_all())
 }
 
-fn native(source: &FullTextSource) -> &str {
-    match source {
-        FullTextSource::Native(body) => body,
+/// The file of the native body the route read.
+fn native(outcome: &PlatformFetchOutcome) -> String {
+    match &outcome.content_source {
+        FullTextSource::Native(body) => delivery::render(&outcome.item, body),
         FullTextSource::Urls(urls) => panic!("expected a native body, got {urls:?}"),
     }
 }
@@ -437,7 +439,8 @@ fn a_discussion_ranks_top_level_comments_by_firebase_and_replies_by_time() {
     let tree = decode_tree(&sample("hn_api/item-tree.json")).expect("a discussion tree");
     let live = decode_json::<FirebaseItem>(&sample("hn_api/firebase-item.json")).expect("an item");
 
-    let (item, markdown) = thread_item(hn(8863), HnItemType::Story, tree, Some(&live), None, None);
+    let (item, thread) = thread_item(hn(8863), HnItemType::Story, tree, Some(&live), None, None);
+    let markdown = delivery::render(&item, &Body::Thread(thread));
 
     assert_eq!(
         (to_json(&item), markdown),
@@ -488,7 +491,7 @@ fn a_thread_reads_the_algolia_tree_and_then_the_firebase_rank() {
     assert_eq!(
         (
             paths(&requests),
-            native(&outcome.content_source).starts_with(HEADER),
+            native(&outcome).starts_with(HEADER),
             to_json(&outcome.item)["order"].clone()
         ),
         (
@@ -512,7 +515,7 @@ fn without_the_firebase_rank_every_comment_is_in_time_order() {
 
     let outcome = outcome.expect("a discussion");
     assert_eq!(
-        (native(&outcome.content_source), outcome.diagnostic.as_deref()),
+        (native(&outcome).as_str(), outcome.diagnostic.as_deref()),
         (
             [
                 format!(
@@ -558,7 +561,7 @@ fn a_comment_thread_names_its_story_from_firebase() {
 
     let outcome = outcome.expect("a discussion");
     assert_eq!(
-        (paths(&requests), native(&outcome.content_source)),
+        (paths(&requests), native(&outcome).as_str()),
         (
             vec![
                 "/api/v1/items/8952".to_owned(),
@@ -730,9 +733,9 @@ fn the_full_text_of_a_text_post_is_its_own_title_and_body() {
         outcome
             .map(|outcome| outcome.content_source)
             .map_err(|error| error.message),
-        Ok(FullTextSource::Native(
+        Ok(FullTextSource::Native(Body::Markdown(
             "# Ask HN: How do you back up?\n\nI use *rsync*.".to_owned()
-        ))
+        )))
     );
 }
 

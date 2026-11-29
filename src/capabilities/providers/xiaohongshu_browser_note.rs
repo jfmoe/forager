@@ -18,7 +18,7 @@ use crate::providers::browser::{CaptureLevel, Page};
 use crate::providers::execution::execute_anonymous;
 use crate::providers::shared::{other_platform_message, parameter_error};
 use crate::types::{
-    AccessToken, AttemptErrorKind, ContentDepth, FullTextSource, PlatformFetchOutcome,
+    AccessToken, AttemptErrorKind, Body, ContentDepth, FullTextSource, PlatformFetchOutcome,
     PlatformFetchRequest, PlatformItem, PlatformItemData, PlatformRef, ProviderError,
     XiaohongshuImage, XiaohongshuNoteData, XiaohongshuRef, XiaohongshuVideo,
 };
@@ -199,7 +199,7 @@ fn note_outcome(
             "the Xiaohongshu note xiaohongshu:{requested} has no title, text, or images"
         ),
     })?;
-    Ok((item, FullTextSource::Native(body)))
+    Ok((item, FullTextSource::Native(Body::Markdown(body))))
 }
 
 /// Fails a note read that ended without the note: on the note page at the read deadline it is a

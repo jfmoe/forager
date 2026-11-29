@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize, Serializer};
 use thiserror::Error;
 
 use super::ProviderAttempt;
+use super::body::Body;
 use super::platform_arxiv::{ArxivItemData, ArxivRef, ArxivSearchOptions};
 use super::platform_hn::{HnItemData, HnRef, HnSearchOptions};
 use super::platform_polymarket::{PolymarketItemData, PolymarketRef, PolymarketSearchOptions};
@@ -622,13 +623,13 @@ pub(crate) struct PlatformFetchOutcome {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-/// Where the full text of an item lives: URLs to read in order, or the Markdown body the route
-/// itself read and verified in the same attempt.
+/// Where the full text of an item lives: URLs to read in order, or the body the route itself
+/// read and verified in the same attempt.
 pub(crate) enum FullTextSource {
     /// URLs to read in order; empty unless the request asks for the full text.
     Urls(Vec<String>),
-    /// The platform-native Markdown body; it needs no Web Fetch provider.
-    Native(String),
+    /// The platform-native body; it needs no Web Fetch provider.
+    Native(Body),
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -683,23 +684,23 @@ pub struct PlatformContent {
     /// The local Markdown file that holds the body, once written.
     #[serde(rename = "content_path", skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
-    /// The body length in characters.
+    /// The body length in characters, once written.
     #[serde(rename = "content_len")]
     pub len: usize,
     #[serde(skip)]
-    pub text: String,
+    pub body: Body,
 }
 
 impl PlatformContent {
-    /// Wraps a body read from `url`; the path stays empty until the body is written.
+    /// Wraps a body read from `url`; the path and length stay empty until the body is written.
     #[must_use]
-    pub fn new(url: String, provider: &'static str, text: String) -> Self {
+    pub fn new(url: String, provider: &'static str, body: Body) -> Self {
         Self {
             url,
             provider,
             path: None,
-            len: text.chars().count(),
-            text,
+            len: 0,
+            body,
         }
     }
 }

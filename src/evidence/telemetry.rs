@@ -76,9 +76,14 @@ impl ResultSignal {
 
     /// A result whose content is `content`.
     pub(crate) fn content(content: &str) -> Self {
+        Self::content_chars(content.chars().count())
+    }
+
+    /// A result whose content is `chars` characters long.
+    pub(crate) const fn content_chars(chars: usize) -> Self {
         Self {
             items: None,
-            content_chars: Some(content.chars().count()),
+            content_chars: Some(chars),
             empty: false,
         }
     }
