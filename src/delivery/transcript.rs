@@ -8,6 +8,7 @@
 
 use std::fmt::Write as _;
 
+use super::document::escape_headings;
 use crate::types::{Transcript, TranscriptChapter, TranscriptCue, TranscriptSource, push_joined};
 
 const PARAGRAPH_SPAN_MS: u64 = 45_000;
@@ -185,7 +186,7 @@ fn header(
     if description.is_empty() {
         header.push_str("(none)\n\n");
     } else {
-        let _ = write!(header, "{description}\n\n");
+        let _ = write!(header, "{}\n\n", escape_headings(description));
     }
     header
 }
