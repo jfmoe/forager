@@ -81,6 +81,19 @@ The agent layer follows these rules:
   navigation, image and link lines from Chinese community pages, whose lead is a navigation label
   and whose outline misses the post body, and one of its runs overflowed a tool's output by
   searching such pages, where a paragraph is one long line.
+- **Reading as one principle held the first investigation and not the second.** In the same
+  harness on 2026-11-29 and 2026-11-30, the reading rule was restated as one principle with its
+  reason, with hard rules only where an incident stood behind them, and the two investigations ran
+  three times in each of two rounds. In the first round, which allowed a whole read whenever a task
+  needed a page's structure and showed no way to read a file's path, the medians less the harness
+  were 77k and 67k: agents read pages from the top up to the per-command bound, the first task
+  fetched 13 to 14 pages against 9, and four of six runs opened files by a filename pattern. With
+  the passage each claim needs restored as the default, a whole read kept for an answer that rests
+  on a page's whole structure, and one way to read the path given as an example, the first task's
+  median fell to 50k with no file opened by a pattern. The second stayed at 66k, 3% above the
+  bound set for it, at a median of 21 pages fetched and 30k tokens spent stripping Chinese
+  community pages, the cost earlier rounds showed. A task that needs one documentation page's
+  whole structure read that page whole, in two bounded parts, in all six runs, at a median of 16k.
 - **The classifier decided for almost nobody.** Over the same 30 days, 159 of the 171 searches
   declared their capabilities and the classifier planned the other 12, at a median of 7.7 s
   (at most 11.6 s) before main search could start. Its callers are agents that the product skill
