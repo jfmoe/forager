@@ -23,8 +23,7 @@ Costs and routes:
 - **Gemini key** (`gemini_api`): `ask` and `transcribe` spend model tokens and take seconds to
   minutes; `usage` reports the spend. When Gemini is out of quota or rate-limited, do not loop.
 - **Captions are opt-in** (`youtube_web`), as the entry's opt-in rule says; meanwhile use `--depth
-  abstract`. It adds what a video says. With an official key also enabled, its risk extends to
-  the user's Google Cloud project. It takes about 10 seconds a video.
+  abstract`. It adds what a video says, in about 10 seconds a video.
 
 Other operations: `search` (`--duration long` keeps talks and lectures); `comments` for what
 viewers say (opinions, never facts about the video); `videos` lists a playlist or a channel's
