@@ -63,7 +63,7 @@ struct AuthorChannel {
 
 impl YoutubeApi {
     /// Reads one page of a video's top-level comments as plain text. A missing video, or one
-    /// whose comments are disabled, fails as Parameter, never as an empty list.
+    /// whose comments are disabled, fails as `upstream_rejected`, never as an empty list.
     pub(crate) async fn comments(
         &self,
         request: &YoutubeCommentsRequest,
@@ -115,7 +115,8 @@ pub(super) fn decode_threads(
 }
 
 /// Names the video in the refusals that are about it: a missing video (`videoNotFound`, a 404)
-/// and disabled comments (the one reason that marks a 403 as Parameter, `commentsDisabled`).
+/// and disabled comments (the one reason that marks a 403 as `upstream_rejected`,
+/// `commentsDisabled`).
 fn name_the_video(video: &YoutubeRef, failure: AttemptFailure) -> AttemptFailure {
     if failure.kind != AttemptErrorKind::UpstreamRejected {
         return failure;

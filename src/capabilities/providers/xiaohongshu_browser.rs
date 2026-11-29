@@ -204,9 +204,9 @@ struct ApiError {
 }
 
 /// Fails on the facts that end any Xiaohongshu page read: a logged-out session, risk control,
-/// and a rate-limit notice are Auth; the site's own block pages and block codes are Parameter,
-/// with the message `blocked` builds from the code and the notice; any other failure code of
-/// an API answer is Runtime.
+/// and a rate-limit notice are Auth; the site's own block pages and block codes are
+/// `upstream_rejected`, with the message `blocked` builds from the code and the notice; any other
+/// failure code of an API answer is Runtime.
 fn classify_blocks(
     facts: &PageFacts,
     blocked: impl FnOnce(&str, &str) -> String,

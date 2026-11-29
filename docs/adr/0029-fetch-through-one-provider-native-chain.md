@@ -9,11 +9,11 @@ or clean variants. A body that is empty or too thin is a content failure that fa
 the next provider.
 
 **Target status.** A provider that reports the HTTP status the target answered it with delivers
-the page only when that status is a 2xx or 304. A provider that reports no status is not judged.
-A target that does not exist, because its domain does not resolve or it answered 404 or 410, ends
-the chain at once as not found. Any other non-success status, such as a block page's 403, a 429
-or a 5xx, and a failed extraction the provider reports, such as Tavily's failed or empty results,
-is that provider's failure, and the chain moves on.
+the page only when that status says the page was served. A provider that reports no status is not
+judged. A target that does not exist, because its domain does not resolve or its status says the
+page is missing or gone, ends the chain at once as not found. Any other status, such as a block
+page's, a rate limit or a server error, and a failed extraction the provider reports, such as
+Tavily's failed or empty results, is that provider's failure, and the chain moves on.
 
 **One chain.** Direct fetch, search-side Web Fetch and platform full text share one chain, by
 default Firecrawl, then Jina, then Tavily. There is no order by content type or domain. A

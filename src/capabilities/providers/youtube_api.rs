@@ -175,7 +175,8 @@ impl YoutubeApi {
     }
 
     /// Reads one video with `videos.list`. A video the API does not return is missing or not
-    /// public; at `abstract` depth, a video without a description fails as Quality.
+    /// public; at `abstract` depth, a video without a description fails as
+    /// `empty_content`.
     pub(crate) async fn fetch(
         &self,
         request: &PlatformFetchRequest,
