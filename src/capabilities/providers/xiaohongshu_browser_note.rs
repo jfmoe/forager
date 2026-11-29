@@ -9,8 +9,8 @@ use serde::Deserialize;
 
 use super::page::{Reading, page_script, site_capture};
 use super::{
-    PageFacts, ROUTE, XiaohongshuBrowser, beijing_time, classify_blocks, count_text, is_note_page,
-    note_unavailable, runtime, unexpected_page, unfinished_read, without_token,
+    PageFacts, ROUTE, XiaohongshuBrowser, beijing_time, classify_blocks, count_text, describe,
+    is_note_page, note_unavailable, runtime, unexpected_page, unfinished_read, without_token,
 };
 use crate::catalog::PlatformOperation;
 use crate::net::AttemptFailure;
@@ -92,16 +92,18 @@ fn capture(url: &Url) -> CaptureLevel {
 }
 
 // Reads the note the page rendered from its server-side state, keeping only the fields forager
-// decodes. The signed, expiring video stream URLs and the page's own access token never leave
-// the page.
+// decodes, or names the first part of the path to it that the state lacks. The signed, expiring
+// video stream URLs and the page's own access token never leave the page.
 fn note_script(id: &str) -> String {
     page_script(&format!(
         r"
     const id = {id};
+    if (!pageState()) return {{ missing: 'state' }};
     const map = noteDetailMap();
-    const entry = map && map[id];
+    if (!map) return {{ missing: 'note_map' }};
+    const entry = map[id];
     const raw = entry && entry.note;
-    if (!raw || typeof raw !== 'object' || !raw.noteId) return null;
+    if (!raw || typeof raw !== 'object' || !raw.noteId) return {{ missing: 'note' }};
     const note = JSON.parse(JSON.stringify(raw));
     let video = null;
     if (note.video && typeof note.video === 'object') {{
@@ -112,14 +114,14 @@ fn note_script(id: &str) -> String {
       }}
       video = {{ capa: pick(note.video.capa, ['duration']), media: {{ stream }} }};
     }}
-    return {{
+    return {{ note: {{
       ...pick(note, ['noteId', 'title', 'desc', 'type', 'time', 'lastUpdateTime', 'ipLocation']),
       tagList: (note.tagList || []).map((tag) => pick(tag, ['name'])),
       imageList: (note.imageList || []).map((image) => pick(image, ['urlDefault', 'width', 'height'])),
       interactInfo: pick(note.interactInfo, ['likedCount', 'collectedCount', 'commentCount', 'shareCount']),
       user: pick(note.user, ['userId', 'nickname']),
       video,
-    }};",
+    }} }};",
         id = serde_json::Value::from(id),
     ))
 }
@@ -134,17 +136,15 @@ async fn observe_note(
     let script = note_script(requested.note_id());
     let mut reading = Reading::new(page);
     reading.navigate(&requested.access_url(token)).await?;
-    let mut note = None;
+    let mut read = None;
     let mut timed_out = true;
     while reading.page().reading() {
-        note = reading
-            .page()
-            .evaluate::<Option<NoteState>>(&script)
-            .await
-            .ok()
-            .flatten();
+        if let Ok(answer) = reading.page().evaluate::<NoteRead>(&script).await {
+            read = Some(answer);
+        }
+        let shown = matches!(read, Some(NoteRead::Note(_)));
         let ended = reading.poll().await?;
-        if note.is_some() || ended {
+        if shown || ended {
             timed_out = false;
             break;
         }
@@ -153,13 +153,13 @@ async fn observe_note(
     if timed_out {
         reading.mark_timed_out();
     }
-    if note.is_some() {
+    if matches!(read, Some(NoteRead::Note(_))) {
         reading.clear_notice();
     }
     let observed = reading.finish()?;
     Ok(NoteData {
         page: observed.page,
-        note,
+        read,
         timed_out: observed.timed_out,
     })
 }
@@ -175,12 +175,10 @@ fn note_outcome(
     classify_blocks(&data.page, |code, notice| {
         note_unavailable(requested, code, notice)
     })?;
-    let Some(note) = &data.note else {
-        let on_note = is_note_page(&data.page.url, requested);
-        return Err(unfinished_read(&data.page, data.timed_out, on_note, || {
-            "the Xiaohongshu note page showed no note before the read deadline".into()
-        })
-        .unwrap_or_else(|| unexpected_page(&data.page)));
+    let note = match &data.read {
+        Some(NoteRead::Note(note)) => note,
+        Some(NoteRead::Missing(missing)) => return Err(no_note(data, requested, Some(*missing))),
+        None => return Err(no_note(data, requested, None)),
     };
     let shown = XiaohongshuRef::from_note_id(&note.note_id);
     if shown.as_ref() != Some(requested) {
@@ -203,16 +201,61 @@ fn note_outcome(
     Ok((item, FullTextSource::Native(body)))
 }
 
+/// Fails a note read that ended without the note: on the note page at the read deadline it is a
+/// timeout that says where the page was and how far its state reached, so the next occurrence
+/// leaves evidence; `missing` is what the last note script answer lacked, if it ever answered.
+fn no_note(
+    data: &NoteData,
+    requested: &XiaohongshuRef,
+    missing: Option<Missing>,
+) -> AttemptFailure {
+    let on_note = is_note_page(&data.page.url, requested);
+    unfinished_read(&data.page, data.timed_out, on_note, || {
+        let state = match missing {
+            Some(Missing::State) => "the page has no initial state",
+            Some(Missing::NoteMap) => "its state has no note map",
+            Some(Missing::Note) => "its note map does not hold the note",
+            None => "its state was never read",
+        };
+        format!(
+            "the Xiaohongshu note page showed no note before the read deadline on {}: {state}",
+            describe(&data.page)
+        )
+    })
+    .unwrap_or_else(|| unexpected_page(&data.page))
+}
+
 /// What one note page read observed.
 #[derive(Debug, Default)]
 #[cfg_attr(test, derive(Deserialize))]
 #[cfg_attr(test, serde(default))]
 struct NoteData {
     page: PageFacts,
-    /// `__INITIAL_STATE__.note.noteDetailMap[<id>].note`, when the page rendered it.
-    note: Option<NoteState>,
+    /// The last answer of the note script, if it ever answered.
+    read: Option<NoteRead>,
     /// The read deadline passed before the note or a final page state appeared.
     timed_out: bool,
+}
+
+/// One answer of the note script.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum NoteRead {
+    /// `__INITIAL_STATE__.note.noteDetailMap[<id>].note`, which the page rendered.
+    Note(Box<NoteState>),
+    /// The first part of that path the page state lacks.
+    Missing(Missing),
+}
+
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Missing {
+    /// No `__INITIAL_STATE__`.
+    State,
+    /// A state without `note.noteDetailMap`.
+    NoteMap,
+    /// A note map without the requested note.
+    Note,
 }
 
 #[derive(Debug, Default, Deserialize)]

@@ -22,19 +22,26 @@ fn stored_note() -> Value {
 /// The stored image note, as the page logic picks it from
 /// `__INITIAL_STATE__.note.noteDetailMap[<id>].note`.
 fn image_note() -> Value {
-    stored_note()["note"].clone()
+    stored_note()["read"]["note"].clone()
 }
 
 /// The stored observation, showing `note`.
 fn note_data(note: &Value) -> Value {
     let mut data = stored_note();
-    data["note"] = note.clone();
+    data["read"] = json!({"note": note});
+    data
+}
+
+/// The stored observation, whose last note read found the page state without `missing`.
+fn without_the_note(missing: &str) -> Value {
+    let mut data = stored_note();
+    data["read"] = json!({"missing": missing});
     data
 }
 
 /// The stored observation without the note, on the page at `url` titled `title`.
 fn page_without_the_note(url: &str, title: &str) -> Value {
-    let mut data = note_data(&Value::Null);
+    let mut data = without_the_note("note");
     data["page"]["url"] = json!(url);
     data["page"]["title"] = json!(title);
     data
@@ -199,7 +206,7 @@ fn an_unavailable_note_names_the_likely_causes() {
 
 #[test]
 fn a_page_without_the_note_is_a_timeout_only_while_it_stays_on_the_note_page() {
-    let mut waiting = note_data(&Value::Null);
+    let mut waiting = without_the_note("note");
     waiting["timed_out"] = json!(true);
     let mut elsewhere = page_without_the_note(
         "https://www.xiaohongshu.com/website-login/captcha?redirectPath=https%3A%2F%2Fwww.xiaohongshu.com%2Fexplore",
@@ -212,7 +219,7 @@ fn a_page_without_the_note_is_a_timeout_only_while_it_stays_on_the_note_page() {
         [
             (
                 AttemptErrorKind::Timeout,
-                "the Xiaohongshu note page showed no note before the read deadline".to_owned()
+                "the Xiaohongshu note page showed no note before the read deadline on `手冲咖啡入门 - 小红书` (https://www.xiaohongshu.com/explore/66f0a1b2c3d4e5f607100001?xsec_source=pc_search): its note map does not hold the note".to_owned()
             ),
             (
                 AttemptErrorKind::Runtime,
@@ -223,8 +230,68 @@ fn a_page_without_the_note_is_a_timeout_only_while_it_stays_on_the_note_page() {
 }
 
 #[test]
+fn a_timeout_without_the_note_says_how_far_the_page_state_reached() {
+    let observed = [
+        json!({"missing": "state"}),
+        json!({"missing": "note_map"}),
+        Value::Null,
+    ]
+    .map(|read| {
+        let mut data = stored_note();
+        data["read"] = read;
+        data["timed_out"] = json!(true);
+        failure(&data)
+    });
+
+    let on_page = "the Xiaohongshu note page showed no note before the read deadline on `手冲咖啡入门 - 小红书` (https://www.xiaohongshu.com/explore/66f0a1b2c3d4e5f607100001?xsec_source=pc_search)";
+    assert_eq!(
+        observed,
+        [
+            (
+                AttemptErrorKind::Timeout,
+                format!("{on_page}: the page has no initial state")
+            ),
+            (
+                AttemptErrorKind::Timeout,
+                format!("{on_page}: its state has no note map")
+            ),
+            (
+                AttemptErrorKind::Timeout,
+                format!("{on_page}: its state was never read")
+            ),
+        ]
+    );
+}
+
+#[test]
+fn the_discovery_address_of_the_requested_note_is_its_note_page() {
+    let redirected = |id: &str| {
+        let mut data = page_without_the_note(
+            &format!("https://www.xiaohongshu.com/discovery/item/{id}?xsec_source=pc_search"),
+            "手冲咖啡入门 - WebRednote_0f1e2d3c",
+        );
+        data["timed_out"] = json!(true);
+        failure(&data)
+    };
+
+    assert_eq!(
+        [NOTE_ID, "66f0a1b2c3d4e5f607199999"].map(redirected),
+        [
+            (
+                AttemptErrorKind::Timeout,
+                "the Xiaohongshu note page showed no note before the read deadline on `手冲咖啡入门 - WebRednote_0f1e2d3c` (https://www.xiaohongshu.com/discovery/item/66f0a1b2c3d4e5f607100001?xsec_source=pc_search): its note map does not hold the note".to_owned()
+            ),
+            (
+                AttemptErrorKind::Runtime,
+                "the Xiaohongshu page logic stopped at an unexpected page: `手冲咖啡入门 - WebRednote_0f1e2d3c` (https://www.xiaohongshu.com/discovery/item/66f0a1b2c3d4e5f607199999?xsec_source=pc_search)".to_owned()
+            ),
+        ]
+    );
+}
+
+#[test]
 fn a_read_deadline_on_the_browser_load_error_page_is_a_network_failure() {
-    let mut data = note_data(&Value::Null);
+    let mut data = without_the_note("state");
     data["timed_out"] = json!(true);
     data["page"]["title"] = json!("www.xiaohongshu.com");
     data["page"]["load_error"] = json!("ERR_TIMED_OUT");
@@ -259,10 +326,10 @@ fn the_access_token_appears_only_in_the_access_url_of_a_success() {
 
 #[test]
 fn a_failure_that_quotes_the_access_token_masks_it() {
-    let mut unavailable = note_data(&Value::Null);
+    let mut unavailable = without_the_note("note");
     unavailable["page"]["error_code"] = json!("300017");
     unavailable["page"]["notice"] = json!(format!("访问链接异常 xsec_token {TOKEN}"));
-    let mut redirected = note_data(&Value::Null);
+    let mut redirected = without_the_note("note");
     redirected["timed_out"] = json!(true);
     redirected["page"]["url"] = json!(format!(
         "https://www.xiaohongshu.com/website-login/captcha?redirectPath=https%3A%2F%2Fwww.xiaohongshu.com%2Fexplore%2F{NOTE_ID}%3Fxsec_token%3D{TOKEN_BODY}%253D"
