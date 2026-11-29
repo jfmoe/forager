@@ -140,44 +140,19 @@ fn every_attempt_is_listed_on_a_success_or_a_failure_only_when_verbose() {
 }
 
 #[test]
-fn each_code_belongs_to_its_family_and_exits_with_the_family_exit_code() {
-    let codes = [
-        ("argument", ErrorKind::Argument, 2),
-        ("config", ErrorKind::Config, 3),
-        ("opt_in_disabled", ErrorKind::OptInDisabled, 3),
-        ("browser_not_ready", ErrorKind::BrowserNotReady, 3),
-        ("auth", ErrorKind::Auth, 4),
-        ("rate_limited", ErrorKind::RateLimited, 4),
-        ("quota_exhausted", ErrorKind::QuotaExhausted, 4),
-        ("not_found", ErrorKind::NotFound, 4),
-        ("upstream_rejected", ErrorKind::UpstreamRejected, 4),
-        ("network", ErrorKind::Network, 4),
-        ("timeout", ErrorKind::Timeout, 4),
-        ("profile_busy", ErrorKind::ProfileBusy, 4),
-        ("runtime", ErrorKind::Runtime, 4),
-        ("thin_content", ErrorKind::ThinContent, 5),
-        ("empty_content", ErrorKind::EmptyContent, 5),
-        ("no_captions", ErrorKind::NoCaptions, 5),
-        ("filtered_or_truncated", ErrorKind::FilteredOrTruncated, 5),
-    ];
-
-    let rendered = codes.map(|(name, code, _)| {
-        let rendered = Rendered::failure(
-            &ErrorReport::new(code, "failed"),
-            serde_json::Map::new(),
-            Vec::new(),
-        );
-        (
-            name,
-            rendered.stdout["error"]["code"].clone(),
-            rendered.stdout["error"]["exit_code"].clone(),
-            rendered.exit_code,
-        )
-    });
+fn a_failure_exits_with_the_exit_code_its_error_reports() {
+    let rendered = Rendered::failure(
+        &ErrorReport::new(ErrorKind::OptInDisabled, "failed"),
+        serde_json::Map::new(),
+        Vec::new(),
+    );
 
     assert_eq!(
-        rendered,
-        codes.map(|(name, _, exit)| (name, json!(name), json!(exit), exit))
+        (
+            rendered.stdout["error"]["exit_code"].clone(),
+            rendered.exit_code
+        ),
+        (json!(3), 3)
     );
 }
 

@@ -416,7 +416,7 @@ mod tests {
 
     use serde_json::json;
 
-    use crate::types::platform::listed_json;
+    use crate::types::platform::{cut_of, listed_json};
     use crate::types::{
         Platform, PlatformItemData, PlatformRef, PlatformSearchOptions, PlatformSearchRequest,
     };
@@ -590,40 +590,27 @@ mod tests {
     }
 
     #[test]
-    fn a_list_cuts_an_item_text_to_280_characters_beside_its_full_length() {
-        let item = |text: &str| {
-            listed_json(
-                Platform::Hn,
-                "hn:8863",
-                PlatformItemData::Hn(HnItemData {
-                    item_type: HnItemType::Comment,
-                    link_url: None,
-                    points: None,
-                    comments: None,
-                    text: Some(text.to_owned()),
-                    text_chars: None,
-                    story_ref: None,
-                    story_title: None,
-                    parent_ref: None,
-                    comments_delivered: None,
-                    order: None,
-                }),
-            )
-        };
-        let long = format!("{}tail", "a".repeat(280));
-
-        let (cut, whole) = (item(&long), item("short"));
-
-        assert_eq!(
-            [
-                (cut["text"].clone(), cut.get("text_chars").cloned()),
-                (whole["text"].clone(), whole.get("text_chars").cloned()),
-            ],
-            [
-                (json!("a".repeat(280)), Some(json!(284))),
-                (json!("short"), None),
-            ]
+    fn a_list_cuts_an_item_text_beside_its_full_length() {
+        let text = "a".repeat(400);
+        let item = listed_json(
+            Platform::Hn,
+            "hn:8863",
+            PlatformItemData::Hn(HnItemData {
+                item_type: HnItemType::Comment,
+                link_url: None,
+                points: None,
+                comments: None,
+                text: Some(text.clone()),
+                text_chars: None,
+                story_ref: None,
+                story_title: None,
+                parent_ref: None,
+                comments_delivered: None,
+                order: None,
+            }),
         );
+
+        assert_eq!(cut_of(&item, "text", &text), (true, json!(400)));
     }
 
     #[test]

@@ -114,6 +114,14 @@ pub(crate) fn payload(output: &Output) -> serde_json::Value {
     })
 }
 
+/// The message of the failure a run printed, or nothing when it succeeded.
+pub(crate) fn failure_message(output: &Output) -> String {
+    payload(output)["error"]["message"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned()
+}
+
 pub(crate) fn stderr(output: &Output) -> String {
     String::from_utf8_lossy(&output.stderr).into_owned()
 }

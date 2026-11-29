@@ -900,6 +900,17 @@ impl PlatformContent {
 }
 
 #[cfg(test)]
+/// Whether `item`'s `field` is a cut of `full`, a non-empty prefix shorter than it, and the
+/// full length reported beside it in `<field>_chars`.
+pub(crate) fn cut_of(item: &Value, field: &str, full: &str) -> (bool, Value) {
+    let cut = item[field].as_str().unwrap_or_default();
+    (
+        !cut.is_empty() && cut.len() < full.len() && full.starts_with(cut),
+        item[format!("{field}_chars")].clone(),
+    )
+}
+
+#[cfg(test)]
 /// The JSON of the `reference` item with `data` as a one-item list page carries it, with the
 /// page's fields beside it.
 pub(crate) fn listed_json(platform: Platform, reference: &str, data: PlatformItemData) -> Value {
