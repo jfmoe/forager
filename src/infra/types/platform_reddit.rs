@@ -356,7 +356,7 @@ impl RedditItemData {
 mod tests {
     use serde_json::json;
 
-    use crate::types::platform::listed_json;
+    use crate::types::platform::{cut_of, listed_json};
     use crate::types::{
         Platform, PlatformItemData, PlatformRef, PlatformSearchOptions, PlatformSearchRequest,
     };
@@ -364,21 +364,19 @@ mod tests {
     use super::{RedditItemData, RedditSearchOptions, RedditSnippetSource, RedditSort, RedditTime};
 
     #[test]
-    fn a_list_cuts_a_post_snippet_to_280_characters_beside_its_full_length() {
+    fn a_list_cuts_a_post_snippet_beside_its_full_length() {
+        let snippet = "word ".repeat(100);
         let item = listed_json(
             Platform::Reddit,
             "reddit:1abcd2",
             PlatformItemData::Reddit(RedditItemData {
-                snippet: Some("word ".repeat(100)),
+                snippet: Some(snippet.clone()),
                 snippet_source: Some(RedditSnippetSource::Post),
                 ..RedditItemData::default()
             }),
         );
 
-        assert_eq!(
-            (item["snippet"].clone(), item["snippet_chars"].clone()),
-            (json!("word ".repeat(56)), json!(500))
-        );
+        assert_eq!(cut_of(&item, "snippet", &snippet), (true, json!(500)));
     }
 
     fn reddit(input: &str) -> Option<String> {

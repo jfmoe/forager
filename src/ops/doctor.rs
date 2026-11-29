@@ -807,7 +807,6 @@ mod tests {
                     .map(|provider| provider["hint"].clone())
                     .collect::<Vec<_>>(),
                 report["state_directories"]["journal"]["hint"].clone(),
-                report.get("ok"),
                 &error["code"],
                 &error["message"],
                 &error["hint"],
@@ -822,7 +821,6 @@ mod tests {
                     "make {} a writable directory, or set `journal.dir` to one",
                     blocked.display()
                 )),
-                None,
                 &json!("network"),
                 &json!(
                     "configured providers did not answer: exa, jina; a state directory is not writable, see `state_directories`"

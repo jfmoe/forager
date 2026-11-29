@@ -686,13 +686,14 @@ fn deliver(
 
 #[cfg(test)]
 mod tests {
-    use serde_json::json;
+    use serde_json::{Value, json};
 
     use super::{deliver, parse_date};
     use crate::delivery::Destination;
     use crate::types::{
         AttemptErrorKind, Body, ContentDepth, HnItemData, HnItemType, Platform, PlatformContent,
         PlatformFetchResult, PlatformItem, PlatformItemData, PlatformRef, RedditItemData, Thread,
+        cut_of,
     };
 
     fn a_thread_with_its_full_text() -> PlatformFetchResult {
@@ -769,8 +770,8 @@ mod tests {
                 .expect("a doc");
             let file = std::fs::read_to_string(doc.path).expect("the doc");
             (
-                item["text"].as_str().map(str::len),
-                item.get("text_chars").cloned(),
+                cut_of(&item, "text", &text),
+                item["text"] == text,
                 file.contains(&text),
             )
         };
@@ -810,17 +811,13 @@ mod tests {
             ),
         ];
 
-        let cut = outcomes[0].0.expect("a text");
         assert_eq!(
-            (cut < text.len(), outcomes),
-            (
-                true,
-                [
-                    (Some(cut), Some(json!(404)), true),
-                    (Some(cut), Some(json!(404)), true),
-                    (Some(404), None, false),
-                ]
-            )
+            outcomes,
+            [
+                ((true, json!(404)), false, true),
+                ((true, json!(404)), false, true),
+                ((false, Value::Null), true, false),
+            ]
         );
     }
 

@@ -2,9 +2,7 @@ use std::fs;
 use std::path::Path;
 use std::process::Output;
 
-use serde_json::Value;
-
-use crate::support::{forager_command, run_command, stderr};
+use crate::support::{failure_message, forager_command, payload, run_command, stderr};
 
 #[test]
 fn config_path_does_not_load_the_configuration_file() {
@@ -83,7 +81,7 @@ fn config_path_reports_an_unavailable_default_directory() {
     assert_eq!(
         (
             output.status.code(),
-            config_failure(&output).contains("FORAGER_CONFIG_DIR")
+            failure_message(&output).contains("FORAGER_CONFIG_DIR")
         ),
         (Some(3), true),
         "stderr: {}",
@@ -108,7 +106,7 @@ fn config_path_reports_an_unwritable_default_directory() {
     assert_eq!(
         (
             output.status.code(),
-            config_failure(&output).contains("FORAGER_CONFIG_DIR")
+            failure_message(&output).contains("FORAGER_CONFIG_DIR")
         ),
         (Some(3), true),
         "stderr: {}",
@@ -118,18 +116,7 @@ fn config_path_reports_an_unwritable_default_directory() {
 
 /// The path `config path` printed in its result.
 fn reported_path(output: &Output) -> Option<String> {
-    let payload: Value = serde_json::from_slice(&output.stdout).expect("parse JSON stdout");
-    payload["path"].as_str().map(ToOwned::to_owned)
-}
-
-/// The message of the configuration failure `config path` printed.
-fn config_failure(output: &Output) -> String {
-    let payload: Value = serde_json::from_slice(&output.stdout).expect("parse JSON stdout");
-    assert_eq!(payload["error"]["code"], "config", "{payload}");
-    payload["error"]["message"]
-        .as_str()
-        .unwrap_or_default()
-        .to_owned()
+    payload(output)["path"].as_str().map(ToOwned::to_owned)
 }
 
 fn run(variables: &[(&str, &Path)]) -> Output {

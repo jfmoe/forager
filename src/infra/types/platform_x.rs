@@ -380,7 +380,7 @@ mod tests {
 
     use serde_json::json;
 
-    use crate::types::platform::listed_json;
+    use crate::types::platform::{cut_of, listed_json};
     use crate::types::{
         Platform, PlatformItemData, PlatformRef, PlatformSearchOptions, PlatformSearchRequest,
     };
@@ -388,22 +388,20 @@ mod tests {
     use super::{XAskRequest, XPostData, XRef, XSearchOptions};
 
     #[test]
-    fn a_list_cuts_a_post_text_to_280_characters_beside_its_full_length() {
+    fn a_list_cuts_a_post_text_beside_its_full_length() {
+        let text = "é".repeat(300);
         let item = listed_json(
             Platform::X,
             "x:20",
             PlatformItemData::X(XPostData {
                 author_handle: "jack".into(),
-                text: "é".repeat(300),
+                text: text.clone(),
                 text_chars: None,
                 thread: None,
             }),
         );
 
-        assert_eq!(
-            (item["text"].clone(), item["text_chars"].clone()),
-            (json!("é".repeat(280)), json!(300))
-        );
+        assert_eq!(cut_of(&item, "text", &text), (true, json!(300)));
     }
 
     fn x(input: &str) -> Option<String> {

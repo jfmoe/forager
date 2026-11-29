@@ -1,6 +1,6 @@
 use serde_json::{Value, json};
 
-use crate::support::{RunEnvironment, record_files, stderr};
+use crate::support::{RunEnvironment, payload, record_files, stderr};
 
 #[test]
 fn a_configuration_failure_is_one_stdout_object_that_exits_three_without_a_journal() {
@@ -65,7 +65,7 @@ fn a_cross_field_argument_failure_is_one_stdout_object_that_exits_two() {
         "--to",
         "2026-10-22",
     ]);
-    let payload: Value = serde_json::from_slice(&output.stdout).expect("parse JSON stdout");
+    let payload: Value = payload(&output);
 
     assert_eq!(
         (

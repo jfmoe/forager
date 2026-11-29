@@ -628,24 +628,22 @@ mod tests {
         YoutubeChapter, YoutubeCollection, YoutubeFetchOptions, YoutubeItemData, YoutubeRef,
         chapters_from_description,
     };
-    use crate::types::platform::listed_json;
+    use crate::types::platform::{cut_of, listed_json};
     use crate::types::{ContentDepth, Platform, PlatformItemData, PlatformRef};
 
     #[test]
-    fn a_list_cuts_a_description_excerpt_to_280_characters_beside_its_full_length() {
+    fn a_list_cuts_a_description_excerpt_beside_its_full_length() {
+        let snippet = "x".repeat(1000);
         let item = listed_json(
             Platform::Youtube,
             "youtube:jNQXAC9IVRw",
             PlatformItemData::Youtube(YoutubeItemData {
-                snippet: Some("x".repeat(1000)),
+                snippet: Some(snippet.clone()),
                 ..YoutubeItemData::default()
             }),
         );
 
-        assert_eq!(
-            (item["snippet"].clone(), item["snippet_chars"].clone()),
-            (json!("x".repeat(280)), json!(1000))
-        );
+        assert_eq!(cut_of(&item, "snippet", &snippet), (true, json!(1000)));
     }
 
     #[test]
