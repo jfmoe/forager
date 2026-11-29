@@ -1,10 +1,10 @@
-//! Crossref bodies derived from the stored samples in `tests/samples/ssrn_crossref/`, shared by
-//! the command contract tests and, through the crate root, the in-crate tests. A variant changes
-//! only what its test is about, so every other field stays as the sample has it.
+//! Crossref bodies derived from the stored samples in `tests/samples/ssrn_crossref/`, for the
+//! in-crate tests. A variant changes only what its test is about, so every other field stays as
+//! the sample has it.
 
 use serde_json::{Value, json};
 
-use super::samples::{sample_json, with};
+use crate::samples::{sample_json, with};
 
 /// The stored `work` body of `ssrn:2042750`, with `fields` set on its record.
 pub(crate) fn work_with(fields: &Value) -> Value {

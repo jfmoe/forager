@@ -82,7 +82,7 @@ mod search_fanout;
 #[path = "infra/secure_fs.rs"]
 mod secure_fs;
 #[cfg(test)]
-#[path = "../tests/support/ssrn_crossref_samples.rs"]
+#[path = "capabilities/ssrn_crossref_samples.rs"]
 mod ssrn_crossref_samples;
 #[path = "infra/state_file.rs"]
 mod state_file;

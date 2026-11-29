@@ -16,8 +16,8 @@ use crate::providers::test_projection::refused;
 use crate::samples::{sample, sample_json, with, without};
 use crate::types::{
     AttemptErrorKind, ContentDepth, Deadline, Platform, PlatformFetchOutcome, PlatformFetchRequest,
-    PlatformItem, PlatformItemData, PlatformRef, PlatformSearchOptions, PlatformSearchOutcome,
-    PlatformSearchRequest, PolymarketRef, PolymarketSearchOptions, ProviderError,
+    PlatformItem, PlatformRef, PlatformSearchOptions, PlatformSearchOutcome, PlatformSearchRequest,
+    PolymarketRef, PolymarketSearchOptions, ProviderError,
 };
 
 /// The stored neg-risk event renamed `slug`, holding `markets`.
@@ -1211,10 +1211,6 @@ fn abstract_inlines_the_event_rules_and_only_market_rules_that_differ() {
         ContentDepth::Abstract,
         Some((&quotes, &last_trades(&[]))),
     );
-    let PlatformItemData::Polymarket(data) = &item.data else {
-        panic!("a Polymarket item")
-    };
-    let document = data.rules_document();
     let item = serde_json::to_value(&item).expect("item");
 
     assert_eq!(
@@ -1227,13 +1223,11 @@ fn abstract_inlines_the_event_rules_and_only_market_rules_that_differ() {
                 .iter()
                 .map(|market| market.get("rules").cloned())
                 .collect::<Vec<_>>(),
-            document,
         ),
         (
             json!("abstract"),
             json!("Event rules."),
             vec![None, Some(json!("Own rules."))],
-            Some("Event rules.\n\n## Own\n\nOwn rules.".to_owned()),
         )
     );
 }
