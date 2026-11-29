@@ -48,8 +48,8 @@ checked or marked as relayed.
   root is checked to be the requested post; replies are not, so treat them with more caution.
 - An `ask` returns `answer`, `sources` and `relayed: true`; a cited post has a `ref`, a profile
   or other page has none. An answer without sources is unverified.
-- A verbatim `forager fetch` of x.com may fail while Jina refuses anonymous access to x.com for a
-  while; its entry in `causes` names the unblock time. A configured Jina key is more reliable.
+- A verbatim `forager fetch` of x.com may fail while Jina refuses anonymous access to x.com; its
+  entry in `causes` names the unblock time. A configured Jina key is more reliable.
 
 ## Failures
 
