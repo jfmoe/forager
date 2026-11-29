@@ -192,6 +192,11 @@ impl RunEnvironment {
         }
     }
 
+    /// The home directory the binary runs with.
+    pub(crate) fn home(&self) -> &Path {
+        self.root.path()
+    }
+
     pub(crate) fn run(&self, arguments: &[&str]) -> Output {
         self.run_with_env(arguments, &[])
     }

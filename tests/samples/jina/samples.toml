@@ -25,3 +25,10 @@ shape = "error answer of the Reader, HTTP 422, for a target whose domain does no
 origin = "captured"
 observed = 2026-11-29
 obtained = "a read of https://nonexistent.invalid/ with forager's request headers and a real key"
+
+[[sample]]
+file = "read-mdbook.json"
+shape = "Reader JSON answer for an mdBook chapter: under `data.content` the book's keyboard help and link-only lines, then section headings whose whole title is a link to its own anchor, some with inline code, and fenced Rust code"
+origin = "captured"
+observed = 2026-11-29
+obtained = "a read of https://doc.rust-lang.org/book/ch04-01-what-is-ownership.html with forager's request headers and a real key, trimmed to the first 90 lines of the Markdown, then each later heading with the first line after it, and to the fields forager reads"

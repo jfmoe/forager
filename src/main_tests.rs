@@ -1,7 +1,7 @@
 use forager::app::{AppError, CommandOutput, Presentation, ProviderError, SearchFailure};
 use forager::types::{
-    AttemptDisposition, AttemptErrorKind, AttemptTarget, Capability, CapabilityGap, ErrorKind,
-    ErrorReport, FetchOutcome, JournalOutcome, OptInRefusal, Platform, ProviderAttempt,
+    AttemptDisposition, AttemptErrorKind, AttemptTarget, Capability, CapabilityGap, DeliveredDoc,
+    ErrorKind, ErrorReport, FetchResult, JournalOutcome, OptInRefusal, Platform, ProviderAttempt,
     SearchCandidate, SearchOutcome, Source,
 };
 use serde_json::{Value, json};
@@ -36,13 +36,20 @@ fn attempt(provider: &'static str, kind: AttemptErrorKind) -> ProviderAttempt {
     }
 }
 
-fn fetched(diagnostic: Option<&str>) -> FetchOutcome {
-    FetchOutcome {
+fn fetched(diagnostic: Option<&str>) -> FetchResult {
+    FetchResult {
         provider: "jina",
         url: "https://example.test/page".into(),
         title: None,
         final_url: None,
-        content: "body".into(),
+        doc: DeliveredDoc {
+            path: "/cache/example.test-page-0a1b2c.md".into(),
+            chars: 4,
+            lines: 1,
+            lead: Some("body".into()),
+            outline: Vec::new(),
+            outline_total: None,
+        },
         attempts: vec![attempt("firecrawl", AttemptErrorKind::Network)],
         diagnostic: diagnostic.map(Into::into),
     }
@@ -57,7 +64,7 @@ fn fetch_failure(kind: AttemptErrorKind) -> ProviderError {
     }
 }
 
-fn fetch(result: Result<FetchOutcome, ProviderError>, verbose: bool) -> Rendered {
+fn fetch(result: Result<FetchResult, ProviderError>, verbose: bool) -> Rendered {
     render(CommandOutput::Fetch {
         result,
         host: None,
@@ -77,7 +84,12 @@ fn a_success_is_ok_with_the_command_fields_and_exits_zero() {
                 "ok": true,
                 "provider": "jina",
                 "url": "https://example.test/page",
-                "content": "body",
+                "doc": {
+                    "path": "/cache/example.test-page-0a1b2c.md",
+                    "chars": 4,
+                    "lines": 1,
+                    "lead": "body"
+                },
             })
         )
     );

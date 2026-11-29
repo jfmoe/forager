@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use serde_json::{Value, json};
 
-use super::{Detail, Observed, Rule, violation};
+use super::{Detail, Observed, Rule, delivered_file, violation};
 use crate::catalog::{Field, LiveContract, SampleRule};
 use crate::live::declared;
 
@@ -497,5 +497,31 @@ fn a_runtime_class_attempt_fails_a_contract_the_output_otherwise_meets() {
                 observed: Some(Observed::String { length: 7 }),
             })
         )
+    );
+}
+
+#[test]
+fn a_delivered_document_must_name_a_file_that_holds_its_characters() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let file = directory.path().join("page.md");
+    std::fs::write(&file, "长文\n").expect("a file");
+    let output = |path: &std::path::Path, chars: u64| json!({"ok": true, "doc": {"path": path.display().to_string(), "chars": chars, "lines": 1}});
+
+    let judged = [
+        output(&file, 3),
+        output(&file, 9),
+        output(&directory.path().join("missing.md"), 3),
+        json!({"ok": true, "items": []}),
+    ]
+    .map(|payload| delivered_file(&payload).map(|detail| (detail.rule, detail.path)));
+
+    assert_eq!(
+        judged,
+        [
+            None,
+            Some((Rule::DeliveredFile, Some("doc.path"))),
+            Some((Rule::DeliveredFile, Some("doc.path"))),
+            None
+        ]
     );
 }

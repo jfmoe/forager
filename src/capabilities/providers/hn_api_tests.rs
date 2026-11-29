@@ -177,9 +177,20 @@ fn ranked(outcome: &HnStoriesOutcome) -> Vec<(usize, String, Option<String>)> {
 
 const HEADER: &str = "# My YC app: Dropbox - Throw away your USB drive\n\n- Ref: `hn:8863` <https://news.ycombinator.com/item?id=8863>\n- Link: <http://www.getdropbox.com/u/2/screencast.html>\n- Author: dhouston\n";
 
-/// One comment of the discussion file at `depth`, posted `id` seconds after the story.
+/// Top-level comment `number` of the discussion file, posted `id` seconds after the story, as
+/// its section.
+fn section(number: usize, author: &str, id: u64, replies: usize, text: &str) -> String {
+    format!(
+        "\n### [{number}] {author} · 2007-04-04T19:16:{}Z · hn:{id} · {replies} {}\n\n{text}\n",
+        40 + id,
+        if replies == 1 { "reply" } else { "replies" }
+    )
+}
+
+/// One reply of the discussion file at `depth` below the top level, posted `id` seconds after
+/// the story.
 fn comment(depth: usize, author: &str, id: u64, text: &str) -> String {
-    let indent = "  ".repeat(depth);
+    let indent = "  ".repeat(depth - 1);
     let lines = text
         .lines()
         .map(|line| {
@@ -467,12 +478,12 @@ fn a_discussion_ranks_top_level_comments_by_firebase_and_replies_by_time() {
                 format!(
                     "{HEADER}- Points: 104\n- Comments: 71\n- Published: 2007-04-04T19:16:40Z\n\n## Comments\n"
                 ),
-                comment(0, "carol", 12, "Third"),
-                comment(0, "alice", 10, "First\n\nSecond"),
+                section(1, "carol", 12, 0, "Third"),
+                section(2, "alice", 10, 3, "First\n\nSecond"),
                 comment(1, "dave", 13, "reply b"),
                 comment(2, "frank", 14, "deep"),
                 comment(1, "erin", 15, "reply c"),
-                comment(0, "bob", 11, "Second top"),
+                section(3, "bob", 11, 0, "Second top"),
             ]
             .concat()
         )
@@ -521,12 +532,12 @@ fn without_the_firebase_rank_every_comment_is_in_time_order() {
                 format!(
                     "{HEADER}- Points: 100\n- Comments: 6\n- Published: 2007-04-04T19:16:40Z\n\n## Comments\n"
                 ),
-                comment(0, "alice", 10, "First\n\nSecond"),
+                section(1, "alice", 10, 3, "First\n\nSecond"),
                 comment(1, "dave", 13, "reply b"),
                 comment(2, "frank", 14, "deep"),
                 comment(1, "erin", 15, "reply c"),
-                comment(0, "bob", 11, "Second top"),
-                comment(0, "carol", 12, "Third"),
+                section(2, "bob", 11, 0, "Second top"),
+                section(3, "carol", 12, 0, "Third"),
             ]
             .concat()
             .as_str(),
@@ -570,7 +581,7 @@ fn a_comment_thread_names_its_story_from_firebase() {
             ],
             [
                 "# Comment by brett\n\n- Ref: `hn:8952` <https://news.ycombinator.com/item?id=8952>\n- Story: My YC app: Dropbox - Throw away your USB drive `hn:8863`\n- Author: brett\n- Published: 2007-04-04T19:17:32Z\n\nRoot *comment*\n\n## Comments\n",
-                "\n- **erin** · 2007-04-04T21:46:40Z · `hn:9000`\n\n  reply\n",
+                "\n### [1] erin · 2007-04-04T21:46:40Z · hn:9000 · 0 replies\n\nreply\n",
             ]
             .concat()
             .as_str()

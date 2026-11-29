@@ -53,10 +53,10 @@ pub(in crate::app) struct RedditFetchArgs {
     /// or the post's own text.
     #[arg(long, value_enum, default_value_t = RedditDepthArg::Thread)]
     depth: RedditDepthArg,
-    /// Directory for the discussion or full-text Markdown file; defaults to a new directory
-    /// under the system temporary directory.
+    /// Directory for the discussion or full-text Markdown file, which forager never cleans; by
+    /// default a private cache directory whose files are removed after a week.
     #[arg(long, value_name = "DIR")]
-    content_dir: Option<PathBuf>,
+    out_dir: Option<PathBuf>,
     #[command(flatten)]
     common: PlatformCommonArgs,
 }
@@ -169,11 +169,11 @@ fn reddit_fetch(arguments: RedditFetchArgs) -> Result<CommandOutput, AppError> {
     let RedditFetchArgs {
         reference,
         depth,
-        content_dir,
+        out_dir,
         common,
     } = arguments;
     let reference = PlatformRef::parse(Platform::Reddit, &reference)
         .map_err(|error| AppError::Argument(error.to_string()))?;
     let request = PlatformFetchRequest::new(reference, depth.into());
-    fetch(Platform::Reddit, request, content_dir, &common)
+    fetch(Platform::Reddit, request, out_dir, &common)
 }

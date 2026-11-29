@@ -1,3 +1,6 @@
+use std::fs;
+use std::path::Path;
+
 use serde_json::Value;
 
 use crate::support::samples::sample_json;
@@ -240,7 +243,7 @@ fn jina_only(url: &str) -> String {
 }
 
 #[test]
-fn a_fetched_body_prints_as_one_success_object_without_its_attempts() {
+fn a_fetched_page_is_written_to_the_private_cache_and_reported_as_its_document() {
     let content = article();
     let jina = Fixture::start_sequence(vec![jina(&content)]);
     let environment = RunEnvironment::new(&jina_only(&jina.url));
@@ -248,20 +251,56 @@ fn a_fetched_body_prints_as_one_success_object_without_its_attempts() {
     let output = environment.run(&["fetch", "https://example.test/article"]);
     jina.finish();
     let payload = payload(&output);
+    let path = Path::new(payload["doc"]["path"].as_str().expect("a delivered file"));
 
     assert_eq!(
         (
             output.status.code(),
             object_keys(&payload),
-            &payload["ok"],
-            &payload["content"]
+            &payload["doc"]["chars"],
+            path.parent(),
+            path.file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name.starts_with("example.test-article-")),
+            fs::read_to_string(path).ok(),
         ),
         (
             Some(0),
-            vec!["content", "ok", "provider", "url"],
-            &Value::Bool(true),
-            &Value::String(content)
+            vec!["doc", "ok", "provider", "url"],
+            &Value::from(content.chars().count()),
+            Some(environment.home().join(".cache/forager/docs").as_path()),
+            true,
+            Some(content),
         ),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+#[test]
+fn a_fetch_writes_into_the_out_dir_it_names() {
+    let content = article();
+    let jina = Fixture::start_sequence(vec![jina(&content)]);
+    let environment = RunEnvironment::new(&jina_only(&jina.url));
+    let out_dir = environment.home().join("clips");
+
+    let output = environment.run(&[
+        "fetch",
+        "https://example.test/article",
+        "--out-dir",
+        out_dir.to_str().expect("a UTF-8 path"),
+    ]);
+    jina.finish();
+    let payload = payload(&output);
+    let path = Path::new(payload["doc"]["path"].as_str().expect("a delivered file"));
+
+    assert_eq!(
+        (
+            output.status.code(),
+            path.parent(),
+            fs::read_to_string(path).ok()
+        ),
+        (Some(0), Some(out_dir.as_path()), Some(content)),
         "stderr: {}",
         String::from_utf8_lossy(&output.stderr)
     );

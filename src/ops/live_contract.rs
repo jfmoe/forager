@@ -129,6 +129,23 @@ pub(super) fn violation(contract: &LiveContract, payload: &Value) -> Option<Deta
         })
 }
 
+/// A delivered document must name a file that holds as many characters as it reports, so a
+/// check proves the file, not only the fields that describe it. Output without a `doc` passes.
+pub(super) fn delivered_file(payload: &Value) -> Option<Detail> {
+    const PATH: &str = "doc.path";
+    let doc = payload.get("doc")?;
+    let held = doc["path"]
+        .as_str()
+        .and_then(|path| std::fs::read_to_string(path).ok())
+        .map(|text| text.chars().count() as u64);
+    (held.is_none() || held != doc["chars"].as_u64()).then_some(Detail {
+        rule: Rule::DeliveredFile,
+        path: Some(PATH),
+        at: None,
+        observed: None,
+    })
+}
+
 /// A runtime-class attempt means a route answered something it could not classify, even when
 /// another route then succeeded.
 fn runtime_attempt(payload: &Value) -> Option<Detail> {

@@ -142,8 +142,8 @@ pub(crate) enum LiveArgument {
     Text(&'static str),
     /// The check's time limit in whole seconds.
     Timeout,
-    /// A temporary directory that the command writes into and the run removes.
-    ContentDir,
+    /// A temporary directory that the command delivers its file into and the run removes.
+    OutDir,
     /// What the check reads from the output of the check it depends on.
     Input(LiveInput),
 }

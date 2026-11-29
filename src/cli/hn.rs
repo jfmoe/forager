@@ -84,10 +84,10 @@ pub(in crate::app) struct HnFetchArgs {
     /// counts; `full_text` reads the page a story links to, or the item's own text.
     #[arg(long, value_enum, default_value_t = HnDepthArg::Thread)]
     depth: HnDepthArg,
-    /// Directory for the discussion or full-text Markdown file; defaults to a new directory
-    /// under the system temporary directory.
+    /// Directory for the discussion or full-text Markdown file, which forager never cleans; by
+    /// default a private cache directory whose files are removed after a week.
     #[arg(long, value_name = "DIR")]
-    content_dir: Option<PathBuf>,
+    out_dir: Option<PathBuf>,
     #[command(flatten)]
     common: PlatformCommonArgs,
 }
@@ -263,10 +263,10 @@ fn hn_search_input(
 fn hn_fetch(arguments: HnFetchArgs) -> Result<CommandOutput, AppError> {
     let ContentInput {
         request,
-        content_dir,
+        out_dir,
         common,
     } = hn_fetch_input(arguments)?;
-    fetch(Platform::Hn, request, content_dir, &common)
+    fetch(Platform::Hn, request, out_dir, &common)
 }
 
 /// Reads the item ref before any request.
@@ -274,7 +274,7 @@ fn hn_fetch_input(arguments: HnFetchArgs) -> Result<ContentInput<PlatformFetchRe
     let HnFetchArgs {
         reference,
         depth,
-        content_dir,
+        out_dir,
         common,
     } = arguments;
     let reference = PlatformRef::parse(Platform::Hn, &reference)
@@ -282,7 +282,7 @@ fn hn_fetch_input(arguments: HnFetchArgs) -> Result<ContentInput<PlatformFetchRe
     let request = PlatformFetchRequest::new(reference, depth.into());
     Ok(ContentInput {
         request,
-        content_dir,
+        out_dir,
         common,
     })
 }

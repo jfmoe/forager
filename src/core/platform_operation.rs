@@ -533,11 +533,7 @@ fn transcribed(
         data.chapters = None;
         data.transcript = Some(outcome.transcript.info());
     }
-    let content = PlatformContent::new(
-        item.url.clone(),
-        route.name(),
-        Body::Transcript(outcome.transcript),
-    );
+    let content = PlatformContent::native(Body::Transcript(outcome.transcript));
     PlatformTranscribeResult {
         fetched: PlatformFetchResult {
             platform: Platform::Youtube,

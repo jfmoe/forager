@@ -323,8 +323,9 @@ Capability, although its body step can reuse Web Fetch. The platform route first
 metadata and settles the actual version; a full-text depth then retrieves the body from the source
 the route declares: a list of URLs, tried in turn through one Web Fetch chain, or a platform-native
 body that the route read and checked itself within the same attempt (Native, such as a Xiaohongshu
-note), which skips Web Fetch (ADR-0022). The full text is written to a local file, and the result
-refers to it only by path.
+note), which skips Web Fetch (ADR-0022). At the depths that read a body, such as a full text or a
+discussion, the body is written to a local file, and the result describes the file instead of
+carrying the body (ADR-0040).
 _Avoid_: web fetch, platform download
 
 **Content Depth**:

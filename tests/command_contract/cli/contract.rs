@@ -139,7 +139,7 @@ fn arxiv_fetch_help_lists_every_option_and_value() {
         "--depth <DEPTH>",
         "[default: full_text]",
         "[possible values: full_text, abstract]",
-        "--content-dir <DIR>",
+        "--out-dir <DIR>",
         "--timeout <TIMEOUT>",
         "--verbose",
     ] {

@@ -117,7 +117,7 @@ fn a_full_text_url_whose_body_is_too_thin_gives_way_to_the_next() {
         ),
         (
             vec![HTML.to_owned(), PDF.to_owned()],
-            PDF.to_owned(),
+            Some(PDF.to_owned()),
             Body::Markdown(paper("PDF"))
         )
     );
@@ -170,7 +170,7 @@ fn each_full_text_url_runs_the_global_web_fetch_order() {
         ),
         (
             Some("GET /https://arxiv.org/html/2401.01234v2 HTTP/1.1"),
-            Some(("jina", Body::Markdown(paper("Jina")))),
+            Some((Some("jina"), Body::Markdown(paper("Jina")))),
         )
     );
 }
@@ -313,7 +313,7 @@ mod youtube_web {
         assert_eq!(
             (
                 result.provider,
-                content.url.as_str(),
+                content.url,
                 content.provider,
                 result
                     .attempts
@@ -324,8 +324,8 @@ mod youtube_web {
             ),
             (
                 "youtube_web",
-                "https://www.youtube.com/watch?v=jNQXAC9IVRw",
-                "youtube_web",
+                None,
+                None,
                 vec![
                     ("youtube_api", AttemptDisposition::Skipped),
                     ("youtube_web", AttemptDisposition::Succeeded),

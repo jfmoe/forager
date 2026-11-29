@@ -37,13 +37,11 @@ enabled = false
         (
             output.status.code(),
             &payload["provider"],
-            payload["content"].as_str(),
+            payload["doc"]["path"]
+                .as_str()
+                .and_then(|path| std::fs::read_to_string(path).ok()),
         ),
-        (
-            Some(0),
-            &Value::String("firecrawl".into()),
-            Some(content.as_str())
-        ),
+        (Some(0), &Value::String("firecrawl".into()), Some(content)),
         "stderr: {}",
         String::from_utf8_lossy(&output.stderr)
     );

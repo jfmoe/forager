@@ -1,5 +1,5 @@
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use serde_json::json;
 
@@ -21,23 +21,11 @@ fn a_model_transcript_is_written_beside_the_metadata_with_its_model_and_usage() 
     let api = Fixture::start_sequence(vec![ok_json(&videos_page(&[zoo_video(CHAPTERED)]))]);
     let gemini = Fixture::start_sequence(vec![gemini_api::transcription()]);
     let environment = RunEnvironment::new(&gemini_api::config(&api.url, &gemini.url));
-    let content_dir = tempfile::tempdir().expect("content directory");
-    let content_path = content_dir
-        .path()
-        .join("youtube-jNQXAC9IVRw-transcribed.md");
 
-    let output = transcribe(
-        &environment,
-        &[
-            "youtube:jNQXAC9IVRw",
-            "--content-dir",
-            content_dir.path().to_str().expect("UTF-8 path"),
-        ],
-    );
+    let output = transcribe(&environment, &["youtube:jNQXAC9IVRw"]);
     let metadata_request = api.finish();
     let model_request = gemini.finish();
     let body = request_json(&model_request);
-    let document = fs::read_to_string(&content_path).unwrap_or_default();
 
     assert_eq!(
         (
@@ -68,6 +56,27 @@ fn a_model_transcript_is_written_beside_the_metadata_with_its_model_and_usage() 
         .as_object_mut()
         .and_then(|fields| fields.remove("warnings"))
         .unwrap_or_default();
+    let doc = printed
+        .as_object_mut()
+        .and_then(|fields| fields.remove("doc"))
+        .unwrap_or_default();
+    let path = Path::new(doc["path"].as_str().unwrap_or_default());
+    let document = fs::read_to_string(path).unwrap_or_default();
+    assert_eq!(
+        (
+            path.parent(),
+            path.file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name.starts_with("youtube-jNQXAC9IVRw-transcribed-")),
+            &doc["chars"],
+        ),
+        (
+            Some(environment.home().join(".cache/forager/docs").as_path()),
+            true,
+            &json!(document.chars().count()),
+        ),
+        "doc: {doc}"
+    );
     assert_eq!(
         printed,
         json!({
@@ -89,10 +98,6 @@ fn a_model_transcript_is_written_beside_the_metadata_with_its_model_and_usage() 
             "language": "en",
             "has_captions": true,
             "transcript": {"language": "en", "source": "model", "cues": 3},
-            "content_url": "https://www.youtube.com/watch?v=jNQXAC9IVRw",
-            "content_provider": "gemini_api",
-            "content_path": content_path.display().to_string(),
-            "content_len": document.chars().count(),
             "model": MODEL_VERSION,
             "usage": gemini_api::usage()
         })
@@ -112,58 +117,5 @@ fn a_model_transcript_is_written_beside_the_metadata_with_its_model_and_usage() 
                 .as_str()
                 .is_some_and(|warning| warning.contains("dropped 1 model transcript segment(s)")))),
         "warnings: {warnings}"
-    );
-}
-
-/// Runs a transcription whose system temporary directory is `temp`.
-fn transcribe_with_temp(
-    environment: &RunEnvironment,
-    arguments: &[&str],
-    temp: &Path,
-) -> std::process::Output {
-    let mut command = vec!["platform", "youtube", "transcribe"];
-    command.extend_from_slice(arguments);
-    let temp = temp.to_str().expect("UTF-8 path");
-    environment.run_with_env(&command, &[("TMPDIR", temp), ("TMP", temp), ("TEMP", temp)])
-}
-
-fn files_under(directory: &Path) -> Vec<PathBuf> {
-    let mut files = Vec::new();
-    for entry in fs::read_dir(directory).expect("read directory") {
-        let path = entry.expect("directory entry").path();
-        if path.is_dir() {
-            files.extend(files_under(&path));
-        } else {
-            files.push(path);
-        }
-    }
-    files
-}
-
-#[test]
-fn without_a_content_directory_the_transcript_is_written_under_the_system_temporary_directory() {
-    let api = Fixture::start_sequence(vec![ok_json(&videos_page(&[zoo_video(CHAPTERED)]))]);
-    let gemini = Fixture::start_sequence(vec![gemini_api::transcription()]);
-    let environment = RunEnvironment::new(&gemini_api::config(&api.url, &gemini.url));
-    let temp = tempfile::tempdir().expect("temporary directory");
-
-    let output = transcribe_with_temp(&environment, &["youtube:jNQXAC9IVRw"], temp.path());
-    api.finish();
-    gemini.finish();
-    let path = payload(&output)["content_path"]
-        .as_str()
-        .map(PathBuf::from)
-        .expect("content path");
-
-    assert_eq!(
-        (
-            output.status.code(),
-            path.starts_with(temp.path().join("forager-platform")),
-            path.ends_with("youtube-jNQXAC9IVRw-transcribed.md"),
-            files_under(temp.path()),
-        ),
-        (Some(0), true, true, vec![path.clone()]),
-        "stderr: {}",
-        stderr(&output)
     );
 }

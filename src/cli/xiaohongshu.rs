@@ -55,10 +55,10 @@ pub(in crate::app) struct XiaohongshuFetchArgs {
     /// fields.
     #[arg(long, value_enum, default_value_t = FetchDepthArg::FullText)]
     depth: FetchDepthArg,
-    /// Directory for the full-text Markdown file; defaults to a new directory under the system
-    /// temporary directory.
+    /// Directory for the full-text Markdown file, which forager never cleans; by
+    /// default a private cache directory whose files are removed after a week.
     #[arg(long, value_name = "DIR")]
-    content_dir: Option<PathBuf>,
+    out_dir: Option<PathBuf>,
     #[command(flatten)]
     common: PlatformCommonArgs,
 }
@@ -186,7 +186,7 @@ fn xiaohongshu_fetch(arguments: XiaohongshuFetchArgs) -> Result<CommandOutput, A
     let XiaohongshuFetchArgs {
         reference,
         depth,
-        content_dir,
+        out_dir,
         common,
     } = arguments;
     let (reference, token) =
@@ -196,7 +196,7 @@ fn xiaohongshu_fetch(arguments: XiaohongshuFetchArgs) -> Result<CommandOutput, A
         access: Some(token),
         ..PlatformFetchRequest::new(PlatformRef::Xiaohongshu(reference), depth.into())
     };
-    fetch(Platform::Xiaohongshu, request, content_dir, &common)
+    fetch(Platform::Xiaohongshu, request, out_dir, &common)
 }
 
 fn xiaohongshu_search(arguments: XiaohongshuSearchArgs) -> Result<CommandOutput, AppError> {

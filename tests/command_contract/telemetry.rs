@@ -197,10 +197,12 @@ fn a_record_that_cannot_be_written_leaves_the_output_and_exit_code_unchanged() {
     assert_eq!(
         (
             output.status.code(),
-            payload(&output)["content"].as_str(),
+            payload(&output)["doc"]["path"]
+                .as_str()
+                .and_then(|path| fs::read_to_string(path).ok()),
             stderr(&output)
         ),
-        (Some(0), Some(content.as_str()), String::new())
+        (Some(0), Some(content), String::new())
     );
 }
 

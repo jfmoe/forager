@@ -1,6 +1,5 @@
 //! The `forager platform <id> <op>` command group: one static argument tree per platform.
 
-use std::fs;
 use std::future::Future;
 use std::path::PathBuf;
 use std::time::Duration;
@@ -10,12 +9,11 @@ use clap::{Args, Subcommand, ValueEnum};
 use reqwest::Client;
 
 use super::dispatch::{
-    AppError, CommandOutput, NetworkDependencies, Presentation, invocation_temp_dir,
-    provider_attempt_log,
+    AppError, CommandOutput, NetworkDependencies, Presentation, destination, provider_attempt_log,
 };
 use crate::catalog::PlatformOperation;
 use crate::config::{ConfigError, PlatformRoutesRuntimeConfig, PlatformRuntimeConfig};
-use crate::delivery;
+use crate::delivery::{self, Destination};
 use crate::net::RetryPolicy;
 use crate::platform_chain::{self, PlatformPreflightError};
 use crate::platform_fetch;
@@ -168,10 +166,10 @@ pub(super) struct ArxivFetchArgs {
     /// `full_text` reads the paper body; `abstract` returns only metadata and the abstract.
     #[arg(long, value_enum, default_value_t = ArxivDepthArg::FullText)]
     depth: ArxivDepthArg,
-    /// Directory for the full-text Markdown file; defaults to a new directory under the system
-    /// temporary directory.
+    /// Directory for the full-text Markdown file, which forager never cleans; by
+    /// default a private cache directory whose files are removed after a week.
     #[arg(long, value_name = "DIR")]
-    content_dir: Option<PathBuf>,
+    out_dir: Option<PathBuf>,
     #[command(flatten)]
     common: PlatformCommonArgs,
 }
@@ -438,7 +436,7 @@ struct PlatformInput<R> {
 /// A [`PlatformInput`] whose content is written to a directory.
 struct ContentInput<R> {
     request: R,
-    content_dir: Option<PathBuf>,
+    out_dir: Option<PathBuf>,
     common: PlatformCommonArgs,
 }
 
@@ -589,13 +587,13 @@ fn arxiv_fetch(arguments: ArxivFetchArgs) -> Result<CommandOutput, AppError> {
     let ArxivFetchArgs {
         reference,
         depth,
-        content_dir,
+        out_dir,
         common,
     } = arguments;
     let reference = PlatformRef::parse(Platform::Arxiv, &reference)
         .map_err(|error| AppError::Argument(error.to_string()))?;
     let request = PlatformFetchRequest::new(reference, depth.into());
-    fetch(Platform::Arxiv, request, content_dir, &common)
+    fetch(Platform::Arxiv, request, out_dir, &common)
 }
 
 fn ssrn_fetch(arguments: SsrnFetchArgs) -> Result<CommandOutput, AppError> {
@@ -621,9 +619,10 @@ fn ssrn_fetch_input(
 fn fetch(
     platform: Platform,
     request: PlatformFetchRequest,
-    content_dir: Option<PathBuf>,
+    out_dir: Option<PathBuf>,
     common: &PlatformCommonArgs,
 ) -> Result<CommandOutput, AppError> {
+    let destination = destination(out_dir)?;
     let dependencies = NetworkDependencies::load()?;
     let plan = platform_fetch::plan_fetch(dependencies.platform(platform)?, request)
         .map_err(preflight_error)?;
@@ -641,8 +640,8 @@ fn fetch(
         Deadline::new(Duration::from_secs(common.timeout)),
     ));
     let result = result.and_then(|fetched| {
-        let file_name = content_file_name(&fetched.item.reference);
-        deliver(fetched, content_dir, &file_name)
+        let stem = fetched.item.reference.to_string();
+        deliver(fetched, &destination, &stem)
     });
     let attempt_log = provider_attempt_log(dependencies.config.log_level, &result, |fetched| {
         &fetched.attempts
@@ -656,49 +655,38 @@ fn fetch(
     })
 }
 
-/// Delivers a fetched full text by rendering it and writing it to the Markdown file
-/// `file_name` in `content_dir`, or in the invocation's temporary directory when none is given.
-/// A write failure is Runtime and never falls back to inline output.
+/// Delivers a fetched body, when the depth read one, to a file named after `stem` at
+/// `destination`. A write failure is Runtime and never falls back to inline output.
 fn deliver(
     mut fetched: PlatformFetchResult,
-    content_dir: Option<PathBuf>,
-    file_name: &str,
+    destination: &Destination,
+    stem: &str,
 ) -> Result<PlatformFetchResult, ProviderError> {
     let Some(content) = fetched.content.as_mut() else {
         return Ok(fetched);
     };
     let markdown = delivery::render(&fetched.item, &content.body);
-    let directory = content_dir.unwrap_or_else(|| invocation_temp_dir("forager-platform"));
-    let path = directory.join(file_name);
-    match fs::create_dir_all(&directory).and_then(|()| fs::write(&path, &markdown)) {
-        Ok(()) => {
-            content.path = Some(path.display().to_string());
-            content.len = markdown.chars().count();
+    match delivery::deliver(&markdown, stem, destination) {
+        Ok(doc) => {
+            content.doc = Some(doc);
             Ok(fetched)
         }
         Err(error) => Err(ProviderError {
             kind: AttemptErrorKind::Runtime,
-            message: format!("cannot write the full text to {}: {error}", path.display()),
+            message: error.to_string(),
             attempts: fetched.attempts,
             diagnostic: fetched.diagnostic,
         }),
     }
 }
 
-fn content_file_stem(reference: &PlatformRef) -> String {
-    reference.to_string().replace([':', '/'], "-")
-}
-
-fn content_file_name(reference: &PlatformRef) -> String {
-    format!("{}.md", content_file_stem(reference))
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{content_file_name, deliver, parse_date};
+    use super::{deliver, destination, parse_date};
+    use crate::delivery::Destination;
     use crate::types::{
-        AttemptErrorKind, Body, ContentDepth, HnItemData, HnItemType, Platform, PlatformContent,
-        PlatformFetchResult, PlatformItem, PlatformItemData, PlatformRef,
+        AttemptErrorKind, Body, ContentDepth, ErrorKind, HnItemData, HnItemType, Platform,
+        PlatformContent, PlatformFetchResult, PlatformItem, PlatformItemData, PlatformRef,
     };
 
     fn a_thread_with_its_full_text() -> PlatformFetchResult {
@@ -726,11 +714,9 @@ mod tests {
                     order: None,
                 }),
             },
-            content: Some(PlatformContent::new(
-                "https://news.ycombinator.com/item?id=8863".to_owned(),
-                "hn_api",
-                Body::Markdown("# A discussion".to_owned()),
-            )),
+            content: Some(PlatformContent::native(Body::Markdown(
+                "# A discussion".to_owned(),
+            ))),
             attempts: Vec::new(),
             diagnostic: None,
         }
@@ -739,19 +725,16 @@ mod tests {
     #[test]
     fn a_full_text_that_cannot_be_written_is_a_runtime_failure() {
         let blocker = tempfile::NamedTempFile::new().expect("a file where the directory should be");
-        let content_dir = blocker.path().join("threads");
+        let directory = blocker.path().join("docs");
 
         let error = deliver(
             a_thread_with_its_full_text(),
-            Some(content_dir.clone()),
-            "hn-8863.md",
+            &Destination::Default(directory.clone()),
+            "hn:8863",
         )
-        .expect_err("an unwritable content directory");
+        .expect_err("an unwritable default location");
 
-        let prefix = format!(
-            "cannot write the full text to {}: ",
-            content_dir.join("hn-8863.md").display()
-        );
+        let prefix = format!("cannot write the body to {}: ", directory.display());
         assert_eq!(
             (error.kind, error.message.starts_with(&prefix)),
             (AttemptErrorKind::Runtime, true),
@@ -761,12 +744,15 @@ mod tests {
     }
 
     #[test]
-    fn content_file_names_derive_from_the_versioned_ref() {
-        let names = ["arxiv:2401.01234v2", "arxiv:math/0309136v1"].map(|input| {
-            content_file_name(&PlatformRef::parse(Platform::Arxiv, input).expect("valid ref"))
-        });
+    fn an_out_dir_that_cannot_be_written_is_a_configuration_error_before_any_request() {
+        let blocker = tempfile::NamedTempFile::new().expect("a file where the directory should be");
 
-        assert_eq!(names, ["arxiv-2401.01234v2.md", "arxiv-math-0309136v1.md"]);
+        let refused = destination(Some(blocker.path().join("docs"))).map(|_| ());
+
+        assert!(
+            matches!(&refused, Err(error) if error.code() == ErrorKind::Config && error.exit_code() == 3),
+            "{refused:?}"
+        );
     }
 
     #[test]

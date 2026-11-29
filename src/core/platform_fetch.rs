@@ -105,16 +105,17 @@ pub(crate) async fn fetch(
     if request.depth == ContentDepth::Thread
         && let FullTextSource::Native(body) = content_source
     {
-        content = Some(PlatformContent::new(item.url.clone(), route.name(), body));
+        content = Some(PlatformContent::native(body));
     } else if request.depth == ContentDepth::FullText {
         let full_text = match content_source {
             FullTextSource::Native(body) => Ok(ChainOutcome {
-                value: PlatformContent::new(item.url.clone(), route.name(), body),
+                value: PlatformContent::native(body),
                 attempts: Vec::new(),
                 diagnostic: None,
             }),
             FullTextSource::Urls(urls) => {
-                read_url_full_text(urls, &web_fetch, &client, retry_policy, deadline).await
+                read_url_full_text(&item.url, urls, &web_fetch, &client, retry_policy, deadline)
+                    .await
             }
         };
         let body = LeadingTrace {
@@ -213,6 +214,7 @@ async fn fetch_metadata(
 /// Reads the first URL whose Web Fetch chain succeeds. A URL with a later fallback gets half of
 /// the remaining budget; the last URL's failure is the terminal state.
 async fn read_url_full_text(
+    item_url: &str,
     urls: Vec<String>,
     web_fetch: &WebFetchRuntimeConfig,
     client: &Client,
@@ -241,7 +243,8 @@ async fn read_url_full_text(
             Ok(outcome) => {
                 attempts.extend(outcome.attempts);
                 return Ok(ChainOutcome {
-                    value: PlatformContent::new(
+                    value: PlatformContent::read(
+                        item_url,
                         url,
                         outcome.provider,
                         Body::Markdown(outcome.content),
