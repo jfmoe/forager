@@ -356,8 +356,6 @@ fn reply_text<'a>(
                     text: None,
                     highlights: Vec::new(),
                     id: None,
-                    image: None,
-                    favicon: None,
                 });
             }
         }

@@ -68,10 +68,8 @@ impl TavilyMap {
         let site = execution.value;
         Ok(MapOutcome {
             provider: "tavily",
-            url: redact_urls(&request.url, &self.credentials),
             base_url: site.base_url,
             results: site.results,
-            response_time: site.response_time,
             attempts: execution.attempts,
             diagnostic: execution.diagnostic,
         })
@@ -129,8 +127,6 @@ impl<'a> From<&'a MapRequest> for TavilyMapBody<'a> {
 struct TavilyMapResponse {
     base_url: String,
     results: Vec<String>,
-    #[serde(default)]
-    response_time: f64,
 }
 
 /// Decodes a successful map body into the mapped site, with its URLs redacted as the outcome
@@ -150,7 +146,6 @@ fn decode_site(text: &str, credentials: &CredentialPool) -> Result<TavilyMapResp
             .iter()
             .map(|url| redact_urls(url, credentials))
             .collect(),
-        response_time: response.response_time,
     })
 }
 

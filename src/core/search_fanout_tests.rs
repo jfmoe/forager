@@ -520,8 +520,8 @@ fn a_failed_main_search_keeps_the_capability_candidates_and_gaps() {
                 "capability": "web_search",
                 "title": "Supplemental",
                 "url": "https://example.test/extra",
-                "summary": "Provider-native summary of the page.",
-                "provider_data": {}
+                "summary": "Provider-native summary of the page."
+
             }]),
             json!([{
                 "capability": "docs_search",
@@ -579,8 +579,6 @@ fn web_search_candidates_join_the_extra_sources_unless_main_search_cited_them() 
             text: None,
             highlights: Vec::new(),
             id: None,
-            image: None,
-            favicon: None,
         }],
         extra_sources: Vec::new(),
         capabilities: Vec::new(),
@@ -604,8 +602,8 @@ fn web_search_candidates_join_the_extra_sources_unless_main_search_cited_them() 
                 "capability": "web_search",
                 "title": "Supplemental",
                 "url": "https://example.test/extra",
-                "summary": "Provider-native summary of the page.",
-                "provider_data": {}
+                "summary": "Provider-native summary of the page."
+
             }]),
             json!([]),
         )
@@ -636,8 +634,8 @@ fn an_untitled_web_search_result_becomes_a_candidate_with_a_null_title() {
             "capability": "web_search",
             "title": null,
             "url": "https://example.test/untitled",
-            "summary": "Firecrawl summary",
-            "provider_data": {}
+            "summary": "Firecrawl summary"
+
         }])
     );
 }

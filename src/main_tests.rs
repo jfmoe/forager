@@ -482,8 +482,6 @@ fn source(title: &str, url: &str) -> Source {
         text: None,
         highlights: Vec::new(),
         id: None,
-        image: None,
-        favicon: None,
     }
 }
 
@@ -534,14 +532,12 @@ fn a_search_keeps_its_journal_reference_and_names_the_journal_status_only_when_i
                 "ok": true,
                 "answer": "answer",
                 "sources": [{"title": "Primary", "url": "https://example.test/source"}],
-                "capability_gaps": [],
                 "journal_ref": "/journal/1.json",
             }),
             json!({
                 "ok": true,
                 "answer": "answer",
                 "sources": [{"title": "Primary", "url": "https://example.test/source"}],
-                "capability_gaps": [],
                 "journal_status": "failed",
                 "warnings": ["Search Result Journal warning: File exists (os error 17)"],
             }),

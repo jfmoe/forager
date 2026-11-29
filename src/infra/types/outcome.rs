@@ -15,37 +15,9 @@ pub struct JournalOutcome {
 }
 
 #[derive(Clone, Debug, Serialize)]
-#[serde(untagged)]
-/// The operation-specific input echoed in an Exa result.
-pub enum ExaInput {
-    Search { query: String },
-    Similar { url: String },
-}
-
-impl ExaInput {
-    #[must_use]
-    pub fn value(&self) -> &str {
-        match self {
-            Self::Search { query } => query,
-            Self::Similar { url } => url,
-        }
-    }
-
-    #[must_use]
-    pub fn operation(&self) -> &'static str {
-        match self {
-            Self::Search { .. } => "search",
-            Self::Similar { .. } => "similar",
-        }
-    }
-}
-
-#[derive(Clone, Debug, Serialize)]
 /// The normalized result of an Exa search or similar-page request.
 pub struct ExaOutcome {
     pub provider: &'static str,
-    #[serde(flatten)]
-    pub input: ExaInput,
     pub results: Vec<Source>,
     /// Every attempt of the command; the binary lists them only under `--verbose`.
     #[serde(skip)]
@@ -106,13 +78,66 @@ impl FetchOutcome {
 /// The normalized URL collection returned by a site-map request.
 pub struct MapOutcome {
     pub provider: &'static str,
-    pub url: String,
+    /// The site root the provider mapped.
     pub base_url: String,
     pub results: Vec<String>,
-    pub response_time: f64,
     /// Every attempt of the command; the binary lists them only under `--verbose`.
     #[serde(skip)]
     pub attempts: Vec<ProviderAttempt>,
     #[serde(skip)]
     pub diagnostic: Option<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::{ExaOutcome, MapOutcome};
+    use crate::types::Source;
+
+    #[test]
+    fn a_site_map_carries_the_site_and_its_urls_without_echoing_the_request() {
+        let map = MapOutcome {
+            provider: "tavily",
+            base_url: "https://docs.example.com".into(),
+            results: vec!["https://docs.example.com/guide".into()],
+            attempts: Vec::new(),
+            diagnostic: None,
+        };
+
+        assert_eq!(
+            serde_json::to_value(map).expect("a map serializes"),
+            json!({
+                "provider": "tavily",
+                "base_url": "https://docs.example.com",
+                "results": ["https://docs.example.com/guide"],
+            })
+        );
+    }
+
+    #[test]
+    fn an_exa_result_echoes_no_request() {
+        let found = ExaOutcome {
+            provider: "exa",
+            results: vec![Source {
+                title: "The Go Programming Language".into(),
+                url: "https://go.dev/".into(),
+                published_date: None,
+                author: None,
+                text: None,
+                highlights: Vec::new(),
+                id: None,
+            }],
+            attempts: Vec::new(),
+            diagnostic: None,
+        };
+
+        assert_eq!(
+            serde_json::to_value(found).expect("a result serializes"),
+            json!({
+                "provider": "exa",
+                "results": [{"title": "The Go Programming Language", "url": "https://go.dev/"}],
+            })
+        );
+    }
 }

@@ -646,13 +646,35 @@ impl PlatformAskRequest {
     }
 }
 
-#[derive(Clone, Debug, Serialize)]
-#[serde(untagged)]
+#[derive(Clone, Debug)]
 /// An answer of the ask operation, in the platform's own shape; the whole answer is relayed
-/// content.
+/// content, and its output says so as `relayed`.
 pub enum PlatformAskResult {
     X(XAskResult),
     Youtube(YoutubeAskResult),
+}
+
+impl Serialize for PlatformAskResult {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        #[derive(Serialize)]
+        struct Relayed<'a, T> {
+            relayed: bool,
+            #[serde(flatten)]
+            answer: &'a T,
+        }
+        match self {
+            Self::X(answer) => Relayed {
+                relayed: true,
+                answer,
+            }
+            .serialize(serializer),
+            Self::Youtube(answer) => Relayed {
+                relayed: true,
+                answer,
+            }
+            .serialize(serializer),
+        }
+    }
 }
 
 impl PlatformAskResult {
@@ -894,8 +916,11 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::{ContentDepth, NextPage, Platform, PlatformItem, PlatformItemData, PlatformRef};
-    use super::{PlatformSearchPage, cut_listed};
-    use crate::types::{HnItemData, HnItemType};
+    use super::{PlatformAskResult, PlatformCommentsPage, PlatformSearchPage, cut_listed};
+    use crate::types::{
+        AskedVideo, HnItemData, HnItemType, XAskResult, XiaohongshuCommentsPage, YoutubeAskResult,
+        YoutubeCommentsPage,
+    };
 
     fn hn_item(id: &str, depth: ContentDepth, item_type: HnItemType) -> PlatformItem {
         let reference = PlatformRef::parse(Platform::Hn, id).expect("an hn ref");
@@ -1005,6 +1030,97 @@ mod tests {
                 (None, None),
                 (None, Some(json!(false))),
                 (None, None),
+            ]
+        );
+    }
+
+    #[test]
+    fn every_ask_answer_is_marked_as_relayed_content() {
+        let video = PlatformRef::parse(Platform::Youtube, "youtube:jNQXAC9IVRw").expect("a ref");
+        let answers = [
+            PlatformAskResult::X(XAskResult {
+                platform: Platform::X,
+                provider: "xai",
+                query: "What do people say?".into(),
+                answer: "They like it.".into(),
+                sources: Vec::new(),
+                attempts: Vec::new(),
+                diagnostic: None,
+            }),
+            PlatformAskResult::Youtube(YoutubeAskResult {
+                platform: Platform::Youtube,
+                provider: "gemini_api",
+                video: AskedVideo {
+                    url: video.canonical_url(),
+                    reference: video,
+                    title: None,
+                },
+                question: "What animal is shown?".into(),
+                answer: "Elephants.".into(),
+                model: None,
+                usage: None,
+                attempts: Vec::new(),
+                diagnostic: None,
+            }),
+        ]
+        .map(|answer| serde_json::to_value(answer).expect("an answer serializes"));
+
+        assert_eq!(
+            answers.map(|answer| (answer["relayed"].clone(), answer["answer"].clone())),
+            [
+                (json!(true), json!("They like it.")),
+                (json!(true), json!("Elephants.")),
+            ]
+        );
+    }
+
+    #[test]
+    fn comments_name_their_item_as_the_subject_on_every_platform() {
+        let note = PlatformRef::parse(
+            Platform::Xiaohongshu,
+            "xiaohongshu:66f0a1b2c3d4e5f607100001",
+        )
+        .expect("a note ref");
+        let video = PlatformRef::parse(Platform::Youtube, "youtube:jNQXAC9IVRw").expect("a ref");
+        let pages = [
+            PlatformCommentsPage::Xiaohongshu(XiaohongshuCommentsPage {
+                platform: Platform::Xiaohongshu,
+                provider: "xiaohongshu_browser",
+                subject: note,
+                comments: Vec::new(),
+                has_more: false,
+                attempts: Vec::new(),
+                diagnostic: None,
+            }),
+            PlatformCommentsPage::Youtube(YoutubeCommentsPage {
+                platform: Platform::Youtube,
+                provider: "youtube_api",
+                subject: video,
+                comments: Vec::new(),
+                has_more: false,
+                attempts: Vec::new(),
+                diagnostic: None,
+            }),
+        ]
+        .map(|page| serde_json::to_value(page).expect("a page serializes"));
+
+        assert_eq!(
+            pages,
+            [
+                json!({
+                    "platform": "xiaohongshu",
+                    "provider": "xiaohongshu_browser",
+                    "subject_ref": "xiaohongshu:66f0a1b2c3d4e5f607100001",
+                    "comments": [],
+                    "has_more": false,
+                }),
+                json!({
+                    "platform": "youtube",
+                    "provider": "youtube_api",
+                    "subject_ref": "youtube:jNQXAC9IVRw",
+                    "comments": [],
+                    "has_more": false,
+                }),
             ]
         );
     }

@@ -67,7 +67,7 @@ fn comments_carry_their_authors_counts_and_replies_and_say_whether_the_replies_a
                 "ok": true,
                 "platform": "youtube",
                 "provider": "youtube_api",
-                "video": "youtube:jNQXAC9IVRw",
+                "subject_ref": "youtube:jNQXAC9IVRw",
                 "comments": [
                     {
                         "id": "UgzTop1",

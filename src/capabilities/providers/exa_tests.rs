@@ -128,9 +128,7 @@ fn a_search_result_decodes_with_its_secrets_redacted() {
                 "published_date": "2026-07-25T00:00:00.000Z",
                 "author": "Example",
                 "text": "Fixture body ********",
-                "highlights": ["Fixture highlight ********", "Secondary detail"],
-                "image": "https://example.test/image.png",
-                "favicon": "https://example.test/favicon.ico"
+                "highlights": ["Fixture highlight ********", "Secondary detail"]
             }]),
             Some("https://example.test/result"),
         )
@@ -168,7 +166,7 @@ fn a_search_keeps_only_the_contents_it_asked_for() {
 }
 
 #[test]
-fn a_result_without_a_title_keeps_its_url_and_media() {
+fn a_result_without_a_title_keeps_its_url_and_drops_its_media() {
     let operation = ExaOperation::Search(search_request("rust async drop"));
 
     let results = decode(
@@ -182,9 +180,7 @@ fn a_result_without_a_title_keeps_its_url_and_media() {
         json!([{
             "url": "https://example.test/result?api_key=********&safe=1",
             "published_date": "2026-07-25T00:00:00.000Z",
-            "author": "Example",
-            "image": "https://example.test/image.png",
-            "favicon": "https://example.test/favicon.ico"
+            "author": "Example"
         }])
     );
 }
@@ -313,13 +309,7 @@ fn a_search_posts_every_option_with_the_key_in_its_header() {
 
     assert_eq!(
         (
-            outcome
-                .map(|outcome| (
-                    outcome.provider,
-                    outcome.input.operation(),
-                    outcome.input.value().to_owned()
-                ))
-                .ok(),
+            outcome.map(|outcome| outcome.provider).ok(),
             sent.split(' ').next(),
             path(&sent),
             header(&sent, "x-api-key"),
@@ -327,7 +317,7 @@ fn a_search_posts_every_option_with_the_key_in_its_header() {
             request_json(&sent),
         ),
         (
-            Some(("exa", "search", "rust async drop".to_owned())),
+            Some("exa"),
             Some("POST"),
             "/search".to_owned(),
             Some(KEY.to_owned()),
@@ -396,20 +386,14 @@ fn a_similar_posts_its_url_and_count_to_find_similar() {
 
     assert_eq!(
         (
-            outcome
-                .map(|outcome| (
-                    outcome.provider,
-                    outcome.input.operation(),
-                    outcome.input.value().to_owned()
-                ))
-                .ok(),
+            outcome.map(|outcome| outcome.provider).ok(),
             sent.split(' ').next(),
             path(&sent),
             header(&sent, "x-api-key"),
             request_json(&sent),
         ),
         (
-            Some(("exa", "similar", SOURCE.to_owned())),
+            Some("exa"),
             Some("POST"),
             "/findSimilar".to_owned(),
             Some(KEY.to_owned()),
@@ -754,9 +738,7 @@ fn a_documentation_result_becomes_a_candidate_summarized_by_its_first_highlight(
                     "id": "https://example.test/result",
                     "highlights": ["Fixture highlight ********", "Secondary detail"],
                     "published_date": "2026-07-25T00:00:00.000Z",
-                    "author": "Example",
-                    "image": "https://example.test/image.png",
-                    "favicon": "https://example.test/favicon.ico"
+                    "author": "Example"
                 }
             }]),
             vec![("exa", AttemptTarget::seam("docs_search"))],

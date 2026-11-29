@@ -85,14 +85,13 @@ fn a_site_map_decodes_its_base_url_and_results_with_their_secrets_redacted() {
     let site = decode(&sample("tavily/map.json")).expect("stored map decodes");
 
     assert_eq!(
-        (site.base_url, site.results, site.response_time),
+        (site.base_url, site.results),
         (
             "https://docs.example.test".to_owned(),
             vec![
                 "https://docs.example.test/api?token=********".to_owned(),
                 "https://docs.example.test/guides".to_owned(),
             ],
-            0.42,
         )
     );
 }
@@ -161,14 +160,14 @@ fn a_map_posts_every_option_with_the_key_as_a_bearer_token() {
 
     assert_eq!(
         (
-            outcome.map(|outcome| (outcome.provider, outcome.url)).ok(),
+            outcome.map(|outcome| outcome.provider).ok(),
             sent.split(' ').next(),
             path(&sent),
             header(&sent, "authorization"),
             request_json(&sent),
         ),
         (
-            Some(("tavily", "https://docs.example.test".to_owned())),
+            Some("tavily"),
             Some("POST"),
             "/map".to_owned(),
             Some(format!("Bearer {KEY}")),

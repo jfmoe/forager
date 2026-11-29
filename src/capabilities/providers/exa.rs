@@ -11,7 +11,7 @@ use crate::providers::execution::{ExecutionSettings, execute_v2};
 use crate::providers::shared::{is_http_url, redacted_urls_message};
 use crate::redact::{Secret, redact_url};
 use crate::types::ProviderError;
-use crate::types::{AttemptErrorKind, AttemptTarget, Deadline, ExaInput, ExaOutcome, Source};
+use crate::types::{AttemptErrorKind, AttemptTarget, Deadline, ExaOutcome, Source};
 
 #[derive(Clone, Copy, Debug, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -103,7 +103,6 @@ impl Exa {
         .await?;
         Ok(ExaOutcome {
             provider: "exa",
-            input: operation.output_input(),
             results: execution.value,
             attempts: execution.attempts,
             diagnostic: execution.diagnostic,
@@ -199,12 +198,6 @@ fn normalize_source(
             Vec::new()
         },
         id: result.id.map(|value| credentials.redact(&value)),
-        image: result
-            .image
-            .map(|value| credentials.redact(&redact_url(&value))),
-        favicon: result
-            .favicon
-            .map(|value| credentials.redact(&redact_url(&value))),
     }
 }
 
@@ -225,17 +218,6 @@ impl ExaOperation {
         match self {
             Self::Search(_) => "search",
             Self::Similar(_) => "findSimilar",
-        }
-    }
-
-    fn output_input(&self) -> ExaInput {
-        match self {
-            Self::Search(request) => ExaInput::Search {
-                query: request.query.clone(),
-            },
-            Self::Similar(request) => ExaInput::Similar {
-                url: request.url.clone(),
-            },
         }
     }
 }
@@ -339,8 +321,6 @@ struct ExaResult {
     text: Option<String>,
     #[serde(default)]
     highlights: Vec<String>,
-    image: Option<String>,
-    favicon: Option<String>,
 }
 
 fn failure_message(body: &str, status: u16) -> String {

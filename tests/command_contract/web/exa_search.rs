@@ -39,13 +39,9 @@ fn an_exa_search_sends_the_command_options_and_the_configured_key() {
         (
             output.status.code(),
             &payload["provider"],
-            &payload["query"]
+            payload["results"].as_array().map(Vec::len)
         ),
-        (
-            Some(0),
-            &Value::String("exa".into()),
-            &Value::String("rust async drop".into()),
-        ),
+        (Some(0), &Value::String("exa".into()), Some(1)),
         "stderr: {}",
         String::from_utf8_lossy(&output.stderr)
     );
@@ -95,12 +91,12 @@ fn an_exa_similar_sends_the_command_options_and_the_configured_key() {
     let payload: Value = serde_json::from_slice(&output.stdout).expect("parse JSON stdout");
 
     assert_eq!(
-        (output.status.code(), &payload["provider"], &payload["url"]),
         (
-            Some(0),
-            &Value::String("exa".into()),
-            &Value::String("https://example.test/source".into()),
+            output.status.code(),
+            &payload["provider"],
+            payload["results"].as_array().map(Vec::len)
         ),
+        (Some(0), &Value::String("exa".into()), Some(1)),
         "stderr: {}",
         String::from_utf8_lossy(&output.stderr)
     );

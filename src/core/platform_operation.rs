@@ -603,7 +603,7 @@ pub(crate) async fn run_comments(
             PlatformCommentsPage::Xiaohongshu(XiaohongshuCommentsPage {
                 platform: Platform::Xiaohongshu,
                 provider: answered.route.name(),
-                note: PlatformRef::Xiaohongshu(request.note),
+                subject: PlatformRef::Xiaohongshu(request.note),
                 comments: answered.value.comments,
                 has_more: answered.value.has_more,
                 attempts: answered.attempts,
@@ -615,7 +615,7 @@ pub(crate) async fn run_comments(
             PlatformCommentsPage::Youtube(YoutubeCommentsPage {
                 platform: Platform::Youtube,
                 provider: answered.route.name(),
-                video: PlatformRef::Youtube(request.video),
+                subject: PlatformRef::Youtube(request.video),
                 comments: answered.value.comments,
                 has_more: answered.value.has_more,
                 attempts: answered.attempts,

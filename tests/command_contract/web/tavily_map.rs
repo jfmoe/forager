@@ -23,7 +23,11 @@ fn a_map_sends_the_command_options_and_the_configured_key() {
     let payload: Value = serde_json::from_slice(&output.stdout).expect("parse JSON stdout");
 
     assert_eq!(
-        (output.status.code(), &payload["provider"], &payload["url"]),
+        (
+            output.status.code(),
+            &payload["provider"],
+            &payload["base_url"]
+        ),
         (
             Some(0),
             &Value::String("tavily".into()),
