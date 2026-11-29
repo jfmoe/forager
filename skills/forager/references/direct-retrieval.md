@@ -3,8 +3,8 @@
 Single-quote every URL so the shell passes `?` and `&` through unchanged.
 
 - **A known page or PDF**: `forager fetch 'URL'`.
-- **A long page**: `forager fetch 'URL' | jq -r .content > FILE`, list its headings with
-  `grep -n '^#' FILE`, and read only the line ranges you need.
+- **A long page**: `fetch` writes the page to the file at `doc.path`, and `doc.outline` gives each
+  section's line range; read only the ranges you need.
 - **A site's structure**: `forager map 'URL' --instructions "GOAL"`.
 - **A URL of a platform in the entry's table**: read that platform's file and use its fetch.
 - **A JSON API endpoint** such as `api.github.com`: `fetch` extracts readable page text, so call
