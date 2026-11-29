@@ -83,7 +83,7 @@ impl PolymarketApi {
         let (market, outcome) = match trail.required(self.history_market(request).await)? {
             Selection::One { market, outcome } => (*market, outcome),
             // The failure message is cut at 500 characters, which ten long refs would pass, so
-            // the markets to pick from go to stderr in full.
+            // the markets to pick from go to `warnings` in full.
             Selection::Several(markets) => {
                 trail.note(market_listing(&markets));
                 return Err(trail.error(
