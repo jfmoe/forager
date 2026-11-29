@@ -138,7 +138,7 @@ fn when_every_full_text_url_fails_the_fetch_ends_with_the_web_fetch_terminal_sta
     arxiv.finish_all();
     firecrawl_fixture.finish_all();
 
-    assert_eq!(error.kind, AttemptErrorKind::Quality);
+    assert_eq!(error.kind, AttemptErrorKind::ThinContent);
 }
 
 #[test]

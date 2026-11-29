@@ -87,7 +87,7 @@ impl PolymarketApi {
             Selection::Several(markets) => {
                 trail.note(market_listing(&markets));
                 return Err(trail.error(
-                    AttemptErrorKind::Parameter,
+                    AttemptErrorKind::UpstreamRejected,
                     format!(
                         "polymarket:{} has {} markets and history reads one; pass a market ref, such as one listed on stderr",
                         request.market,
@@ -226,7 +226,7 @@ fn pick_outcome(market: &Market, wanted: Option<&str>) -> Result<usize, Refusal>
         .position(|name| name.to_lowercase() == lowered)
         .ok_or_else(|| {
             Refusal::new(
-                AttemptErrorKind::Parameter,
+                AttemptErrorKind::UpstreamRejected,
                 format!(
                     "polymarket:{} has no outcome `{wanted}`; its outcomes are {}",
                     market.reference,

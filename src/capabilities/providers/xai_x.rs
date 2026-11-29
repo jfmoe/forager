@@ -19,7 +19,7 @@ use crate::catalog::{PlatformOperation, ProviderId};
 use crate::credentials::CredentialPool;
 use crate::net::{AttemptFailure, combine_diagnostics};
 use crate::providers::execution::{ExecutionOutcome, execute_v2};
-use crate::providers::responses_api::{ResponsesRequest, output_text};
+use crate::providers::responses_api::{Completed, ResponsesRequest, final_reply, output_text};
 use crate::providers::shared::{normalize_main_search, other_platform_message, parameter_error};
 use crate::providers::types::with_time_context;
 use crate::types::{
@@ -98,8 +98,8 @@ impl Xai {
         )
         .with_format(posts_format("x_posts", false));
         let execution = self
-            .run_x(PlatformOperation::Search.as_str(), &body, |response| {
-                decode_search(response, options, request.limit)
+            .run_x(PlatformOperation::Search.as_str(), &body, |completed| {
+                decode_search(&completed.response, options, request.limit)
             })
             .await?;
         let (items, dropped) = execution.value;
@@ -139,8 +139,8 @@ impl Xai {
         // would read as a missing post.
         .requiring_tool();
         let execution = self
-            .run_x(PlatformOperation::Fetch.as_str(), &body, |response| {
-                decode_thread(response, requested, request.depth)
+            .run_x(PlatformOperation::Fetch.as_str(), &body, |completed| {
+                decode_thread(&completed.response, requested, request.depth)
             })
             .await?;
         let (item, skipped) = execution.value;
@@ -162,8 +162,8 @@ impl Xai {
             vec![x_search_tool(&request.options)],
         );
         let execution = self
-            .run_x(ASK, &body, |response| {
-                decode_answer(response, &self.credentials)
+            .run_x(ASK, &body, |completed| {
+                decode_answer(completed, &self.credentials)
             })
             .await?;
         let (answer, sources) = execution.value;
@@ -182,7 +182,7 @@ impl Xai {
         &self,
         operation: &'static str,
         body: &ResponsesRequest<'_>,
-        decode: impl Fn(&Value) -> Result<T, AttemptFailure>,
+        decode: impl Fn(&Completed) -> Result<T, AttemptFailure>,
     ) -> Result<ExecutionOutcome<T>, ProviderError> {
         let decode = &decode;
         execute_v2(
@@ -192,8 +192,8 @@ impl Xai {
                 self.config.model.clone(),
             ),
             |credential, _| async move {
-                let (status, response) = self.responses().complete(body, &credential).await?;
-                decode(&response).map(|value| (Some(status), value))
+                let (status, completed) = self.responses().complete(body, &credential).await?;
+                decode(&completed).map(|value| (Some(status), value))
             },
         )
         .await
@@ -381,7 +381,7 @@ fn decode_thread(
     let (Posts { posts }, read) = structured::<Posts<RelayedThreadPost>>(response)?;
     if posts.is_empty() {
         return Err(AttemptFailure {
-            kind: AttemptErrorKind::Parameter,
+            kind: AttemptErrorKind::UpstreamRejected,
             status: Some(200),
             message: format!("X post x:{requested} was not found or is not visible"),
         });
@@ -498,12 +498,12 @@ fn handle(value: &str) -> String {
     value.strip_prefix('@').unwrap_or(value).to_owned()
 }
 
-/// Decodes the answer with its inline citations and the sources it cites.
+/// Decodes the final reply with its inline citations and the sources it cites.
 fn decode_answer(
-    response: &Value,
+    completed: &Completed,
     credentials: &CredentialPool,
 ) -> Result<(String, Vec<XSource>), AttemptFailure> {
-    let (answer, sources) = output_text(SERVICE, response)?;
+    let (answer, sources) = final_reply(SERVICE, completed)?;
     let (answer, sources) = normalize_main_search(&answer, sources, credentials)?;
     Ok((answer, x_sources(sources)))
 }

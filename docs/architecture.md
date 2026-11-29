@@ -75,12 +75,12 @@ The browser transport knows no site; all site knowledge is in a route's Page Log
 
 ## Error model
 
-Error kinds fall into two families, transport and content. Configuration errors belong to neither, because they occur only before any provider runs. Exit codes follow the phase and the family:
+Every failure has one error kind, which is the code a caller branches on. Each kind belongs to one family, and the family alone chooses the exit code:
 
-- before any request: argument errors exit 2, configuration errors exit 3;
-- after requests: transport failures exit 4, content failures exit 5.
+- before any request: the argument family exits 2, and the configuration family, which also covers an opt-in route that is off and a Managed Browser that is not ready, exits 3;
+- after requests: the transport family, which also covers a target that does not exist and a provider's refusal, exits 4, and the content family exits 5.
 
-Attribution stays inside one chain. It takes each provider's final attempt and picks the highest by one total order of kinds, in which every content kind ranks above every transport kind. The order is defined once, in `core/`.
+Attribution stays inside one chain. It takes each provider's final attempt and picks the highest by one total order of kinds. A provider's definitive judgement about the target (that it does not exist, that it answered with a status other than success, or that the provider refused it or could not read it) ranks above every content judgement and every generic runtime error, and content judgements rank above the other transport kinds. A target that does not exist ends its chain at once; every other failure moves the chain to the next step. The order and the stop are defined once, in `core/`.
 
 Invariants that hold for every command:
 

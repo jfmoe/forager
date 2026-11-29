@@ -48,7 +48,7 @@ To verify an unreleased change, run `./target/debug/forager`; the installed `for
 On Xiaohongshu, stop every live command and loop on the site at once when any of these appears:
 
 - `auth`: not logged in (including an API `code` of −101 or −100), HTTP 461 or 471 asking for verification, or a page notice such as "请求太频繁" or "访问频次异常";
-- `parameter`: 300031 or 300017 (from a page redirect or an API response), a security restriction, or an abnormal access link;
+- `upstream_rejected`: 300031 or 300017 (from a page redirect or an API response), a security restriction, or an abnormal access link;
 - a captcha or verification page (the route does not recognise these; it reports Runtime with the page title and URL);
 - an API response with a non-zero `code` the route cannot classify (Runtime, the message starts with `Xiaohongshu answered` and carries the code);
 - two `timeout` results in a row.
@@ -71,7 +71,7 @@ Every live operation acts as the user's account. These are hard boundaries:
 
 ## Known behaviour
 
-- **A search waits while the login window is open.** `browser login` and the platform commands share the route's pacing permit, and login holds it until the browser exits. While the login window is open, a command waits for the permit and times out if it does not get one by its deadline. A command that has the permit but finds the Browser Profile held by another forager process fails at once with Runtime.
+- **A search waits while the login window is open.** `browser login` and the platform commands share the route's pacing permit, and login holds it until the browser exits. While the login window is open, a command waits for the permit and times out if it does not get one by its deadline. A command that has the permit but finds the Browser Profile held by another forager process fails at once with `profile_busy`.
 - **The pinned version changed.** When an upgraded forager pins a different browser version, commands name the installed old version and ask for `forager browser install`. At run time only the pinned version is accepted.
 - **A login marker does not mean a valid session.** When the session has expired, the command fails with Auth and suggests `forager browser login <platform>`, while the preflight check still passes.
 - **Handshake failure.** When the browser exits before the CDP handshake or does not answer within the handshake timeout, the result is Runtime, and the message carries the last line of the browser's stderr, plus its exit status when it exited. Look at those first.

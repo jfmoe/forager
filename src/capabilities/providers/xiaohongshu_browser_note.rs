@@ -193,7 +193,7 @@ fn note_outcome(
         return Ok((item, FullTextSource::Urls(Vec::new())));
     }
     let body = native_body(&item, note.desc.as_deref()).ok_or_else(|| AttemptFailure {
-        kind: AttemptErrorKind::Quality,
+        kind: AttemptErrorKind::EmptyContent,
         status: None,
         message: format!(
             "the Xiaohongshu note xiaohongshu:{requested} has no title, text, or images"

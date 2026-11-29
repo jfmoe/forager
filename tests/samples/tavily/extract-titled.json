@@ -1,0 +1,12 @@
+{
+  "results": [
+    {
+      "url": "https://doc.rust-lang.org/book",
+      "title": "The Rust Programming Language - The Rust Programming Language",
+      "raw_content": "## Keyboard shortcuts\n\nPress `←` or `→` to navigate between chapters\n\nPress `S` or `/` to search in the book\n\nPress `?` to show this help\n\nPress `Esc` to hide this help\n\n# The Rust Programming Language\n\n# [The Rust Programming Language](#the-rust-programming-language)\n\n*by Steve Klabnik, Carol Nichols, and Chris Krycho, with contributions from the\nRust Community*\n\nThis version of the text assumes you’re using Rust 1.97.0 (released 2026-07-09)\nor later with `edition = \"2024\"` in the *Cargo.toml* file of all projects to\nconfigure them to use Rust 2024 Edition idioms. See the [“Installation” section\nof Chapter 1](ch01-01-installation.html) for instructions on installing or\nupdating Rust, and see [Appendix E](appendix-05-editions.html) for information\non editions.\n\n`edition = \"2024\"`\n\nThe HTML format is available online at"
+    }
+  ],
+  "failed_results": [],
+  "response_time": 0.02,
+  "request_id": "00000000-0000-0000-0000-000000000000"
+}

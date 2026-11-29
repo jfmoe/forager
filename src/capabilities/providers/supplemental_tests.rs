@@ -149,7 +149,7 @@ mod tavily {
     }
 
     #[test]
-    fn an_answer_whose_results_all_lack_an_http_url_is_an_evidence_failure() {
+    fn an_answer_whose_results_all_lack_an_http_url_is_a_filtered_failure() {
         let body = stored_with_results(json!([
             result_with_url(Some(Value::Null)),
             result_with_url(None),
@@ -159,7 +159,7 @@ mod tavily {
         assert_eq!(
             decode(ProviderId::Tavily, &body, 5),
             Err((
-                AttemptErrorKind::Evidence,
+                AttemptErrorKind::FilteredOrTruncated,
                 "tavily search returned no valid candidate".to_owned()
             ))
         );

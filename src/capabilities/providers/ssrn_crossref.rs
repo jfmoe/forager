@@ -147,7 +147,7 @@ impl SsrnCrossref {
                     .map_err(|message| failure(AttemptErrorKind::Runtime, message))?;
                 if request.depth == ContentDepth::Abstract && item.depth != ContentDepth::Abstract {
                     return Err(failure(
-                        AttemptErrorKind::Quality,
+                        AttemptErrorKind::EmptyContent,
                         format!("Crossref has no abstract for ssrn:{requested}"),
                     ));
                 }

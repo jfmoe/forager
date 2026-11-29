@@ -450,7 +450,7 @@ fn a_refused_request_reports_its_reason_with_the_urls_redacted() {
     assert_eq!(
         (error.kind, error.message),
         (
-            AttemptErrorKind::Parameter,
+            AttemptErrorKind::UpstreamRejected,
             "upstream rejected https://example.test/private?api_key=********".to_owned()
         )
     );

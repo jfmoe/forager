@@ -7,8 +7,8 @@
 //! (ADR-0007: [`BudgetPolicy::PrimaryFirst`] for main search, `SlicedEven` for
 //! auxiliary seams and platform routes), synthetic
 //! skipped/unconfigured attempt records, attempt and diagnostic merging,
-//! quality-gate marking, unconsumed-success semantics, and terminal
-//! attribution through [`attempt_trace`]. Each call site keeps declaring its
+//! quality-gate marking, unconsumed-success semantics, the stop at a target
+//! that does not exist, and terminal attribution through [`attempt_trace`]. Each call site keeps declaring its
 //! own parameters through [`ChainSettings`]; per ADR-0016 steps run strictly
 //! sequentially and no in-flight future is ever dropped.
 
@@ -238,6 +238,11 @@ where
             StepVerdict::Failed(mut error) => {
                 attempts.append(&mut error.attempts);
                 diagnostics.push(error.diagnostic);
+                // A target that does not exist does not exist for any provider, so a dead link
+                // costs one attempt; any other failure may depend on who asked.
+                if error.kind == AttemptErrorKind::NotFound {
+                    break;
+                }
             }
         }
     }

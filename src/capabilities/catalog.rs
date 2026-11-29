@@ -1594,7 +1594,7 @@ const REGISTRY: &[ProviderRegistration] = &[
             language: "zh-CN",
             stop_signals: &[
                 StopSignal::Auth,
-                StopSignal::Parameter,
+                StopSignal::UpstreamRejected,
                 StopSignal::Runtime,
                 StopSignal::TwoTimeoutsInARow,
             ],

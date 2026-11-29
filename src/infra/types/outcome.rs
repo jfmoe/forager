@@ -59,6 +59,12 @@ pub struct ExaOutcome {
 pub struct FetchOutcome {
     pub provider: &'static str,
     pub url: String,
+    /// The page title, when the provider reports one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// The page's URL after redirects, present only when it differs from `url`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub final_url: Option<String>,
     pub content: String,
     /// Every attempt of the command; the binary lists them only under `--verbose`.
     #[serde(skip)]

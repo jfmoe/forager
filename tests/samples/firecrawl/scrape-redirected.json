@@ -1,0 +1,13 @@
+{
+  "success": true,
+  "data": {
+    "markdown": "## Keyboard shortcuts\n\nPress `←` or `→` to navigate between chapters\n\nPress `S` or `/` to search in the book\n\nPress `?` to show this help\n\nPress `Esc` to hide this help\n\n- Auto\n- Light\n- Rust\n- Coal\n- Navy\n- Ayu\n\n# The Rust Programming Language\n\n[Print this book](https://doc.rust-lang.org/stable/book/print.html \"Print this book\")[Git repository](https://github.com/rust-lang/book \"Git repository\")\n\n_by Steve Klabnik, Carol Nichols, and Chris Krycho, with contributions from the_\n_Rust Community_\n\nThis version of the text assumes you’re using Rust 1.98.0 (released 2026-08-20)\nor later with `edition = \"2024\"` in the _Cargo.toml_ file of all projects to\nconfigure them to use Rust 2024 Edition idioms. See the [“Installation” section\\\\\nof Chapter 1](https://doc.rust-lang.org/stable/book/ch01-01-installation.html) for instructions on installing or",
+    "metadata": {
+      "title": "The Rust Programming Language - The Rust Programming Language",
+      "sourceURL": "https://doc.rust-lang.org/book",
+      "url": "https://doc.rust-lang.org/stable/book/",
+      "statusCode": 200,
+      "contentType": "text/html"
+    }
+  }
+}

@@ -76,7 +76,7 @@ pub(crate) async fn run_precheck(
         PlatformItemData::Youtube(data) if data.live_status == Some(YoutubeLiveStatus::Live)
     ) {
         return Err(ProviderError {
-            kind: AttemptErrorKind::Quality,
+            kind: AttemptErrorKind::EmptyContent,
             message: format!(
                 "{} is streaming live; a model can read it only after the stream ends",
                 video.reference

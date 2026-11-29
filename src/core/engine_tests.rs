@@ -191,8 +191,8 @@ fn a_fetch_without_an_order_runs_firecrawl_jina_and_tavily_until_the_content_is_
         (
             "tavily",
             vec![
-                ("firecrawl", Some(AttemptErrorKind::Quality)),
-                ("jina", Some(AttemptErrorKind::Quality)),
+                ("firecrawl", Some(AttemptErrorKind::ThinContent)),
+                ("jina", Some(AttemptErrorKind::ThinContent)),
                 ("tavily", None),
             ],
             vec![
@@ -201,6 +201,152 @@ fn a_fetch_without_an_order_runs_firecrawl_jina_and_tavily_until_the_content_is_
                 (false, ""),
             ],
         )
+    );
+}
+
+/// The stored redirected Firecrawl page with the target status `status`.
+fn firecrawl_page_answering(status: u16) -> Response {
+    let mut body = sample_json("firecrawl/scrape-redirected.json");
+    body["data"]["metadata"]["statusCode"] = json!(status);
+    Response::json(200, &body.to_string())
+}
+
+/// A chain of every Web Fetch provider in the default order, Firecrawl answering `firecrawl`,
+/// Jina answering `jina` when it is present, and Tavily a canary.
+fn fetch_with_firecrawl_then_jina(
+    firecrawl: Response,
+    jina: Option<Response>,
+) -> (Result<FetchOutcome, ProviderError>, usize, usize) {
+    let firecrawl = Fixture::start_sequence(vec![firecrawl]);
+    let jina_fixture = match jina {
+        Some(answer) => Fixture::start_sequence(vec![answer]),
+        None => Fixture::start_canary(),
+    };
+    let tavily = Fixture::start_canary();
+    let document = document(
+        &[
+            ("firecrawl", &firecrawl.url),
+            ("jina", &jina_fixture.url),
+            ("tavily", &tavily.url),
+        ],
+        None,
+    );
+    let outcome = fetch_through(&document, ARTICLE);
+    firecrawl.finish();
+    (
+        outcome,
+        jina_fixture.finish_all().len(),
+        tavily.finish_all().len(),
+    )
+}
+
+#[test]
+fn a_domain_that_does_not_resolve_ends_the_fetch_as_not_found_after_one_attempt() {
+    let (outcome, jina_requests, tavily_requests) = fetch_with_firecrawl_then_jina(
+        Response::json(200, &sample("firecrawl/dns-error.json")),
+        None,
+    );
+    let error = outcome.expect_err("an unresolvable domain fails");
+
+    assert_eq!(
+        (
+            error.kind,
+            chain(&error.attempts),
+            jina_requests,
+            tavily_requests
+        ),
+        (
+            AttemptErrorKind::NotFound,
+            vec![("firecrawl", Some(AttemptErrorKind::NotFound))],
+            0,
+            0,
+        )
+    );
+}
+
+#[test]
+fn a_page_that_answered_404_ends_the_fetch_as_not_found_after_one_attempt() {
+    let (outcome, jina_requests, tavily_requests) =
+        fetch_with_firecrawl_then_jina(firecrawl_page_answering(404), None);
+    let error = outcome.expect_err("a missing page fails");
+
+    assert_eq!(
+        (
+            error.kind,
+            error.message.as_str(),
+            chain(&error.attempts),
+            jina_requests,
+            tavily_requests
+        ),
+        (
+            AttemptErrorKind::NotFound,
+            "the page answered HTTP 404",
+            vec![("firecrawl", Some(AttemptErrorKind::NotFound))],
+            0,
+            0,
+        )
+    );
+}
+
+#[test]
+fn a_block_page_moves_the_fetch_to_the_next_provider() {
+    let (outcome, jina_requests, _) = fetch_with_firecrawl_then_jina(
+        firecrawl_page_answering(403),
+        Some(jina(&"Jina article content. ".repeat(30))),
+    );
+    let outcome = outcome.expect("jina reads the page");
+
+    assert_eq!(
+        (outcome.provider, chain(&outcome.attempts), jina_requests),
+        (
+            "jina",
+            vec![
+                ("firecrawl", Some(AttemptErrorKind::UpstreamRejected)),
+                ("jina", None),
+            ],
+            1,
+        )
+    );
+}
+
+#[test]
+fn a_refused_page_outranks_a_later_providers_thin_content() {
+    let (outcome, _, _) =
+        fetch_with_firecrawl_then_jina(firecrawl_page_answering(503), Some(jina("thin")));
+    let error = outcome.expect_err("no provider delivers the page");
+
+    assert_eq!(
+        (error.kind, error.message.as_str()),
+        (
+            AttemptErrorKind::UpstreamRejected,
+            "the page answered HTTP 503"
+        )
+    );
+}
+
+#[test]
+fn a_fetched_page_reports_its_title_and_its_url_after_redirects_only_when_it_moved() {
+    let fetched = |url: &str| {
+        let firecrawl = Fixture::start_json(200, &sample("firecrawl/scrape-redirected.json"));
+        let document = document(&[("firecrawl", &firecrawl.url)], Some(&["firecrawl"]));
+        let outcome = fetch_through(&document, url).expect("the page is read");
+        firecrawl.finish();
+        (outcome.title, outcome.final_url)
+    };
+    let title = Some("The Rust Programming Language - The Rust Programming Language".to_owned());
+
+    assert_eq!(
+        [
+            fetched("https://doc.rust-lang.org/book"),
+            fetched("https://doc.rust-lang.org/stable/book/"),
+        ],
+        [
+            (
+                title.clone(),
+                Some("https://doc.rust-lang.org/stable/book/".to_owned())
+            ),
+            (title, None),
+        ]
     );
 }
 
@@ -232,7 +378,7 @@ fn a_site_firecrawl_refuses_is_read_through_jina_before_tavily() {
         (
             "jina",
             vec![
-                ("firecrawl", Some(AttemptErrorKind::Parameter)),
+                ("firecrawl", Some(AttemptErrorKind::UpstreamRejected)),
                 ("jina", None),
             ],
             0,
@@ -292,7 +438,7 @@ fn truncated_content_that_is_still_thin_falls_back_and_keeps_the_truncation_diag
         (
             "firecrawl",
             vec![
-                ("tavily", Some(AttemptErrorKind::Quality)),
+                ("tavily", Some(AttemptErrorKind::ThinContent)),
                 ("firecrawl", None),
             ],
             Some(CONTENT_TRUNCATED_DIAGNOSTIC),

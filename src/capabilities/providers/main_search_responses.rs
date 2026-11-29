@@ -7,7 +7,9 @@ use serde_json::Value;
 use crate::net::{AttemptFailure, RetryPolicy};
 use crate::providers::MainSearchRequest;
 use crate::providers::execution::{ExecutionSettings, execute_v2};
-use crate::providers::responses_api::{ResponsesEndpoint, ResponsesRequest, output_text};
+use crate::providers::responses_api::{
+    Completed, ResponsesEndpoint, ResponsesRequest, final_reply,
+};
 use crate::providers::shared::{
     normalize_main_search, redact_and_deduplicate_sources, without_query_parameter,
 };
@@ -79,10 +81,13 @@ impl ResponsesMainSearch<'_> {
         Ok((Some(status), self.decode(&response)?))
     }
 
-    /// Returns the normalized answer and the sources of the completed `response`, the sources
-    /// redacted and deduplicated without the tracking parameter.
-    pub(super) fn decode(&self, response: &Value) -> Result<(String, Vec<Source>), AttemptFailure> {
-        let (answer, sources) = output_text(self.endpoint.service, response)?;
+    /// Returns the normalized final reply and the sources it cites of the `completed` response,
+    /// the sources redacted and deduplicated without the tracking parameter.
+    pub(super) fn decode(
+        &self,
+        completed: &Completed,
+    ) -> Result<(String, Vec<Source>), AttemptFailure> {
+        let (answer, sources) = final_reply(self.endpoint.service, completed)?;
         let (answer, sources) = normalize_main_search(&answer, sources, self.endpoint.credentials)?;
         Ok((answer, self.untracked(sources)))
     }

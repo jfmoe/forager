@@ -5,83 +5,141 @@ use super::ProviderAttempt;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
-/// A terminal command error, including failures detected before provider execution.
+/// A terminal command error, including failures detected before provider execution. Its name
+/// is the error code a caller branches on.
 pub enum ErrorKind {
+    /// Arguments forager rejected before any request.
+    Argument,
+    /// A configuration that cannot be loaded, saved or used.
+    Config,
+    /// The only routes that could serve the request are opt-in and off.
+    OptInDisabled,
+    /// The Managed Browser a browser route needs is not ready.
+    BrowserNotReady,
     Auth,
     RateLimited,
     QuotaExhausted,
-    Parameter,
-    Timeout,
+    /// The target does not exist: its domain does not resolve, or it answered 404 or 410.
+    NotFound,
+    /// The provider refused the request or reported that it could not read the target.
+    UpstreamRejected,
     Network,
-    Quality,
-    Evidence,
+    Timeout,
+    /// Another forager process holds the Browser Profile.
+    ProfileBusy,
     Runtime,
+    /// The body is too short or too repetitive to be the page.
+    ThinContent,
+    /// The item has none of the content the request reads.
+    EmptyContent,
+    /// The video has no captions the request can use.
+    NoCaptions,
+    /// A model withheld or cut its answer, or every result was filtered out.
+    FilteredOrTruncated,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-/// The transport or content family used to map terminal errors to exit behavior.
+/// The family of a terminal error, which alone chooses the exit code.
 pub enum ErrorFamily {
+    Argument,
+    Configuration,
     Transport,
     Content,
 }
 
+impl ErrorFamily {
+    #[must_use]
+    pub fn exit_code(self) -> u8 {
+        match self {
+            Self::Argument => 2,
+            Self::Configuration => 3,
+            Self::Transport => 4,
+            Self::Content => 5,
+        }
+    }
+}
+
 impl ErrorKind {
-    pub(crate) fn is_retryable(self) -> bool {
-        matches!(self, Self::Timeout | Self::Network)
-    }
-
-    pub(crate) fn rotates_credential(self) -> bool {
-        matches!(self, Self::RateLimited | Self::QuotaExhausted)
-    }
-
     #[must_use]
     pub fn family(self) -> ErrorFamily {
         match self {
-            Self::Quality | Self::Evidence => ErrorFamily::Content,
-            _ => ErrorFamily::Transport,
+            Self::Argument => ErrorFamily::Argument,
+            Self::Config | Self::OptInDisabled | Self::BrowserNotReady => {
+                ErrorFamily::Configuration
+            }
+            Self::Auth
+            | Self::RateLimited
+            | Self::QuotaExhausted
+            | Self::NotFound
+            | Self::UpstreamRejected
+            | Self::Network
+            | Self::Timeout
+            | Self::ProfileBusy
+            | Self::Runtime => ErrorFamily::Transport,
+            Self::ThinContent
+            | Self::EmptyContent
+            | Self::NoCaptions
+            | Self::FilteredOrTruncated => ErrorFamily::Content,
         }
+    }
+
+    #[must_use]
+    pub fn exit_code(self) -> u8 {
+        self.family().exit_code()
     }
 
     #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
+            Self::Argument => "argument",
+            Self::Config => "config",
+            Self::OptInDisabled => "opt_in_disabled",
+            Self::BrowserNotReady => "browser_not_ready",
             Self::Auth => "auth",
             Self::RateLimited => "rate_limited",
             Self::QuotaExhausted => "quota_exhausted",
-            Self::Parameter => "parameter",
-            Self::Timeout => "timeout",
+            Self::NotFound => "not_found",
+            Self::UpstreamRejected => "upstream_rejected",
             Self::Network => "network",
-            Self::Quality => "quality",
-            Self::Evidence => "evidence",
+            Self::Timeout => "timeout",
+            Self::ProfileBusy => "profile_busy",
             Self::Runtime => "runtime",
+            Self::ThinContent => "thin_content",
+            Self::EmptyContent => "empty_content",
+            Self::NoCaptions => "no_captions",
+            Self::FilteredOrTruncated => "filtered_or_truncated",
         }
     }
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
-/// A provider-attempt failure category.
+/// A provider-attempt failure category: the error kinds of the transport and content families.
 ///
-/// This domain excludes preflight configuration failures, which cannot result from an attempt.
+/// This domain excludes the argument and configuration kinds, which no attempt can result in.
 pub enum AttemptErrorKind {
     Auth,
     RateLimited,
     QuotaExhausted,
-    Parameter,
-    Timeout,
+    NotFound,
+    UpstreamRejected,
     Network,
-    Quality,
-    Evidence,
+    Timeout,
+    ProfileBusy,
     Runtime,
+    ThinContent,
+    EmptyContent,
+    NoCaptions,
+    FilteredOrTruncated,
 }
 
 impl AttemptErrorKind {
     pub(crate) fn is_retryable(self) -> bool {
-        ErrorKind::from(self).is_retryable()
+        matches!(self, Self::Timeout | Self::Network)
     }
 
     pub(crate) fn rotates_credential(self) -> bool {
-        ErrorKind::from(self).rotates_credential()
+        matches!(self, Self::RateLimited | Self::QuotaExhausted)
     }
 
     #[must_use]
@@ -96,12 +154,16 @@ impl From<AttemptErrorKind> for ErrorKind {
             AttemptErrorKind::Auth => Self::Auth,
             AttemptErrorKind::RateLimited => Self::RateLimited,
             AttemptErrorKind::QuotaExhausted => Self::QuotaExhausted,
-            AttemptErrorKind::Parameter => Self::Parameter,
-            AttemptErrorKind::Timeout => Self::Timeout,
+            AttemptErrorKind::NotFound => Self::NotFound,
+            AttemptErrorKind::UpstreamRejected => Self::UpstreamRejected,
             AttemptErrorKind::Network => Self::Network,
-            AttemptErrorKind::Quality => Self::Quality,
-            AttemptErrorKind::Evidence => Self::Evidence,
+            AttemptErrorKind::Timeout => Self::Timeout,
+            AttemptErrorKind::ProfileBusy => Self::ProfileBusy,
             AttemptErrorKind::Runtime => Self::Runtime,
+            AttemptErrorKind::ThinContent => Self::ThinContent,
+            AttemptErrorKind::EmptyContent => Self::EmptyContent,
+            AttemptErrorKind::NoCaptions => Self::NoCaptions,
+            AttemptErrorKind::FilteredOrTruncated => Self::FilteredOrTruncated,
         }
     }
 }
@@ -122,109 +184,139 @@ mod tests {
 
     use super::{AttemptErrorKind, ErrorFamily, ErrorKind};
 
-    type AttemptErrorCase = (
-        AttemptErrorKind,
-        ErrorKind,
-        &'static str,
-        ErrorFamily,
-        bool,
-        bool,
-    );
-
-    const ATTEMPT_ERROR_CASES: [AttemptErrorCase; 9] = [
+    /// The spec's table of codes: each code, its family and its exit code.
+    const CODES: [(ErrorKind, &str, ErrorFamily, u8); 17] = [
+        (ErrorKind::Argument, "argument", ErrorFamily::Argument, 2),
+        (ErrorKind::Config, "config", ErrorFamily::Configuration, 3),
         (
-            AttemptErrorKind::Auth,
-            ErrorKind::Auth,
-            "auth",
-            ErrorFamily::Transport,
-            false,
-            false,
+            ErrorKind::OptInDisabled,
+            "opt_in_disabled",
+            ErrorFamily::Configuration,
+            3,
         ),
         (
-            AttemptErrorKind::RateLimited,
+            ErrorKind::BrowserNotReady,
+            "browser_not_ready",
+            ErrorFamily::Configuration,
+            3,
+        ),
+        (ErrorKind::Auth, "auth", ErrorFamily::Transport, 4),
+        (
             ErrorKind::RateLimited,
             "rate_limited",
             ErrorFamily::Transport,
-            false,
-            true,
+            4,
         ),
         (
-            AttemptErrorKind::QuotaExhausted,
             ErrorKind::QuotaExhausted,
             "quota_exhausted",
             ErrorFamily::Transport,
-            false,
-            true,
+            4,
         ),
+        (ErrorKind::NotFound, "not_found", ErrorFamily::Transport, 4),
         (
-            AttemptErrorKind::Parameter,
-            ErrorKind::Parameter,
-            "parameter",
+            ErrorKind::UpstreamRejected,
+            "upstream_rejected",
             ErrorFamily::Transport,
-            false,
-            false,
+            4,
         ),
+        (ErrorKind::Network, "network", ErrorFamily::Transport, 4),
+        (ErrorKind::Timeout, "timeout", ErrorFamily::Transport, 4),
         (
-            AttemptErrorKind::Timeout,
-            ErrorKind::Timeout,
-            "timeout",
+            ErrorKind::ProfileBusy,
+            "profile_busy",
             ErrorFamily::Transport,
-            true,
-            false,
+            4,
         ),
+        (ErrorKind::Runtime, "runtime", ErrorFamily::Transport, 4),
         (
-            AttemptErrorKind::Network,
-            ErrorKind::Network,
-            "network",
-            ErrorFamily::Transport,
-            true,
-            false,
-        ),
-        (
-            AttemptErrorKind::Quality,
-            ErrorKind::Quality,
-            "quality",
+            ErrorKind::ThinContent,
+            "thin_content",
             ErrorFamily::Content,
-            false,
-            false,
+            5,
         ),
         (
-            AttemptErrorKind::Evidence,
-            ErrorKind::Evidence,
-            "evidence",
+            ErrorKind::EmptyContent,
+            "empty_content",
             ErrorFamily::Content,
-            false,
-            false,
+            5,
         ),
         (
-            AttemptErrorKind::Runtime,
-            ErrorKind::Runtime,
-            "runtime",
-            ErrorFamily::Transport,
-            false,
-            false,
+            ErrorKind::NoCaptions,
+            "no_captions",
+            ErrorFamily::Content,
+            5,
+        ),
+        (
+            ErrorKind::FilteredOrTruncated,
+            "filtered_or_truncated",
+            ErrorFamily::Content,
+            5,
         ),
     ];
 
+    const ATTEMPT_KINDS: [AttemptErrorKind; 13] = [
+        AttemptErrorKind::Auth,
+        AttemptErrorKind::RateLimited,
+        AttemptErrorKind::QuotaExhausted,
+        AttemptErrorKind::NotFound,
+        AttemptErrorKind::UpstreamRejected,
+        AttemptErrorKind::Network,
+        AttemptErrorKind::Timeout,
+        AttemptErrorKind::ProfileBusy,
+        AttemptErrorKind::Runtime,
+        AttemptErrorKind::ThinContent,
+        AttemptErrorKind::EmptyContent,
+        AttemptErrorKind::NoCaptions,
+        AttemptErrorKind::FilteredOrTruncated,
+    ];
+
     #[test]
-    fn provider_attempt_errors_preserve_their_public_and_control_flow_semantics() {
-        for (attempt, error, name, family, retryable, rotates) in ATTEMPT_ERROR_CASES {
+    fn each_code_has_the_family_and_exit_code_of_the_spec_table() {
+        for (kind, code, family, exit_code) in CODES {
             assert_eq!(
                 (
-                    ErrorKind::from(attempt),
+                    kind.as_str(),
+                    serde_json::to_value(kind).expect("serialize error kind"),
+                    kind.family(),
+                    kind.exit_code(),
+                ),
+                (code, Value::String(code.to_owned()), family, exit_code),
+                "kind={kind:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_attempt_kind_is_the_transport_or_content_code_of_the_same_name() {
+        for attempt in ATTEMPT_KINDS {
+            let kind = ErrorKind::from(attempt);
+            assert_eq!(
+                (
                     attempt.as_str(),
                     serde_json::to_value(attempt).expect("serialize attempt error kind"),
-                    error.family(),
-                    attempt.is_retryable(),
-                    attempt.rotates_credential(),
+                    matches!(kind.family(), ErrorFamily::Transport | ErrorFamily::Content),
                 ),
+                (kind.as_str(), Value::String(kind.as_str().to_owned()), true),
+                "attempt={attempt:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn only_a_network_error_or_a_timeout_retries_and_only_a_limit_rotates_the_key() {
+        for attempt in ATTEMPT_KINDS {
+            assert_eq!(
+                (attempt.is_retryable(), attempt.rotates_credential()),
                 (
-                    error,
-                    name,
-                    Value::String(name.to_owned()),
-                    family,
-                    retryable,
-                    rotates,
+                    matches!(
+                        attempt,
+                        AttemptErrorKind::Network | AttemptErrorKind::Timeout
+                    ),
+                    matches!(
+                        attempt,
+                        AttemptErrorKind::RateLimited | AttemptErrorKind::QuotaExhausted
+                    ),
                 ),
                 "attempt={attempt:?}"
             );

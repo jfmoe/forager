@@ -178,7 +178,7 @@ fn a_profile_another_process_holds_fails_at_once() {
                 .is_some_and(|message| message.contains("in use by another forager process")),
             stand_in.launches().len(),
         ),
-        (Some(4), json!("runtime"), true, 0),
+        (Some(4), json!("profile_busy"), true, 0),
         "{payload}"
     );
 }

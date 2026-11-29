@@ -22,8 +22,8 @@ fn jina_refusal(message: &str) -> String {
 }
 
 #[test]
-fn fetch_reports_quality_when_every_configured_provider_is_thin() {
-    let jina = Fixture::start_sequence(vec![jina("")]);
+fn fetch_reports_thin_content_when_every_configured_provider_is_thin() {
+    let jina = Fixture::start_sequence(vec![jina("thin")]);
     let tavily = Fixture::start(200, "application/json", &tavily_extract("also thin"));
     let config = fetch_config(
         &jina.url,
@@ -46,11 +46,16 @@ fn fetch_reports_quality_when_every_configured_provider_is_thin() {
             payload["provider_attempts"].as_array().map(Vec::len),
             payload["provider_attempts"]
                 .as_array()
-                .is_some_and(|attempts| attempts
-                    .iter()
-                    .all(|attempt| { attempt["error_kind"] == Value::String("quality".into()) })),
+                .is_some_and(|attempts| attempts.iter().all(|attempt| {
+                    attempt["error_kind"] == Value::String("thin_content".into())
+                })),
         ),
-        (Some(5), &Value::String("quality".into()), Some(2), true,)
+        (
+            Some(5),
+            &Value::String("thin_content".into()),
+            Some(2),
+            true,
+        )
     );
     jina.finish();
     tavily.finish();

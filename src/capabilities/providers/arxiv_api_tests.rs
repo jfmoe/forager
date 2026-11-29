@@ -155,7 +155,7 @@ fn an_empty_feed_for_a_requested_paper_is_the_requests_fault() {
     assert_eq!(
         result,
         Err((
-            AttemptErrorKind::Parameter,
+            AttemptErrorKind::UpstreamRejected,
             "arXiv item not found: arxiv:2401.99999".to_owned()
         ))
     );
@@ -208,7 +208,7 @@ fn an_error_entry_is_the_requests_fault_with_the_arxiv_message() {
     assert_eq!(
         result,
         Err((
-            AttemptErrorKind::Parameter,
+            AttemptErrorKind::UpstreamRejected,
             "arXiv rejected the request: Invalid query string: '('".to_owned()
         ))
     );
@@ -494,7 +494,7 @@ fn an_atom_error_entry_fails_with_the_arxiv_message_whatever_the_status() {
         assert_eq!(
             (error.kind, error.message.as_str(), &attempt["platform"]),
             (
-                AttemptErrorKind::Parameter,
+                AttemptErrorKind::UpstreamRejected,
                 "arXiv rejected the request: Invalid query string: '('",
                 &json!("arxiv"),
             ),

@@ -290,7 +290,7 @@ fn decode_cluster(
     } = results
     else {
         return Err(refusal(
-            AttemptErrorKind::Parameter,
+            AttemptErrorKind::UpstreamRejected,
             format!("Google Scholar has no cluster scholar:{requested}"),
         ));
     };

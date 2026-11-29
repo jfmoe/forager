@@ -412,7 +412,7 @@ fn a_page_position_past_result_1000_or_not_issued_by_the_route_is_refused_before
             (support, failure(outcome), requests.len()),
             (
                 Err(message.to_owned()),
-                (AttemptErrorKind::Parameter, message.to_owned()),
+                (AttemptErrorKind::UpstreamRejected, message.to_owned()),
                 0
             ),
             "page: {page}"
@@ -762,7 +762,7 @@ fn a_cited_by_page_past_result_1000_is_refused_before_any_request() {
         (support, failure(outcome), requests.len()),
         (
             Err(message.to_owned()),
-            (AttemptErrorKind::Parameter, message.to_owned()),
+            (AttemptErrorKind::UpstreamRejected, message.to_owned()),
             0
         )
     );
@@ -858,7 +858,7 @@ fn a_cluster_with_more_versions_than_one_page_says_the_list_is_incomplete() {
 }
 
 #[test]
-fn a_cluster_that_does_not_exist_is_a_parameter_failure() {
+fn a_cluster_that_does_not_exist_is_an_upstream_rejection() {
     let (outcome, requests) = fetch(
         "scholar:1",
         ContentDepth::Metadata,
@@ -869,7 +869,7 @@ fn a_cluster_that_does_not_exist_is_a_parameter_failure() {
         (failure(outcome), requests.len()),
         (
             (
-                AttemptErrorKind::Parameter,
+                AttemptErrorKind::UpstreamRejected,
                 "Google Scholar has no cluster scholar:1".to_owned()
             ),
             1
@@ -896,7 +896,7 @@ fn a_fetch_at_any_depth_but_metadata_is_refused_before_any_request() {
             (support, failure(outcome), requests.len()),
             (
                 Err(message.clone()),
-                (AttemptErrorKind::Parameter, message),
+                (AttemptErrorKind::UpstreamRejected, message),
                 0
             ),
             "depth: {name}"

@@ -1088,12 +1088,12 @@ fn a_missing_slug_asks_the_caller_to_search_again() {
         failures,
         [
             (
-                AttemptErrorKind::Parameter,
+                AttemptErrorKind::UpstreamRejected,
                 "Polymarket event not found: polymarket:gone-event; slugs can change, search again"
                     .to_owned()
             ),
             (
-                AttemptErrorKind::Parameter,
+                AttemptErrorKind::UpstreamRejected,
                 "Polymarket market not found: polymarket:market/gone-market; slugs can change, search again"
                     .to_owned()
             ),
@@ -1239,7 +1239,7 @@ fn abstract_inlines_the_event_rules_and_only_market_rules_that_differ() {
 }
 
 #[test]
-fn abstract_without_rules_is_a_quality_failure() {
+fn abstract_without_rules_is_an_empty_content_failure() {
     let (outcome, _) = fetch(
         "polymarket:market/two-sided",
         ContentDepth::Abstract,
@@ -1255,7 +1255,7 @@ fn abstract_without_rules_is_a_quality_failure() {
     assert_eq!(
         (error.kind, error.message.as_str()),
         (
-            AttemptErrorKind::Quality,
+            AttemptErrorKind::EmptyContent,
             "polymarket:market/two-sided has no resolution rules"
         )
     );

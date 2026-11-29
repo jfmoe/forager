@@ -365,7 +365,16 @@ async fn lock_profile(profile: BrowserProfile) -> Result<LockedProfile, AttemptF
 }
 
 fn profile_failure(error: &ProfileError) -> AttemptFailure {
-    runtime(error.to_string())
+    match error {
+        ProfileError::Busy(_) => AttemptFailure {
+            kind: AttemptErrorKind::ProfileBusy,
+            status: None,
+            message: error.to_string(),
+        },
+        ProfileError::NoStateDirectory | ProfileError::Unusable { .. } => {
+            runtime(error.to_string())
+        }
+    }
 }
 
 fn deadline_failure() -> AttemptFailure {

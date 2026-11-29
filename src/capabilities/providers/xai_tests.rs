@@ -11,8 +11,9 @@ use crate::fixture_server::{Fixture, Response, block_on, header, path, request_j
 use crate::main_search_samples::{answer_with, completed, failed_event, stored_answer};
 use crate::net::{AttemptFailure, RetryPolicy, build_client};
 use crate::providers::build_main_search;
+use crate::providers::responses_api::Completed;
 use crate::providers::{MainSearchRequest, RouteContext};
-use crate::samples::sample_json;
+use crate::samples::{sample, sample_json};
 use crate::types::{AttemptErrorKind, Deadline, ProviderAttempt, ProviderError, SearchOutcome};
 
 const KEY: &str = "xai-key";
@@ -40,7 +41,7 @@ fn decode(response: &Value) -> Result<(String, Vec<(String, String)>), AttemptFa
     );
     route
         .main_search()
-        .decode(response)
+        .decode(&Completed::whole(response.clone()))
         .map(|(answer, sources)| {
             (
                 answer,
@@ -341,5 +342,41 @@ fn a_truncated_response_body_is_a_network_failure_that_is_retried() {
             vec![(Some(AttemptErrorKind::Network), 0, 0), (None, 1, 0)],
             2
         )
+    );
+}
+
+#[test]
+fn a_narrated_search_answers_with_the_final_reply_and_the_sources_it_cites() {
+    let (outcome, _) = search(
+        &[KEY],
+        1,
+        vec![Response::sse(200, &sample("xai/search-narrated.sse"))],
+    );
+    let outcome = outcome.expect("the search answers");
+
+    assert_eq!(
+        (
+            outcome
+                .answer
+                .starts_with("**Latest stable Rust release: 1.100.1**"),
+            outcome
+                .answer
+                .contains("Fetching the full release announcement"),
+            outcome
+                .sources
+                .iter()
+                .map(|source| source.url.as_str())
+                .collect::<Vec<_>>(),
+        ),
+        (
+            true,
+            false,
+            vec![
+                "https://blog.rust-lang.org/2026/11/27/Rust-1.100.1/",
+                "https://blog.rust-lang.org/2026/11/12/Rust-1.100.0/",
+            ],
+        ),
+        "{}",
+        outcome.answer
     );
 }

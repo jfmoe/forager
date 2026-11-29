@@ -420,7 +420,7 @@ fn a_page_past_the_crossref_offset_limit_is_refused_before_any_request() {
         (
             Err("ssrn_crossref cannot page past result 10000".to_owned()),
             (
-                AttemptErrorKind::Parameter,
+                AttemptErrorKind::UpstreamRejected,
                 "ssrn_crossref cannot page past result 10000".to_owned()
             ),
             0
@@ -582,7 +582,7 @@ fn an_abstract_request_succeeds_only_with_an_abstract() {
         (
             Ok(ContentDepth::Abstract),
             (
-                AttemptErrorKind::Quality,
+                AttemptErrorKind::EmptyContent,
                 "Crossref has no abstract for ssrn:2042750".to_owned()
             )
         )
@@ -599,7 +599,7 @@ fn a_missing_doi_names_crossref_as_the_source() {
     assert_eq!(
         failure(outcome),
         (
-            AttemptErrorKind::Parameter,
+            AttemptErrorKind::UpstreamRejected,
             "SSRN paper not found in Crossref: ssrn:2042750".to_owned()
         )
     );

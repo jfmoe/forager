@@ -154,7 +154,7 @@ pub(super) fn other_platform_message(route: ProviderId, platform: Platform) -> S
 /// Returns the failure of a request that a route rejects before sending it.
 pub(super) fn parameter_error(message: String) -> ProviderError {
     ProviderError {
-        kind: AttemptErrorKind::Parameter,
+        kind: AttemptErrorKind::UpstreamRejected,
         message,
         attempts: Vec::new(),
         diagnostic: None,

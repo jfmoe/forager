@@ -386,7 +386,7 @@ fn a_page_past_the_first_thousand_results_is_refused_before_any_request() {
         (
             Ok(()),
             (
-                AttemptErrorKind::Parameter,
+                AttemptErrorKind::UpstreamRejected,
                 "hn_api cannot read past the first 1000 results of a search; narrow the query or filters"
                     .to_owned()
             ),
@@ -421,7 +421,7 @@ fn rejected_and_rate_limited_requests_map_to_their_error_kinds() {
         (failure(rejected), failure(limited).0),
         (
             (
-                AttemptErrorKind::Parameter,
+                AttemptErrorKind::UpstreamRejected,
                 "HN Search API rejected the request: Invalid value for \"numericFilters\""
                     .to_owned()
             ),
@@ -647,7 +647,7 @@ fn an_item_too_new_for_the_search_index_is_read_from_firebase() {
 }
 
 #[test]
-fn missing_deleted_and_unindexed_items_are_parameter_errors() {
+fn missing_deleted_and_unindexed_items_are_upstream_rejections() {
     let missing = fetch(
         1,
         ContentDepth::Metadata,
@@ -674,15 +674,15 @@ fn missing_deleted_and_unindexed_items_are_parameter_errors() {
         [missing, deleted, unindexed].map(|(outcome, _)| failure(outcome)),
         [
             (
-                AttemptErrorKind::Parameter,
+                AttemptErrorKind::UpstreamRejected,
                 "HN item not found: hn:1".to_owned()
             ),
             (
-                AttemptErrorKind::Parameter,
+                AttemptErrorKind::UpstreamRejected,
                 "HN item hn:8863 is deleted or dead".to_owned()
             ),
             (
-                AttemptErrorKind::Parameter,
+                AttemptErrorKind::UpstreamRejected,
                 "HN item not found: hn:8863".to_owned()
             ),
         ]
@@ -750,7 +750,7 @@ fn a_comment_has_no_full_text() {
     assert_eq!(
         failure(outcome),
         (
-            AttemptErrorKind::Parameter,
+            AttemptErrorKind::UpstreamRejected,
             "hn:8952 is a comment; full_text applies to stories, polls, and jobs; use --depth thread"
                 .to_owned()
         )

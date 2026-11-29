@@ -226,35 +226,37 @@ pub(crate) async fn fetch(
                 .fetch(&request)
                 .await
                 {
-                    Ok(outcome) => {
-                        if is_thin_content(&outcome.content, pdf) {
-                            let character_count = outcome.content.chars().count();
-                            StepVerdict::QualityRejected(StepRejection {
-                                attempts: outcome.attempts,
-                                diagnostic: outcome.diagnostic,
-                                kind: AttemptErrorKind::Quality,
-                                message: format!(
-                                    "extracted content is too thin ({character_count} characters)"
-                                ),
-                            })
-                        } else {
-                            StepVerdict::Accepted(StepSuccess {
-                                value: (outcome.provider, outcome.content),
-                                attempts: outcome.attempts,
-                                diagnostic: outcome.diagnostic,
-                            })
-                        }
-                    }
+                    Ok(mut outcome) => match content_failure(&outcome.content, pdf) {
+                        Some((kind, message)) => StepVerdict::QualityRejected(StepRejection {
+                            attempts: outcome.attempts,
+                            diagnostic: outcome.diagnostic,
+                            kind,
+                            message,
+                        }),
+                        None => StepVerdict::Accepted(StepSuccess {
+                            attempts: std::mem::take(&mut outcome.attempts),
+                            diagnostic: outcome.diagnostic.take(),
+                            value: outcome,
+                        }),
+                    },
                     Err(error) => StepVerdict::Failed(error),
                 }
             }
         },
     )
     .await?;
+    let page = step.value;
+    let url = redact_url(&request.url);
+    let final_url = page
+        .final_url
+        .map(|final_url| redact_url(&final_url))
+        .filter(|final_url| *final_url != url);
     Ok(FetchOutcome {
-        provider: step.value.0,
-        url: redact_url(&request.url),
-        content: step.value.1,
+        provider: page.provider,
+        url,
+        title: page.title,
+        final_url,
+        content: page.content,
         attempts: step.attempts,
         diagnostic: step.diagnostic,
     })
@@ -350,7 +352,7 @@ pub(crate) async fn documentation_search(
                             StepVerdict::QualityRejected(StepRejection {
                                 attempts: outcome.attempts,
                                 diagnostic: outcome.diagnostic,
-                                kind: AttemptErrorKind::Evidence,
+                                kind: AttemptErrorKind::FilteredOrTruncated,
                                 message: "documentation search returned no consumable source"
                                     .into(),
                             })
@@ -375,8 +377,27 @@ pub(crate) async fn documentation_search(
     })
 }
 
-fn is_thin_content(content: &str, pdf: bool) -> bool {
+/// The content failure of a fetched body: none at all, or too little to be the page.
+fn content_failure(content: &str, pdf: bool) -> Option<(AttemptErrorKind, String)> {
     let content = content.trim();
+    if content.is_empty() {
+        return Some((
+            AttemptErrorKind::EmptyContent,
+            "the provider extracted no content".to_owned(),
+        ));
+    }
+    is_thin_content(content, pdf).then(|| {
+        (
+            AttemptErrorKind::ThinContent,
+            format!(
+                "extracted content is too thin ({} characters)",
+                content.chars().count()
+            ),
+        )
+    })
+}
+
+fn is_thin_content(content: &str, pdf: bool) -> bool {
     let character_count = content.chars().count();
     if character_count < MIN_FETCH_CONTENT_CHARS {
         return true;

@@ -297,7 +297,7 @@ pub(crate) enum StopSignal {
     /// A login wall, a verification page or a refused page.
     Auth,
     /// A block page or a security restriction.
-    Parameter,
+    UpstreamRejected,
     /// A page or an answer the route cannot classify, such as a captcha.
     Runtime,
     /// A second timeout right after another.
@@ -308,7 +308,7 @@ impl StopSignal {
     pub(crate) const fn describe(self) -> &'static str {
         match self {
             Self::Auth => "an authentication failure",
-            Self::Parameter => "a parameter failure",
+            Self::UpstreamRejected => "an upstream rejection",
             Self::Runtime => "a page or an answer the route cannot classify",
             Self::TwoTimeoutsInARow => "a second timeout in a row",
         }

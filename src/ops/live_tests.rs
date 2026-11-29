@@ -352,7 +352,7 @@ fn a_network_error_or_a_timeout_is_retried_once() {
 }
 
 #[test]
-fn a_contract_authentication_or_parameter_failure_is_not_retried() {
+fn a_contract_authentication_or_upstream_rejection_is_not_retried() {
     let declared = [on(
         ProviderId::Exa,
         check("exa:docs_search", LiveTier::Metered),
@@ -364,7 +364,10 @@ fn a_contract_authentication_or_parameter_failure_is_not_retried() {
     for (execution, error_kind) in [
         (empty(), "contract"),
         (failed("auth", "key rejected"), "auth"),
-        (failed("parameter", "bad query"), "parameter"),
+        (
+            failed("upstream_rejected", "bad query"),
+            "upstream_rejected",
+        ),
     ] {
         let (results, started, _) = run(&declared, vec![execution], long());
 
@@ -411,7 +414,7 @@ fn each_xiaohongshu_stop_signal_ends_the_sites_remaining_checks() {
             "auth",
             "Xiaohongshu answered HTTP 461 and wants a verification",
         ),
-        failed("parameter", "Xiaohongshu answered code 300031"),
+        failed("upstream_rejected", "Xiaohongshu answered code 300031"),
         failed(
             "runtime",
             "the page `验证码` at https://www.xiaohongshu.com/website-login/captcha is not a search page",
@@ -479,7 +482,11 @@ fn on_reddit_only_an_authentication_failure_stops_the_site_at_once() {
     );
     let (continued, started, _) = run(
         &site(ProviderId::RedditBrowser),
-        vec![failed("parameter", "no such post"), passed(), passed()],
+        vec![
+            failed("upstream_rejected", "no such post"),
+            passed(),
+            passed(),
+        ],
         long(),
     );
 
@@ -922,12 +929,12 @@ fn the_failed_checks_of_an_unattended_run_share_one_delay_before_their_reruns() 
 }
 
 #[test]
-fn an_authentication_or_parameter_failure_is_confirmed_without_a_rerun() {
+fn an_authentication_failure_or_upstream_rejection_is_confirmed_without_a_rerun() {
     let declared = [on(
         ProviderId::Exa,
         check("exa:docs_search", LiveTier::Metered),
     )];
-    for error_kind in ["auth", "parameter"] {
+    for error_kind in ["auth", "upstream_rejected"] {
         let (results, started, exit, waited) = run_with(
             &declared,
             vec![failed(error_kind, "rejected")],
