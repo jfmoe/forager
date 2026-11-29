@@ -142,7 +142,6 @@ impl Transcript {
                 language: self.language.clone(),
                 source: self.source,
                 cues: self.cues.len(),
-                paragraphs: paragraphs.len(),
             },
         }
     }
@@ -426,9 +425,8 @@ mod tests {
                 rendered.info.language.as_str(),
                 rendered.info.source,
                 rendered.info.cues,
-                rendered.info.paragraphs
             ),
-            ("en", TranscriptSource::Manual, 6, 3)
+            ("en", TranscriptSource::Manual, 6)
         );
     }
 

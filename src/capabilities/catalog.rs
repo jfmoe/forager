@@ -1372,11 +1372,10 @@ const YOUTUBE_WEB_LIVE: &[LiveCheck] = &[platform_check(
         Field::text("transcript.language"),
         Field::text("transcript.source"),
         Field::count("transcript.cues", 1),
-        Field::count("transcript.paragraphs", 1),
         Field::count("content_len", 1),
     ]),
     "a video with only an automatic caption track, so the read must pick the speech \
-     recognition track and turn its cues into paragraphs",
+     recognition track and decode its cues",
 )];
 
 // A model operation reads its video through YouTube's fetch chain first, so the order pins that
@@ -1427,13 +1426,12 @@ const GEMINI_API_LIVE: &[LiveCheck] = &[
             Field::text("title"),
             Field::text("transcript.language"),
             Field::count("transcript.cues", 1),
-            Field::count("transcript.paragraphs", 1),
             Field::text("model"),
             Field::count("usage.total_tokens", 1),
             Field::count("content_len", 1),
         ]),
         "the clip's only captions are automatic, so the model, not a caption track, supplies the \
-         timed segments that must decode into cues and paragraphs",
+         timed segments that must decode into cues",
     )
     .time_limit(MODEL_LIMIT)
     .manual_only(),

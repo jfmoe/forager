@@ -88,7 +88,7 @@ fn a_model_transcript_is_written_beside_the_metadata_with_its_model_and_usage() 
             "comments": 10_641_589,
             "language": "en",
             "has_captions": true,
-            "transcript": {"language": "en", "source": "model", "cues": 3, "paragraphs": 3},
+            "transcript": {"language": "en", "source": "model", "cues": 3},
             "content_url": "https://www.youtube.com/watch?v=jNQXAC9IVRw",
             "content_provider": "gemini_api",
             "content_path": content_path.display().to_string(),

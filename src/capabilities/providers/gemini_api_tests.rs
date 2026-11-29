@@ -428,7 +428,6 @@ fn a_transcription_asks_for_the_transcript_schema_and_renders_the_model_transcri
                 outcome.transcript.language.as_str(),
                 outcome.transcript.source,
                 outcome.transcript.cues,
-                outcome.transcript.paragraphs,
             ),
             outcome.diagnostic.as_deref(),
             outcome.model.as_deref(),
@@ -440,7 +439,7 @@ fn a_transcription_asks_for_the_transcript_schema_and_renders_the_model_transcri
                 .collect::<Vec<_>>(),
         ),
         (
-            ("en", TranscriptSource::Model, 3, 2),
+            ("en", TranscriptSource::Model, 3),
             Some(
                 "dropped 1 model transcript segment(s) that end past the video's 19-second length"
             ),
