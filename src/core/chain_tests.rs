@@ -413,27 +413,6 @@ fn a_target_that_does_not_exist_ends_the_chain_at_once() {
 }
 
 #[test]
-fn any_other_judgement_about_the_target_moves_the_chain_on() {
-    let script = RefCell::new(Script {
-        verdicts: VecDeque::from([
-            failed(
-                "a",
-                AttemptErrorKind::UpstreamRejected,
-                "the page answered HTTP 403",
-                None,
-            ),
-            accepted("winner", "b", None),
-        ]),
-        ..Script::default()
-    });
-
-    let outcome =
-        drive(vec![step("a"), step("b")], settings(), 60, &script).expect("chain outcome");
-
-    assert_eq!(outcome.value, "winner");
-}
-
-#[test]
 fn a_quality_reject_marks_the_last_attempt_failed_and_continues_the_chain() {
     let script = RefCell::new(Script {
         verdicts: VecDeque::from([

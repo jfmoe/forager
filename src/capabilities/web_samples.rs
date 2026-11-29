@@ -18,3 +18,23 @@ pub(crate) fn tavily_results(results: &Value) -> fixture_server::Response {
     body["results"] = results.clone();
     fixture_server::Response::json(200, &body.to_string())
 }
+
+/// The stored Web Fetch page `name` with the target status at `pointer` set to `status`, or
+/// removed when `status` is `None`.
+pub(crate) fn page_with_status(name: &str, pointer: &str, status: Option<u16>) -> String {
+    let mut body = samples::sample_json(name);
+    let (parent, field) = pointer.rsplit_once('/').expect("a field pointer");
+    let parent = body
+        .pointer_mut(parent)
+        .and_then(Value::as_object_mut)
+        .expect("stored parent object");
+    match status {
+        Some(status) => {
+            parent.insert(field.to_owned(), status.into());
+        }
+        None => {
+            parent.remove(field);
+        }
+    }
+    body.to_string()
+}

@@ -2,13 +2,15 @@
 //! stream, its terminal failures, the size cap and the text and citations of a completed
 //! response.
 
+use std::fmt::Write as _;
+
 use eventsource_stream::{Event, Eventsource};
 use futures_util::{StreamExt, stream};
 use serde_json::{Value, json};
 
 use super::{
-    ResponsesEndpoint, ResponsesRequest, completed_from_events, output_text, parse_event_data,
-    terminal_error_kind,
+    Completed, ResponsesEndpoint, ResponsesRequest, completed_from_events, final_reply,
+    output_text, parse_event_data, terminal_error_kind,
 };
 use crate::credentials::CredentialPool;
 use crate::fixture_server::{Fixture, block_on};
@@ -26,6 +28,12 @@ fn credentials() -> CredentialPool {
 
 /// Reads the SSE `body` to its completed response, as a stream that arrives whole.
 fn completed(body: &str) -> Result<Value, AttemptFailure> {
+    streamed(body).map(|completed| completed.response)
+}
+
+/// Reads the SSE `body`, as a stream that arrives whole, to its completed response and what the
+/// stream showed before it.
+fn streamed(body: &str) -> Result<Completed, AttemptFailure> {
     let events = Box::pin(
         stream::iter([Ok::<_, std::io::Error>(body.as_bytes().to_vec())])
             .eventsource()
@@ -38,7 +46,6 @@ fn completed(body: &str) -> Result<Value, AttemptFailure> {
             }),
     );
     block_on(completed_from_events(SERVICE, events, &credentials()))
-        .map(|completed| completed.response)
 }
 
 /// Sends one request to a Responses endpoint at a fixture that streams `body`, and returns the
@@ -335,5 +342,58 @@ fn a_complete_stream_of_exactly_four_mibibytes_is_accepted() {
     assert_eq!(
         (body.len(), complete_from(&body).ok()),
         (MAX_RESPONSE_BYTES, Some(response))
+    );
+}
+
+/// The stored narrated xAI stream with one more citation on its message, of `url`, which the
+/// final reply does not name.
+fn narrated_with_citation_of(url: &str) -> String {
+    let mut stream = String::new();
+    for block in sample("xai/search-narrated.sse")
+        .split("\n\n")
+        .filter(|block| !block.trim().is_empty())
+    {
+        let (event, data) = block.split_once("\ndata: ").expect("an SSE event");
+        let mut data: Value = serde_json::from_str(data).expect("event JSON");
+        if data["type"] == "response.completed" {
+            let annotations = data["response"]["output"][0]["content"][0]["annotations"]
+                .as_array_mut()
+                .expect("stored annotations");
+            let mut citation = annotations[0].clone();
+            citation["url"] = json!(url);
+            annotations.push(citation);
+        }
+        let _ = write!(stream, "{event}\ndata: {data}\n\n");
+    }
+    stream
+}
+
+#[test]
+fn a_final_reply_cites_only_the_pages_its_own_text_names() {
+    let narrated_only = "https://example.test/read-while-narrating";
+    let completed =
+        streamed(&narrated_with_citation_of(narrated_only)).expect("the stream completes");
+    let cites =
+        |sources: &[crate::types::Source]| sources.iter().any(|source| source.url == narrated_only);
+
+    let (answer, sources) = final_reply(SERVICE, &completed).expect("the reply decodes");
+    let (whole, whole_sources) =
+        output_text(SERVICE, &completed.response).expect("the whole text decodes");
+
+    assert_eq!(
+        (
+            answer.split("**").nth(1),
+            whole.split('.').next(),
+            cites(&sources),
+            cites(&whole_sources),
+        ),
+        (
+            Some("Latest stable Rust release: 1.100.1"),
+            Some(
+                "I'll look up the current latest stable Rust release and its main changes from official sources"
+            ),
+            false,
+            true,
+        )
     );
 }
