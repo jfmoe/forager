@@ -79,6 +79,7 @@ fn a_question_reaches_gemini_with_the_video_after_the_metadata_check_and_the_ans
                     "title": "Me at the zoo"
                 },
                 "question": QUESTION,
+                "relayed": true,
                 "answer": "Two elephants stand behind him (00:01).",
                 "model": MODEL_VERSION,
                 "usage": gemini_api::usage()

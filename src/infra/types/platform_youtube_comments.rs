@@ -34,7 +34,8 @@ pub struct YoutubeCommentsPage {
     /// The route that read the comments.
     pub provider: &'static str,
     /// The video the comments belong to.
-    pub video: PlatformRef,
+    #[serde(rename = "subject_ref")]
+    pub subject: PlatformRef,
     pub comments: Vec<YoutubeComment>,
     /// Whether the video has top-level comments this page does not deliver.
     pub has_more: bool,

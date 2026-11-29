@@ -155,8 +155,6 @@ fn decode_sources(
                 .map(|value| redact_urls(&credentials.redact(&value))),
             highlights: Vec::new(),
             id: None,
-            image: None,
-            favicon: None,
         });
     }
     if !results_were_empty && sources.is_empty() {

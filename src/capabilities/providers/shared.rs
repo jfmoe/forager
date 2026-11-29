@@ -435,8 +435,6 @@ fn source(title: &str, url: &str) -> Source {
         text: None,
         highlights: Vec::new(),
         id: None,
-        image: None,
-        favicon: None,
     }
 }
 

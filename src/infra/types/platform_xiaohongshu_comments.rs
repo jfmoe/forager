@@ -26,7 +26,8 @@ pub struct XiaohongshuCommentsPage {
     /// The route that read the comments.
     pub provider: &'static str,
     /// The note the comments belong to.
-    pub note: PlatformRef,
+    #[serde(rename = "subject_ref")]
+    pub subject: PlatformRef,
     pub comments: Vec<XiaohongshuComment>,
     /// Whether the note has top-level comments this result does not deliver, including those
     /// the limit cut off.

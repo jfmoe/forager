@@ -142,8 +142,6 @@ fn a_failed_search_record_keeps_each_candidate_with_its_summary_and_each_gap() {
             text: Some("Candidate summary".into()),
             highlights: Vec::new(),
             id: None,
-            image: None,
-            favicon: None,
         },
         "tavily",
         Capability::WebSearch,
@@ -177,8 +175,8 @@ fn a_failed_search_record_keeps_each_candidate_with_its_summary_and_each_gap() {
                 "capability": "web_search",
                 "title": "Candidate",
                 "url": "https://example.test/candidate",
-                "summary": "Candidate summary",
-                "provider_data": {}
+                "summary": "Candidate summary"
+
             }]),
             &json!([{
                 "capability": "docs_search",
@@ -198,8 +196,6 @@ fn source(title: &str, url: &str) -> Source {
         text: None,
         highlights: Vec::new(),
         id: None,
-        image: None,
-        favicon: None,
     }
 }
 
