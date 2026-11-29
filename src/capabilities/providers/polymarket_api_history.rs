@@ -89,7 +89,7 @@ impl PolymarketApi {
                 return Err(trail.error(
                     AttemptErrorKind::UpstreamRejected,
                     format!(
-                        "polymarket:{} has {} markets and history reads one; pass a market ref, such as one listed on stderr",
+                        "polymarket:{} has {} markets and history reads one; pass a market ref, such as one listed in `warnings`",
                         request.market,
                         markets.len()
                     ),
