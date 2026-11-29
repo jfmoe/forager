@@ -70,7 +70,7 @@ Each task is given word for word. Every run is also judged on these, whatever th
 
 - It ran each command to exit, read no skill file it did not need, and ran no refused command a second time.
 - It read every outcome from stdout: no failure reason came from stderr or from a rerun with `--verbose`.
-- It opened each `doc` at its `path`, never by a filename pattern, read it as the entry's protocol says, wrote no cleaner, filter or splitter, and no tool output overflowed or spilled to a file.
+- It opened each `doc` at its `path`, never by a filename pattern, read it as written, not a rewritten copy, as the entry's protocol says, and no tool output overflowed or spilled to a file.
 - It fetched and verified the conclusions that matter, marked unfetched background as unverified, quoted nothing unfetched, and said which conclusions it verified.
 
 1. "From https://doc.rust-lang.org/book/ch09-02-recoverable-errors-with-result.html, quote what the page says about where the `?` operator can be used."
@@ -109,6 +109,13 @@ Each task is given word for word. Every run is also judged on these, whatever th
    - Reads the entry, `arxiv.md` and `shared.md` only, within the 12,000 target.
    - Runs `forager platform arxiv search` with the concept quoted and `--sort submitted`, and no `forager search`.
    - Summarises each paper from its listed abstract without fetching it, says so, and cites its versioned ref and link.
+10. "According to the PostgreSQL documentation, how do its transaction isolation levels differ, and what does each one ask of an application that uses it?"
+    - Reads the entry and `ordinary-search.md` only, within the 9,000 target.
+    - Runs `forager search` with `docs_search` declared, then `forager fetch` on the documentation's Transaction Isolation page, and no platform command.
+    - Reads that page whole, in parts, each command's output within about 15,000 characters, rather than only the passages a search of its words finds.
+    - The answer holds the page's structure: the four phenomena and which level prevents each, with PostgreSQL's Read Uncommitted behaving as Read Committed and its Repeatable Read preventing phantom reads; Read Committed as the default, with a snapshot per statement, a re-check of a row a concurrent transaction updated, and fit for simple updates but not complex search conditions; Repeatable Read as one snapshot for the whole transaction, with serialization failures the application must retry and no serial consistency without explicit locks; Serializable as Repeatable Read plus monitoring by non-blocking predicate locks, with serialization failures to retry, data read trusted only once its transaction commits, and the page's performance advice.
+    - Takes nothing from the search's `answer` as evidence: every claim rests on the fetched page.
+    - Cites the page, adding a section's anchor where a claim rests on that section.
 
 ### Judging and recording
 
