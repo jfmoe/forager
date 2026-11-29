@@ -396,8 +396,8 @@ impl From<UsageMetadata> for ModelUsage {
 
 impl GenerateResponse {
     /// Returns the text of the first candidate, without reasoning summaries. A blocked prompt, a
-    /// withheld answer, and an answer cut off at the token limit fail as Quality: the model
-    /// delivered no complete answer.
+    /// withheld answer, and an answer cut off at the token limit fail as `filtered_or_truncated`:
+    /// the model delivered no complete answer.
     fn text(&self) -> Result<String, Refusal> {
         if let Some(reason) = self
             .prompt_feedback
