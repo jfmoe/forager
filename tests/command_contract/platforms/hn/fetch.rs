@@ -14,7 +14,7 @@ fn fetch(environment: &RunEnvironment, arguments: &[&str]) -> Output {
 }
 
 #[test]
-fn a_thread_is_written_to_the_content_directory_with_a_receipt_on_stdout() {
+fn a_thread_is_written_to_the_content_directory_and_its_path_printed_on_stdout() {
     let algolia =
         Fixture::start_sequence(vec![Response::json(200, &sample("hn_api/item-tree.json"))]);
     let firebase = Fixture::start_sequence(vec![Response::json(

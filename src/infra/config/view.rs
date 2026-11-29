@@ -49,9 +49,8 @@ pub fn effective_view_part(prefix: Option<&str>, changed: bool) -> Result<JsonVa
         &loaded.config,
         &loaded.file_value,
         &loaded.env_paths,
-        |path, source| {
-            prefix.is_none_or(|prefix| under(path, prefix)) && !(changed && source == "default")
-        },
+        prefix,
+        changed,
     ))
 }
 
@@ -61,20 +60,23 @@ fn under(path: &str, prefix: &str) -> bool {
 }
 
 fn build_view(config: &Config, file: &toml::Value, environment: &HashSet<String>) -> JsonValue {
-    view_part(config, file, environment, |_, _| true)
+    view_part(config, file, environment, None, false)
 }
 
-/// The view of the leaves that `keep` keeps, given each leaf's path and source.
+/// The view of the leaves under `prefix`, or of every leaf without one; with `changed`, only
+/// of the leaves a file or the environment sets.
 fn view_part(
     config: &Config,
     file: &toml::Value,
     environment: &HashSet<String>,
-    keep: impl Fn(&str, &str) -> bool,
+    prefix: Option<&str>,
+    changed: bool,
 ) -> JsonValue {
     let mut root = Map::new();
     for leaf in SCHEMA {
         let source = source(leaf.path, file, environment);
-        if keep(leaf.path, source) {
+        if prefix.is_none_or(|prefix| under(leaf.path, prefix)) && !(changed && source == "default")
+        {
             insert_path(&mut root, leaf.path, project_leaf(leaf, config, source));
         }
     }
@@ -205,9 +207,7 @@ mod tests {
         config.providers.tavily.timeout = 9;
         config.providers.exa.timeout = 7;
         let listed = |prefix: &str, changed: bool| {
-            view_part(&config, &file, &environment, |path, source| {
-                super::under(path, prefix) && !(changed && source == "default")
-            })
+            view_part(&config, &file, &environment, Some(prefix), changed)
         };
 
         let tavily = listed("providers.tavily", false);
@@ -229,6 +229,17 @@ mod tests {
                 }}),
                 json!({}),
             )
+        );
+    }
+
+    #[test]
+    fn a_prefix_that_names_no_key_is_an_argument_error_that_names_it() {
+        let error = super::effective_view_part(Some("providers.no_such_provider"), false)
+            .expect_err("an unknown prefix");
+
+        assert!(
+            matches!(&error, super::EditError::Argument(message) if message.contains("providers.no_such_provider")),
+            "{error:?}"
         );
     }
 }

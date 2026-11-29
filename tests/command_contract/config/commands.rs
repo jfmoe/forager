@@ -63,27 +63,6 @@ fn config_list_with_a_prefix_and_changed_prints_only_the_set_values_under_it() {
 }
 
 #[test]
-fn config_list_with_a_prefix_that_names_no_key_is_an_argument_failure() {
-    let config_dir = tempfile::tempdir().expect("create config directory");
-
-    let output = run(
-        config_dir.path(),
-        &["config", "list", "providers.no_such_provider"],
-        &[],
-        None,
-    );
-
-    assert_eq!(
-        (
-            output.status.code(),
-            payload(&output)["error"]["code"].clone(),
-            failure(&output).contains("providers.no_such_provider"),
-        ),
-        (Some(2), Value::from("argument"), true)
-    );
-}
-
-#[test]
 fn config_list_projects_an_anonymous_provider_without_keys_and_the_platform_order() {
     let config_dir = tempfile::tempdir().expect("create config directory");
 
