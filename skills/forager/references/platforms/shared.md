@@ -2,9 +2,7 @@
 
 - **Refs and URLs**: pass a platform URL, ref or cursor exactly as the user gave it or forager
   returned it, single-quoted. Build no ref, ID or URL yourself from a title, slug or snippet.
-- **Options**: set a search filter or sort only when the task states or clearly implies it.
-- **One platform**: a platform command returns only that platform's items and never falls back to
-  another.
+- **One platform**: a platform command never falls back to another platform.
 - **Empty is not an error**: an empty `items` with exit 0 means nothing matched.
 - **Fields**: a field without a value is absent, never `null`. A list gives `depth` or
   `item_type` once beside `items` when every item shares it, and cuts a long `text` or `snippet`

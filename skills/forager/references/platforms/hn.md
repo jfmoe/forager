@@ -10,9 +10,9 @@ platform shares, and Failures below after a non-zero exit.
   discussions many people joined.
 - **A discussion**: `forager platform hn fetch 'REF_OR_URL'` delivers the item and its discussion
   as a `doc`. Each top-level comment, in HN's rank order, is an outline section titled with its
-  author, date, ref and reply count, its replies inside it. To read the first N comments, read
-  from the first one's `line` to the Nth one's `end`; past the outline's last entry, continue by
-  line ranges.
+  author, date, ref and reply count, its replies inside it. The first sections hold the
+  best-voted threads: read from the first one's `line` to the Nth one's `end`, choosing N by the
+  sections' `chars`, and go further only when the task needs it.
 - **Comments inside one big discussion**: search with `--story ID` rather than reading the whole
   file.
 - **The HN discussion of a web page**: search its title or URL words with `--type story`, then
