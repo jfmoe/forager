@@ -415,25 +415,6 @@ pub enum PolymarketItemData {
     },
 }
 
-impl PolymarketItemData {
-    /// Returns the resolution rules a fetch at `abstract` depth inlined: the event's or the
-    /// market's own, then each market's that differ, under its label.
-    #[must_use]
-    pub fn rules_document(&self) -> Option<String> {
-        match self {
-            Self::SearchEvent { .. } => None,
-            Self::Market { rules, .. } => rules.clone(),
-            Self::Event { rules, markets, .. } => {
-                let sections = markets.iter().filter_map(|market| {
-                    let own = market.rules.as_ref()?;
-                    Some(format!("\n\n## {}\n\n{own}", market.fields.label))
-                });
-                Some(std::iter::once(rules.clone()?).chain(sections).collect())
-            }
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use crate::types::{Platform, PlatformRef, PlatformSearchOptions, PlatformSearchRequest};
