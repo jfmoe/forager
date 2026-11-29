@@ -326,3 +326,29 @@ fn the_configured_log_level_prints_the_attempt_summary_on_stderr() {
         String::from_utf8_lossy(&output.stderr)
     );
 }
+
+#[test]
+fn an_out_dir_that_cannot_be_written_fails_as_config_before_any_request() {
+    let jina = Fixture::start_sequence(Vec::new());
+    let environment = RunEnvironment::new(&jina_only(&jina.url));
+    let blocker = environment.home().join("a-file");
+    fs::write(&blocker, "").expect("a file where the directory should be");
+
+    let output = environment.run(&[
+        "fetch",
+        "https://example.test/article",
+        "--out-dir",
+        blocker.join("docs").to_str().expect("a UTF-8 path"),
+    ]);
+
+    assert_eq!(
+        (
+            output.status.code(),
+            &payload(&output)["error"]["code"],
+            jina.finish_all().len(),
+        ),
+        (Some(3), &Value::from("config"), 0),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}

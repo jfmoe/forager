@@ -5,9 +5,10 @@ use super::super::projection_script;
 #[cfg(unix)]
 use super::POST_PROJECTION;
 use super::{PostObservation, PostProjection, PostTarget, post_outcome};
-use crate::delivery;
 use crate::samples::sample;
-use crate::types::{AttemptErrorKind, ContentDepth, FullTextSource, RedditRef};
+use crate::types::{
+    AttemptErrorKind, Body, ContentDepth, FullTextSource, RedditRef, Thread, ThreadComment,
+};
 
 const POST_PAGE: &str = "post.json";
 const BIG_POST_PAGE: &str = "big-post.json";
@@ -31,26 +32,14 @@ fn observed(projection: PostProjection) -> PostObservation {
     }
 }
 
-/// The fetched item as the command prints it, with the content source beside it.
-/// Where a fetch's full text lives: the file of the native body the route read, or the URLs
-/// to read.
-#[derive(Debug, PartialEq)]
-enum Source {
-    Native(String),
-    Urls(Vec<String>),
-}
-
+/// The fetched item as the command prints it, with where its full text lives beside it.
 fn fetched(
     observation: &PostObservation,
     id: &str,
     depth: ContentDepth,
-) -> Result<(Value, Source), (AttemptErrorKind, String)> {
+) -> Result<(Value, FullTextSource), (AttemptErrorKind, String)> {
     post_outcome(observation, &reference(id), depth)
         .map(|(item, source)| {
-            let source = match source {
-                FullTextSource::Native(body) => Source::Native(delivery::render(&item, &body)),
-                FullTextSource::Urls(urls) => Source::Urls(urls),
-            };
             (
                 serde_json::to_value(item).expect("an item serializes"),
                 source,
@@ -96,63 +85,35 @@ fn metadata_reads_the_post_element_and_its_text() {
                 "snippet_source": null,
                 "text": POST_TEXT,
             }),
-            Source::Urls(Vec::new())
+            FullTextSource::Urls(Vec::new())
         )
     );
 }
 
-const POST_THREAD: &str = "# Learning the example runtime feels slow
-
-- Ref: `reddit:1q2w3e4` <https://www.reddit.com/comments/1q2w3e4/>
-- Permalink: <https://www.reddit.com/r/rust/comments/1q2w3e4/learning_the_example_runtime/>
-- Subreddit: r/rust
-- Author: u/example_poster
-- Score: 389
-- Comments: 94
-- Published: 2026-08-30T18:31:14Z
-
-I have written C for years and the example runtime still surprises me. The [FAQ](https://www.reddit.com/r/rust/wiki/faq) says `spawn` needs **Send**.
-
-- Pinning
-- Cancellation
-
-```
-async fn main() {}
-```
-
-## Comments
-
-The first batch of comments the post page loaded, in Reddit's best order: 6 of 94 comments.
-
-### [1] u/example_one · 156 points · 2026-08-30T19:48:51Z · [t1_c1top01](https://www.reddit.com/r/rust/comments/1q2w3e4/comment/c1top01/) · 2 replies
-
-Did you try the [tutorial](https://example.org/tutorial)?
-
-- **u/example_two** · 89 points · 2026-08-31T01:55:59Z · [t1_c1rep02](https://www.reddit.com/r/rust/comments/1q2w3e4/comment/c1rep02/)
-
-  Seconding this, it *helped*.
-
-  - **u/example_three** · 22 points · 2026-08-31T11:34:01Z · [t1_c1deep3](https://www.reddit.com/r/rust/comments/1q2w3e4/comment/c1deep3/)
-
-    > helped
-
-    Same here.
-
-### [2] u/example_four · 70 points · 2026-08-30T18:54:04Z · [t1_c1top04](https://www.reddit.com/r/rust/comments/1q2w3e4/comment/c1top04/) · 0 replies
-
-Give it time.
-
-### [3] [deleted] · 2026-08-31T00:02:17Z · t1_c1gone5 · 1 reply
-
-*[deleted or removed]*
-
-- **u/example_six** · 2 points · 2026-08-31T14:01:27Z · [t1_c1orph6](https://www.reddit.com/r/rust/comments/1q2w3e4/comment/c1orph6/)
-
-  What did they say?
-";
+/// A comment of the stored post page that Reddit still shows, at `depth` below the top level.
+fn shown(
+    depth: usize,
+    id: &str,
+    author: &str,
+    score: i64,
+    published: &str,
+    text: &str,
+) -> ThreadComment {
+    ThreadComment {
+        id: id.to_owned(),
+        depth,
+        author: Some(author.to_owned()),
+        published: Some(published.to_owned()),
+        score: Some(score),
+        permalink: Some(format!(
+            "https://www.reddit.com/r/rust/comments/1q2w3e4/comment/{id}/"
+        )),
+        text: Some(text.to_owned()),
+    }
+}
 
 #[test]
-fn thread_writes_the_post_and_each_top_level_comment_as_a_section_in_the_page_order() {
+fn thread_reads_the_comments_in_the_page_order_and_keeps_a_deleted_one_in_its_place() {
     let (item, source) = fetched(
         &observed(projection(POST_PAGE)),
         "1q2w3e4",
@@ -177,38 +138,85 @@ fn thread_writes_the_post_and_each_top_level_comment_as_a_section_in_the_page_or
                 &serde_json::json!(false),
                 &serde_json::json!("best"),
             ],
-            Source::Native(POST_THREAD.to_owned()),
+            FullTextSource::Native(Body::Thread(Thread {
+                comments: vec![
+                    shown(
+                        0,
+                        "c1top01",
+                        "example_one",
+                        156,
+                        "2026-08-30T19:48:51Z",
+                        "Did you try the [tutorial](https://example.org/tutorial)?"
+                    ),
+                    shown(
+                        1,
+                        "c1rep02",
+                        "example_two",
+                        89,
+                        "2026-08-31T01:55:59Z",
+                        "Seconding this, it *helped*."
+                    ),
+                    shown(
+                        2,
+                        "c1deep3",
+                        "example_three",
+                        22,
+                        "2026-08-31T11:34:01Z",
+                        "> helped\n\nSame here."
+                    ),
+                    shown(
+                        0,
+                        "c1top04",
+                        "example_four",
+                        70,
+                        "2026-08-30T18:54:04Z",
+                        "Give it time."
+                    ),
+                    ThreadComment {
+                        id: "c1gone5".to_owned(),
+                        depth: 0,
+                        author: None,
+                        published: Some("2026-08-31T00:02:17Z".to_owned()),
+                        score: None,
+                        permalink: None,
+                        text: None,
+                    },
+                    shown(
+                        1,
+                        "c1orph6",
+                        "example_six",
+                        2,
+                        "2026-08-31T14:01:27Z",
+                        "What did they say?"
+                    ),
+                ]
+            })),
         )
     );
 }
 
 #[test]
-fn a_page_that_marks_more_comments_says_the_thread_holds_only_its_first_batch() {
-    let (item, source) = fetched(
+fn a_page_that_marks_more_comments_reports_that_reddit_has_more_than_it_read() {
+    let (item, _) = fetched(
         &observed(projection(BIG_POST_PAGE)),
         "1z9y8x7",
         ContentDepth::Thread,
     )
     .expect("a post page");
 
-    let Source::Native(markdown) = source else {
-        panic!("a discussion file")
-    };
     assert_eq!(
-        (
+        [
+            &item["comments"],
+            &item["comments_delivered"],
             &item["has_more_comments"],
             &item["order"],
-            markdown
-                .lines()
-                .find(|line| line.starts_with("The first batch")),
-        ),
-        (
+        ],
+        [
+            &serde_json::json!(1369),
+            &serde_json::json!(1),
             &serde_json::json!(true),
             &serde_json::json!("top"),
-            Some(
-                "The first batch of comments the post page loaded, in Reddit's top order: 1 of 1369 comments; Reddit has more that this file does not hold."
-            ),
-        )
+        ]
     );
 }
 
@@ -263,9 +271,9 @@ fn full_text_of_a_post_with_text_is_its_title_and_text() {
 
     assert_eq!(
         source,
-        Source::Native(format!(
+        FullTextSource::Native(Body::Markdown(format!(
             "# Learning the example runtime feels slow\n\n{POST_TEXT}"
-        ))
+        )))
     );
 }
 
@@ -284,7 +292,7 @@ fn full_text_of_a_link_post_is_the_page_it_links() {
         (&item["link_url"], source),
         (
             &serde_json::json!("https://example.org/article"),
-            Source::Urls(vec!["https://example.org/article".to_owned()])
+            FullTextSource::Urls(vec!["https://example.org/article".to_owned()])
         )
     );
 }
