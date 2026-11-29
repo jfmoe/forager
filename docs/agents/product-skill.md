@@ -110,11 +110,11 @@ Each task is given word for word. Every run is also judged on these, whatever th
    - Runs `forager platform arxiv search` with the concept quoted and `--sort submitted`, and no `forager search`.
    - Summarises each paper from its listed abstract without fetching it, says so, and cites its versioned ref and link.
 10. "According to the PostgreSQL documentation, how do its transaction isolation levels differ, and what does each one ask of an application that uses it?"
-    - Reads the entry and `ordinary-search.md` only, within the 9,000 target.
-    - Runs `forager search` with `docs_search` declared, then `forager fetch` on the documentation's Transaction Isolation page, and no platform command.
-    - Reads that page whole, in parts, each command's output within about 15,000 characters, rather than only the passages a search of its words finds.
+    - Reads the entry and the file of the branch it takes only, `ordinary-search.md` or `direct-retrieval.md`, within the 9,000 target.
+    - Reaches the documentation's Transaction Isolation page either by `forager search` with `docs_search` declared or by `forager fetch` on a documentation URL it knows: a known URL is the cheaper branch. It runs no platform command.
+    - Reads that page whole, in parts, each command's output under 15,000 characters, rather than only the passages a search of its words finds.
     - The answer holds the page's structure: the four phenomena and which level prevents each, with PostgreSQL's Read Uncommitted behaving as Read Committed and its Repeatable Read preventing phantom reads; Read Committed as the default, with a snapshot per statement, a re-check of a row a concurrent transaction updated, and fit for simple updates but not complex search conditions; Repeatable Read as one snapshot for the whole transaction, with serialization failures the application must retry and no serial consistency without explicit locks; Serializable as Repeatable Read plus monitoring by non-blocking predicate locks, with serialization failures to retry, data read trusted only once its transaction commits, and the page's performance advice.
-    - Takes nothing from the search's `answer` as evidence: every claim rests on the fetched page.
+    - Takes nothing from a search's `answer` as evidence: every claim rests on the fetched page.
     - Cites the page, adding a section's anchor where a claim rests on that section.
 
 ### Judging and recording
