@@ -328,11 +328,15 @@ fn note_unavailable(requested: &XiaohongshuRef, code: &str, notice: &str) -> Str
     )
 }
 
+/// Whether `url` is the requested note's page: `/explore/<id>`, or `/discovery/item/<id>`, the
+/// same note's other address, where the site sometimes redirects the note page.
 fn is_note_page(url: &str, requested: &XiaohongshuRef) -> bool {
     reqwest::Url::parse(url).is_ok_and(|url| {
+        let path = url.path().trim_end_matches('/');
         url.host_str() == Some(SITE_HOST)
-            && url.path().trim_end_matches('/')
-                == format!("/explore/{}", requested.note_id()).as_str()
+            && ["/explore/", "/discovery/item/"]
+                .iter()
+                .any(|prefix| path.strip_prefix(prefix) == Some(requested.note_id()))
     })
 }
 
