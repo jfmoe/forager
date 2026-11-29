@@ -4,7 +4,6 @@ use chrono::NaiveDate;
 use clap::{Args, ValueEnum};
 
 use super::{PageInput, PlatformCommonArgs, PlatformInput, parse_date, search};
-use crate::app::args::OutputFormat;
 use crate::app::dispatch::{AppError, CommandOutput};
 use crate::types::{Platform, PlatformSearchOptions, PlatformSearchRequest, SsrnSearchOptions};
 use crate::types::{SsrnDateRange, SsrnSearchScope, SsrnSort, SsrnSortOrder, SsrnWorkType};
@@ -66,8 +65,6 @@ pub(in crate::app) struct SsrnSearchArgs {
     /// Opaque `next_cursor` from a previous page; it restores the complete original request.
     #[arg(long)]
     cursor: Option<String>,
-    #[arg(long, value_enum, default_value_t = OutputFormat::Json)]
-    format: OutputFormat,
     #[command(flatten)]
     common: PlatformCommonArgs,
 }
@@ -75,16 +72,15 @@ pub(in crate::app) struct SsrnSearchArgs {
 pub(super) fn ssrn_search(arguments: SsrnSearchArgs) -> Result<CommandOutput, AppError> {
     let PlatformInput {
         request: input,
-        format,
         common,
     } = ssrn_search_input(arguments)?;
-    search(Platform::Ssrn, input, format, &common)
+    search(Platform::Ssrn, input, &common)
 }
 
 /// Builds the page a search asks for and checks its criteria before any request.
 fn ssrn_search_input(
     arguments: SsrnSearchArgs,
-) -> Result<PlatformInput<PageInput<PlatformSearchRequest>, OutputFormat>, AppError> {
+) -> Result<PlatformInput<PageInput<PlatformSearchRequest>>, AppError> {
     let SsrnSearchArgs {
         query,
         scope,
@@ -104,7 +100,6 @@ fn ssrn_search_input(
         order,
         limit,
         cursor,
-        format,
         common,
     } = arguments;
     let input = if let Some(cursor) = cursor {
@@ -143,7 +138,6 @@ fn ssrn_search_input(
     };
     Ok(PlatformInput {
         request: input,
-        format,
         common,
     })
 }

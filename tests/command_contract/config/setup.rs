@@ -78,9 +78,8 @@ fn setup_modes_time_out_without_writing_when_the_config_lock_is_held() {
         let output = run(config_dir.path(), arguments, None);
         assert_eq!(output.status.code(), Some(3), "{output:?}");
         assert!(
-            String::from_utf8_lossy(&output.stderr).contains("config lock timed out"),
-            "stderr: {}",
-            String::from_utf8_lossy(&output.stderr)
+            failure(&output).contains("config lock timed out"),
+            "{output:?}"
         );
     }
     assert!(!config_dir.path().join("config.toml").exists());
@@ -126,11 +125,7 @@ fn interactive_setup_holds_the_config_lock_until_its_update_is_saved() {
         None,
     );
     assert_eq!(edit.status.code(), Some(3), "{edit:?}");
-    assert!(
-        String::from_utf8_lossy(&edit.stderr).contains("config lock timed out"),
-        "stderr: {}",
-        String::from_utf8_lossy(&edit.stderr)
-    );
+    assert!(failure(&edit).contains("config lock timed out"), "{edit:?}");
 
     setup
         .take_stdin()
@@ -371,6 +366,14 @@ fn both_setup_modes_enforce_private_permissions_and_remove_temporary_files() {
         ),
         ((0o700, 0o600, 0o600, 0), (0o700, 0o600, 0o600, 0))
     );
+}
+
+/// The message of the failure `output` printed on stdout, or nothing when it succeeded.
+fn failure(output: &Output) -> String {
+    serde_json::from_slice::<serde_json::Value>(&output.stdout)
+        .ok()
+        .and_then(|payload| payload["error"]["message"].as_str().map(ToOwned::to_owned))
+        .unwrap_or_default()
 }
 
 fn run(config_dir: &Path, args: &[&str], stdin: Option<&str>) -> Output {

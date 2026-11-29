@@ -89,12 +89,14 @@ fn a_failed_check_exits_4_and_reports_why() {
             &report["ok"],
             statuses(&report),
             &report["checks"][0]["error_kind"],
+            &report["error"]["code"],
         ),
         (
             Some(4),
             &json!(false),
             vec![("jina:web_fetch:anonymous", "failed")],
             &json!("empty_content"),
+            &json!("runtime"),
         ),
         "stderr: {}",
         stderr(&output)
@@ -113,6 +115,7 @@ fn a_run_where_no_selected_check_is_configured_sends_nothing_and_exits_3() {
     assert_eq!(
         (
             output.status.code(),
+            &report["error"]["code"],
             checks.is_empty(),
             checks
                 .iter()
@@ -124,7 +127,13 @@ fn a_run_where_no_selected_check_is_configured_sends_nothing_and_exits_3() {
                 .collect::<Vec<_>>(),
             canary.finish_all(),
         ),
-        (Some(3), false, Vec::<&Value>::new(), Vec::<String>::new()),
+        (
+            Some(3),
+            &json!("config"),
+            false,
+            Vec::<&Value>::new(),
+            Vec::<String>::new()
+        ),
         "stderr: {}",
         stderr(&output)
     );
@@ -144,12 +153,21 @@ fn an_unattended_or_ci_run_refuses_the_attended_tier_before_reading_the_configur
 
     assert_eq!(
         runs.iter()
-            .map(|output| (
-                output.status.code(),
-                stderr(output).contains("attended tier")
-            ))
+            .map(|output| {
+                let error = &payload(output)["error"];
+                (
+                    output.status.code(),
+                    error["code"].clone(),
+                    error["message"]
+                        .as_str()
+                        .is_some_and(|message| message.contains("attended tier")),
+                )
+            })
             .collect::<Vec<_>>(),
-        [(Some(2), true); 2],
+        [
+            (Some(2), json!("argument"), true),
+            (Some(2), json!("argument"), true)
+        ],
         "{:?}",
         runs.iter().map(stderr).collect::<Vec<_>>()
     );

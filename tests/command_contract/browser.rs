@@ -82,8 +82,8 @@ fn a_browser_that_exits_before_the_handshake_is_a_runtime_failure_with_its_stder
     assert_eq!(
         (
             output.status.code(),
-            payload["error_kind"].clone(),
-            payload["message"]
+            payload["error"]["code"].clone(),
+            payload["error"]["message"]
                 .as_str()
                 .is_some_and(|message| message.contains("cannot open display :0")),
         ),
@@ -103,7 +103,7 @@ fn a_failure_message_is_cut_to_500_characters() {
     assert_eq!(
         (
             output.status.code(),
-            payload["message"]
+            payload["error"]["message"]
                 .as_str()
                 .map(|message| message.chars().count()),
         ),
@@ -130,7 +130,7 @@ fn a_browser_that_never_answers_is_killed_with_its_process_group_at_the_working_
     assert_eq!(
         (
             output.status.code(),
-            payload(&output)["error_kind"].clone(),
+            payload(&output)["error"]["code"].clone(),
             pids.iter().any(|pid| process_exists(pid)),
         ),
         (Some(4), json!("timeout"), false)
@@ -147,8 +147,8 @@ fn a_missing_browser_executable_is_a_runtime_failure() {
     assert_eq!(
         (
             output.status.code(),
-            payload["error_kind"].clone(),
-            payload["message"]
+            payload["error"]["code"].clone(),
+            payload["error"]["message"]
                 .as_str()
                 .is_some_and(|message| message.contains("/nonexistent/forager-browser")),
         ),
@@ -172,8 +172,8 @@ fn a_profile_another_process_holds_fails_at_once() {
     assert_eq!(
         (
             output.status.code(),
-            payload["error_kind"].clone(),
-            payload["message"]
+            payload["error"]["code"].clone(),
+            payload["error"]["message"]
                 .as_str()
                 .is_some_and(|message| message.contains("in use by another forager process")),
             stand_in.launches().len(),
@@ -188,15 +188,18 @@ fn login_for_a_platform_without_a_browser_route_is_an_argument_error() {
     let environment = RunEnvironment::new("");
 
     let output = environment.run(&["browser", "login", "arxiv"]);
+    let payload = payload(&output);
 
     assert_eq!(
         (
             output.status.code(),
-            String::from_utf8_lossy(&output.stderr).contains("supports: xiaohongshu"),
+            payload["error"]["code"].clone(),
+            payload["error"]["message"]
+                .as_str()
+                .is_some_and(|message| message.contains("supports: xiaohongshu")),
         ),
-        (Some(2), true),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
+        (Some(2), json!("argument"), true),
+        "{payload}"
     );
 }
 
@@ -239,16 +242,18 @@ fn login_without_the_managed_browser_asks_to_install_it() {
     let environment = RunEnvironment::new("");
 
     let output = login(&environment);
-    let stderr = String::from_utf8_lossy(&output.stderr);
+    let payload = payload(&output);
 
     assert_eq!(
         (
             output.status.code(),
-            stderr.contains("config_error"),
-            stderr.contains("forager browser install")
+            payload["error"]["code"].clone(),
+            payload["error"]["message"]
+                .as_str()
+                .is_some_and(|message| message.contains("forager browser install")),
         ),
-        (Some(3), true, true),
-        "{stderr}"
+        (Some(3), json!("browser_not_ready"), true),
+        "{payload}"
     );
 }
 
@@ -258,24 +263,33 @@ fn login_on_a_host_without_a_package_points_at_browser_path() {
     let environment = RunEnvironment::new("");
 
     let output = login(&environment);
-    let stderr = String::from_utf8_lossy(&output.stderr);
+    let payload = payload(&output);
 
     assert_eq!(
-        (output.status.code(), stderr.contains("set `browser.path`")),
-        (Some(3), true),
-        "{stderr}"
+        (
+            output.status.code(),
+            payload["error"]["code"].clone(),
+            payload["error"]["message"]
+                .as_str()
+                .is_some_and(|message| message.contains("set `browser.path`")),
+        ),
+        (Some(3), json!("browser_not_ready"), true),
+        "{payload}"
     );
 }
 
 #[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
 #[test]
-fn install_on_a_host_without_a_package_is_a_runtime_failure() {
+fn install_on_a_host_without_a_package_is_browser_not_ready() {
     let environment = RunEnvironment::new("");
 
     let output = environment.run(&["browser", "install"]);
 
     assert_eq!(
-        (output.status.code(), payload(&output)["error_kind"].clone()),
-        (Some(4), json!("runtime"))
+        (
+            output.status.code(),
+            payload(&output)["error"]["code"].clone()
+        ),
+        (Some(3), json!("browser_not_ready"))
     );
 }

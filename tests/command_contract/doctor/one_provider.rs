@@ -73,7 +73,7 @@ fn one_provider_doctor_sends_only_the_declared_account_requests_and_starts_no_br
         ),
     ]);
     let stand_in = StandIn::failing("must not start");
-    let effective = payload(&RunEnvironment::new("").run(&["config", "list"]));
+    let effective = payload(&RunEnvironment::new("").run(&["config", "list"]))["config"].clone();
     let environment =
         RunEnvironment::new(&every_provider_config(&effective, &fixture.url, &stand_in));
     for platform in names(&effective["platforms"]) {

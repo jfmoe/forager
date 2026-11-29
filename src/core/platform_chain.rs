@@ -5,6 +5,8 @@
 //! before any request which routes run, which are skipped, and which preflight error ends the
 //! command. Search returns a search page and issues cursors bound to its operation.
 
+use std::fmt::Write as _;
+
 use reqwest::Client;
 
 use crate::catalog::{self, PlatformOperation, ProviderId, ProviderTransport};
@@ -17,8 +19,8 @@ use crate::net::RetryPolicy;
 use crate::page_cursor::{self, PagedRequest};
 use crate::providers;
 use crate::types::{
-    AttemptTarget, Deadline, Platform, PlatformSearchPage, PlatformSearchRequest, ProviderAttempt,
-    ProviderError,
+    AttemptTarget, Deadline, OptInRefusal, Platform, PlatformSearchPage, PlatformSearchRequest,
+    ProviderAttempt, ProviderError,
 };
 
 /// A failure found before any request is sent.
@@ -28,6 +30,12 @@ pub(crate) enum PlatformPreflightError {
     Argument(String),
     /// The configuration leaves the operation without a route; exit 3.
     Config(String),
+    /// The operation's only supporting routes are ones that users must enable themselves, and
+    /// the order leaves them out; exit 3.
+    OptIn {
+        message: String,
+        refusal: OptInRefusal,
+    },
 }
 
 /// The routes a search page runs, in order, and the routes skipped before it runs.
@@ -242,13 +250,30 @@ pub(crate) fn plan_routes<C: Clone>(
             skipped: Vec::new(),
         });
     }
+    let supported = |id: ProviderId| check(id).is_ok();
     if available.is_empty() {
         // Configuration only fails for a route that requires credentials and has none.
-        let missing_keys = candidates
+        let keyless = candidates
             .iter()
             .filter(|candidate| !candidate.configured && operation_routes.contains(&candidate.id))
+            .collect::<Vec<_>>();
+        let missing_keys = keyless
+            .iter()
             .map(|candidate| config::provider_keys_key(candidate.id.name()))
             .collect::<Vec<_>>();
+        // Keys only help when a keyless route could serve the request; otherwise the refusal
+        // of the opt-in route that could is the whole answer.
+        if !keyless.iter().any(|candidate| supported(candidate.id))
+            && let Some(refusal) =
+                omitted_opt_ins(order_key, operation_routes, candidates, supported)
+                    .into_iter()
+                    .next()
+        {
+            return Err(opt_in_refusal(
+                &format!("{order_key} has no enabled route for {platform} {operation}"),
+                refusal,
+            ));
+        }
         let opt_in = opt_in_hint(order_key, operation_routes, candidates, |_| true);
         let hint = if missing_keys.is_empty() {
             opt_in
@@ -283,26 +308,40 @@ pub(crate) fn plan_routes<C: Clone>(
             .map(|candidate| candidate.id.name())
             .collect::<Vec<_>>()
             .join(", ");
-        let opt_in = opt_in_hint(order_key, operation_routes, candidates, |id| {
-            check(id).is_ok()
-        });
-        return Err(PlatformPreflightError::Argument(format!(
-            "no configured {platform} route supports the requested options (configured routes: {configured}): {}{opt_in}",
+        let message = format!(
+            "no configured {platform} route supports the requested options (configured routes: {configured}): {}",
             reasons.join("; ")
-        )));
+        );
+        if let Some(refusal) = omitted_opt_ins(order_key, operation_routes, candidates, supported)
+            .into_iter()
+            .next()
+        {
+            return Err(opt_in_refusal(&message, refusal));
+        }
+        return Err(PlatformPreflightError::Argument(message));
     }
     Ok(plan)
 }
 
-/// Says how to enable the operation's routes that the order leaves out, that only users may
-/// enable, and that `relevant` keeps: a browser route acts on the user's own account, and an
-/// HTTP route may read a site's undocumented endpoints (ADR-0028).
-fn opt_in_hint<C>(
+fn opt_in_refusal(message: &str, refusal: OptInRefusal) -> PlatformPreflightError {
+    PlatformPreflightError::OptIn {
+        message: format!(
+            "{message}; only {} serves it, and it is off until the user enables it",
+            refusal.route
+        ),
+        refusal,
+    }
+}
+
+/// The operation's routes that the order leaves out, that only users may enable, and that
+/// `relevant` keeps, each with the steps that enable it: a browser route acts on the user's own
+/// account, and an HTTP route may read a site's undocumented endpoints (ADR-0028).
+fn omitted_opt_ins<C>(
     order_key: &str,
     operation_routes: &[ProviderId],
     candidates: &[RouteCandidate<'_, C>],
     relevant: impl Fn(ProviderId) -> bool,
-) -> String {
+) -> Vec<OptInRefusal> {
     let order = candidates
         .iter()
         .map(|candidate| candidate.id)
@@ -310,24 +349,50 @@ fn opt_in_hint<C>(
     operation_routes
         .iter()
         .filter(|route| !order.contains(route) && relevant(**route))
-        .filter_map(|route| match catalog::registration(*route).transport {
-            ProviderTransport::Browser(_) => {
-                let login = format!(
-                    ", run `forager browser login {platform}` and log in",
-                    platform = catalog::route_platform(*route)
-                );
-                let risk = catalog::opt_in_risk(*route)
-                    .map_or_default(|risk| format!(". {risk}"));
-                Some(format!(
-                    "; to use {route}, run `forager browser install`{login}, then add `{route}` to {order_key}{risk}",
-                    route = route.name(),
-                ))
-            }
-            ProviderTransport::Http => {
-                catalog::config_set_hint(*route, order_key, &order).map(|text| format!("; {text}"))
-            }
+        .filter_map(|route| {
+            let risk = catalog::opt_in_risk(*route)?;
+            let platform = catalog::route_platform(*route);
+            let mut enable_steps = match catalog::registration(*route).transport {
+                ProviderTransport::Browser(_) => vec![
+                    "forager browser install".to_owned(),
+                    format!("forager browser login {platform}"),
+                ],
+                ProviderTransport::Http => Vec::new(),
+            };
+            enable_steps.extend(catalog::enable_order_command(*route, order_key, &order));
+            Some(OptInRefusal {
+                platform,
+                route: route.name(),
+                enable_steps,
+                risk,
+            })
         })
         .collect()
+}
+
+/// Says in a configuration error's message how to enable the omitted opt-in routes that
+/// `relevant` keeps.
+fn opt_in_hint<C>(
+    order_key: &str,
+    operation_routes: &[ProviderId],
+    candidates: &[RouteCandidate<'_, C>],
+    relevant: impl Fn(ProviderId) -> bool,
+) -> String {
+    let mut hint = String::new();
+    for refusal in omitted_opt_ins(order_key, operation_routes, candidates, relevant) {
+        let steps = refusal
+            .enable_steps
+            .iter()
+            .map(|step| format!("`{step}`"))
+            .collect::<Vec<_>>()
+            .join(", then ");
+        let _ = write!(
+            hint,
+            "; to use {}, run {steps}. {}",
+            refusal.route, refusal.risk
+        );
+    }
+    hint
 }
 
 /// Fails a platform command before its route chain when a browser route in the order cannot

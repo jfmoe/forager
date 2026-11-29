@@ -232,9 +232,9 @@ fn each_job_notifies_a_program_missing_from_its_path_and_runs_nothing() {
 }
 
 /// A `forager` whose live run reports no notification and exits as `FAKE_FORAGER_EXIT` says, and
-/// whose health summary exits as `FAKE_HEALTH_EXIT` says, 4 by default.
+/// whose health summary reports two findings and exits as `FAKE_HEALTH_EXIT` says, 4 by default.
 const FORAGER: &str = r#"case "$*" in
-  *--health*) exit "${FAKE_HEALTH_EXIT:-4}" ;;
+  *--health*) echo '{"ok": false, "findings": [{"finding": "failing"}, {"finding": "overdue"}]}'; exit "${FAKE_HEALTH_EXIT:-4}" ;;
   *) echo '{"mode": "live", "notifications": []}'; exit "${FAKE_FORAGER_EXIT:-0}" ;;
 esac"#;
 
@@ -312,10 +312,10 @@ fn the_weekly_job_runs_the_metered_tier_records_the_workflows_and_notifies_a_hea
             .collect::<Vec<_>>(),
         [
             "forager doctor --live --unattended --tier metered --timeout 900".to_owned(),
-            "forager doctor --health --format markdown".to_owned(),
+            "forager doctor --health".to_owned(),
             format!(
-                "notify forager health | doctor --health flags something; read \
-                 {}/Library/Logs/forager/health.md",
+                "notify forager health | doctor --health flags 2 findings; read \
+                 {}/Library/Logs/forager/health.json",
                 fakes.home().display()
             ),
         ]
@@ -362,7 +362,10 @@ fn the_weekly_job_notifies_a_health_summary_that_summarised_nothing_and_not_a_cl
             &[("FAKE_HEALTH_EXIT", exit_code)],
         );
         assert_eq!(output.status.code(), Some(0), "{output:?}");
-        let health = format!("{}/Library/Logs/forager/health.md", fakes.home().display());
+        let health = format!(
+            "{}/Library/Logs/forager/health.json",
+            fakes.home().display()
+        );
         fakes
             .calls()
             .into_iter()

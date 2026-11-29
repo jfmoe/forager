@@ -53,8 +53,11 @@ fn failed() -> Execution {
     Execution::Exited {
         code: Some(4),
         stdout: json!({
-            "error_kind": "network",
-            "message": format!("MARKER-QUERY at https://example.com/MARKER-URL with {SECRET}: MARKER-CONTENT"),
+            "ok": false,
+            "error": {
+                "code": "network",
+                "message": format!("MARKER-QUERY at https://example.com/MARKER-URL with {SECRET}: MARKER-CONTENT"),
+            },
             "provider_attempts": [{"provider": "exa", "error_kind": "network", "http_status": 502}],
         })
         .to_string()
@@ -370,13 +373,16 @@ fn each_tier_s_last_scheduled_run_counts_a_run_left_unconfirmed_and_no_run_by_ha
 }
 
 /// A failure whose own words carry a configured key, a private endpoint and a usage figure, and
-/// whose error kind is `error_kind`.
-fn failed_quoting_the_configuration(error_kind: &str) -> Execution {
+/// whose code is `code`.
+fn failed_quoting_the_configuration(code: &str) -> Execution {
     Execution::Exited {
         code: Some(4),
         stdout: json!({
-            "error_kind": error_kind,
-            "message": format!("{SECRET} at https://gateway.internal.example/v1: searches_left 4183"),
+            "ok": false,
+            "error": {
+                "code": code,
+                "message": format!("{SECRET} at https://gateway.internal.example/v1: searches_left 4183"),
+            },
             "provider_attempts": [{"provider": "exa", "error_kind": "network", "http_status": 502}],
         })
         .to_string()
@@ -412,7 +418,7 @@ fn an_unattended_runs_issue_text_holds_only_check_identifiers_error_kinds_and_ht
     };
 
     let network = notice("network");
-    // The error kind comes from the command's output, so one forager does not name is not shown.
+    // The code comes from the command's output, so one forager does not name is not shown.
     let unnamed = notice("https://gateway.internal.example/v1");
 
     let text = format!("{network}{unnamed}");

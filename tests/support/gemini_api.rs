@@ -46,7 +46,6 @@ pub(crate) fn usage() -> Value {
         "prompt_tokens": 1747,
         "output_tokens": 494,
         "thoughts_tokens": 495,
-        "cached_tokens": null,
         "total_tokens": 2736
     })
 }

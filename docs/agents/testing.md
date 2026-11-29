@@ -91,13 +91,11 @@ The sample store is `tests/samples/<provider>/`. Every upstream body a test repl
 Only the real binary can prove these facts, and each is proven through the binary once for the whole binary, not once per command, because the mechanism that each item names is shared by every command. What one command does within such a mechanism, such as how it renders its failure or which exit code its error maps to, is a binary unit test of that command. Before moving or retiring a command contract test, make sure every item it proves keeps another test.
 
 - Each exit code: 0, 2, 3, 4 and 5.
-- Each output format (JSON, Markdown, content) for each kind of output that offers it: search results, platform items, fetched bodies.
-- Writing the result to an output file, and the receipt.
-- A failed command still printing its failure payload as JSON on stdout.
+- One JSON object on stdout, and nothing else there, for a success, an argument failure (an unknown option and a missing subcommand), a configuration failure and an upstream failure; help and version as text.
 - Environment variable overrides of configuration.
 - The preflight output of a configuration error.
 - The Search Result Journal being written when it is on and not written when it is off.
-- Invocation Telemetry written at the terminal state, with the exit code the `--output` copy settled, and not written when it is turned off.
+- Invocation Telemetry written at the terminal state, with the command's exit code, and not written when it is turned off.
 - A reader that closes the pipe before the output ends, as `head` does: the command keeps its exit code, prints no panic and still writes its telemetry.
 - The file names and the default location of a content directory.
 - Environment isolation: the spawned binary reads only the configuration and state the test gives it, and a route its configuration missed fails instead of reaching a site.

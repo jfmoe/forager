@@ -1,6 +1,4 @@
-use std::path::PathBuf;
-
-use clap::{Args, Parser, Subcommand, ValueEnum};
+use clap::{Parser, Subcommand, ValueEnum};
 
 use crate::catalog::{self, LiveTier, ProviderId};
 use crate::providers::SearchType;
@@ -25,21 +23,6 @@ pub struct Cli {
 }
 
 impl Cli {
-    /// Returns whether preflight failures use the machine-readable JSON channel.
-    #[must_use]
-    pub fn uses_json_preflight_errors(&self) -> bool {
-        matches!(
-            &self.command,
-            Command::Search {
-                format: ContentOutputFormat::Json,
-                ..
-            } | Command::Fetch {
-                format: ContentOutputFormat::Json,
-                ..
-            }
-        )
-    }
-
     /// What kind of command this is: a retrieval command, which writes Invocation Telemetry,
     /// or an operator command, which does not.
     #[must_use]
@@ -62,24 +45,6 @@ impl Cli {
             Command::Config { .. } => CommandKind::Config,
             Command::Setup { .. } => CommandKind::Setup,
             Command::Doctor { .. } => CommandKind::Doctor,
-        }
-    }
-
-    /// Returns the requested output destination for a JSON preflight failure.
-    #[must_use]
-    pub fn json_preflight_output(&self) -> Option<OutputTarget> {
-        match &self.command {
-            Command::Search {
-                format: ContentOutputFormat::Json,
-                output,
-                ..
-            }
-            | Command::Fetch {
-                format: ContentOutputFormat::Json,
-                output,
-                ..
-            } => output.target(),
-            _ => None,
         }
     }
 }
@@ -122,11 +87,6 @@ pub(super) enum Command {
         /// Whole-command deadline in seconds, retries and fallback included.
         #[arg(long, default_value_t = 180, value_parser = clap::value_parser!(u64).range(1..))]
         timeout: u64,
-        /// `content` prints only the answer.
-        #[arg(long, value_enum, default_value_t = ContentOutputFormat::Json)]
-        format: ContentOutputFormat,
-        #[command(flatten)]
-        output: OutputArgs,
         /// Include every provider attempt in the result.
         #[arg(long)]
         verbose: bool,
@@ -139,11 +99,6 @@ pub(super) enum Command {
         /// Whole-command deadline in seconds, fallback included.
         #[arg(long, value_parser = clap::value_parser!(u64).range(1..))]
         timeout: Option<u64>,
-        /// `content` prints only the page text.
-        #[arg(long, value_enum, default_value_t = ContentOutputFormat::Json)]
-        format: ContentOutputFormat,
-        #[command(flatten)]
-        output: OutputArgs,
         /// Include every provider attempt in the result.
         #[arg(long)]
         verbose: bool,
@@ -167,10 +122,6 @@ pub(super) enum Command {
         /// Whole-command deadline in seconds.
         #[arg(long, default_value_t = 150, value_parser = clap::value_parser!(u64).range(10..=150))]
         timeout: u64,
-        #[arg(long, value_enum, default_value_t = OutputFormat::Json)]
-        format: OutputFormat,
-        #[command(flatten)]
-        output: OutputArgs,
         /// Include every provider attempt in the result.
         #[arg(long)]
         verbose: bool,
@@ -240,8 +191,6 @@ pub(super) enum Command {
         /// Seconds the checks may take; 30 by default, 420 for the whole live run.
         #[arg(long, value_parser = clap::value_parser!(u64).range(1..))]
         timeout: Option<u64>,
-        #[arg(long, value_enum, default_value_t = OutputFormat::Json)]
-        format: OutputFormat,
         /// Runs one supplemental web search provider alone, for its Live Check.
         #[arg(long, hide = true, value_parser = parse_provider, requires = "query", conflicts_with_all = ["live", "offline", "provider", "health"])]
         supplemental_web_search: Option<ProviderId>,
@@ -285,10 +234,6 @@ pub(super) enum ExaCommand {
         /// Deadline in seconds; defaults to `providers.exa.timeout`.
         #[arg(long, value_parser = clap::value_parser!(u64).range(1..))]
         timeout: Option<u64>,
-        #[arg(long, value_enum, default_value_t = OutputFormat::Json)]
-        format: OutputFormat,
-        #[command(flatten)]
-        output: OutputArgs,
         #[arg(long)]
         verbose: bool,
     },
@@ -302,10 +247,6 @@ pub(super) enum ExaCommand {
         /// Deadline in seconds; defaults to `providers.exa.timeout`.
         #[arg(long, value_parser = clap::value_parser!(u64).range(1..))]
         timeout: Option<u64>,
-        #[arg(long, value_enum, default_value_t = OutputFormat::Json)]
-        format: OutputFormat,
-        #[command(flatten)]
-        output: OutputArgs,
         #[arg(long)]
         verbose: bool,
     },
@@ -315,9 +256,15 @@ pub(super) enum ExaCommand {
 pub(super) enum ConfigCommand {
     /// Print the configuration file's path, without reading the file.
     Path,
-    /// Print every effective value with its source, keys masked.
+    /// Print the effective values with their sources, keys masked.
     #[command(visible_alias = "ls")]
-    List,
+    List {
+        /// Only the keys under this dotted prefix, such as `providers.exa`.
+        prefix: Option<String>,
+        /// Only the values set in the file or the environment.
+        #[arg(long)]
+        changed: bool,
+    },
     /// Set one key in the configuration file.
     Set {
         /// A dotted key such as `providers.exa.timeout`.
@@ -355,62 +302,6 @@ impl From<ExaSearchType> for SearchType {
             ExaSearchType::Auto => Self::Auto,
         }
     }
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq, ValueEnum)]
-pub enum OutputFormat {
-    Json,
-    Markdown,
-}
-
-/// Where a rendered command result is written besides standard output.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum OutputTarget {
-    /// Write the rendered result to the file and emit it on standard output unchanged.
-    Tee(PathBuf),
-    /// Write the rendered result to the file and emit only a short receipt on success.
-    Receipt(PathBuf),
-}
-
-impl OutputTarget {
-    /// Returns the destination file.
-    #[must_use]
-    pub fn path(&self) -> &std::path::Path {
-        match self {
-            Self::Tee(path) | Self::Receipt(path) => path,
-        }
-    }
-}
-
-#[derive(Clone, Debug, Args)]
-pub(super) struct OutputArgs {
-    /// Also write the result to this file; standard output still carries it.
-    #[arg(long, value_name = "FILE")]
-    output: Option<PathBuf>,
-    /// With `--output`, print only a one-line receipt on success, so a long result stays in the
-    /// file.
-    #[arg(long, requires = "output")]
-    receipt: bool,
-}
-
-impl OutputArgs {
-    pub(super) fn target(&self) -> Option<OutputTarget> {
-        let path = self.output.clone()?;
-        Some(if self.receipt {
-            OutputTarget::Receipt(path)
-        } else {
-            OutputTarget::Tee(path)
-        })
-    }
-}
-
-/// The output format of a command whose result has a body of its own, such as a search answer or
-/// fetched content: JSON, Markdown, or that body alone.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, ValueEnum)]
-pub enum ContentOutputFormat {
-    Json,
-    Markdown,
-    Content,
 }
 
 /// The long help of `--capabilities`: each capability with when to declare it, in vocabulary
@@ -522,14 +413,6 @@ mod tavily_map_tests {
                 "{option} {value}: {error}"
             );
         }
-    }
-
-    #[test]
-    fn the_content_format_is_refused_because_a_site_map_has_no_body() {
-        let error = parse(&["map", "https://docs.example.test", "--format", "content"])
-            .expect_err("the parser refuses the format");
-
-        assert!(error.to_string().contains("--format"), "{error}");
     }
 }
 

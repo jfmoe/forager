@@ -64,15 +64,18 @@ fn an_empty_key_pool_fails_before_any_request_and_names_the_keys_setting() {
     let environment = RunEnvironment::new(&config(&fixture.url, &[]));
 
     let output = search(&environment, &["momentum"]);
+    let error = payload(&output)["error"].clone();
 
     assert_eq!(
         (
             output.status.code(),
-            stderr(&output).contains("providers.serpapi.keys"),
+            &error["code"],
+            error["message"]
+                .as_str()
+                .is_some_and(|message| message.contains("providers.serpapi.keys")),
             fixture.finish_all().len()
         ),
-        (Some(3), true, 0),
-        "stderr: {}",
-        stderr(&output)
+        (Some(3), &json!("config"), true, 0),
+        "{error}"
     );
 }

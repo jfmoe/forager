@@ -27,9 +27,6 @@ with `content_path`, `content_len` and, for a page read from elsewhere, `content
 3. For several files, hand each `content_path` to a subagent that returns only conclusions and
    citations.
 
-`--format content` prints the body instead of writing a file; use it only when the body must enter
-context or a pipe directly.
-
 ## Pages
 
 `next_cursor` continues a search: pass it alone with `--cursor`, without the query, options or

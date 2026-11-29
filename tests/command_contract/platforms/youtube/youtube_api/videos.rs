@@ -62,6 +62,7 @@ fn a_playlist_lists_its_videos_with_their_position_and_video_publication_time() 
             ]),
             Some(KEY.to_owned()),
             json!({
+                "ok": true,
                 "platform": "youtube",
                 "provider": "youtube_api",
                 "collection": {
@@ -78,14 +79,6 @@ fn a_playlist_lists_its_videos_with_their_position_and_video_publication_time() 
                         "published": "2016-08-06T00:05:49Z",
                         "channel_ref": "youtube:channel/UCExampleMathsChannel001",
                         "snippet": "Beginning the linear algebra series with the basics.",
-                        "duration_seconds": null,
-                        "live_status": null,
-                        "views": null,
-                        "likes": null,
-                        "comments": null,
-                        "language": null,
-                        "has_captions": null,
-                        "caption_tracks": null,
                         "position": 0
                     },
                     {
@@ -96,19 +89,9 @@ fn a_playlist_lists_its_videos_with_their_position_and_video_publication_time() 
                         "authors": ["Example Maths"],
                         "published": "2016-08-06T00:05:49Z",
                         "channel_ref": "youtube:channel/UCExampleMathsChannel001",
-                        "snippet": null,
-                        "duration_seconds": null,
-                        "live_status": null,
-                        "views": null,
-                        "likes": null,
-                        "comments": null,
-                        "language": null,
-                        "has_captions": null,
-                        "caption_tracks": null,
                         "position": 1
                     }
-                ],
-                "next_cursor": null
+                ]
             }),
         ),
         "stderr: {}",

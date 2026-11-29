@@ -67,8 +67,8 @@ fn an_invalid_key_fails_the_check_while_the_other_keys_are_still_checked() {
         (
             output.status.code(),
             &payload["ok"],
-            &payload["error_kind"],
-            &payload["message"],
+            &payload["error"]["code"],
+            &payload["error"]["message"],
             &keys[0],
             &keys[1]["ok"],
             requests.len(),
@@ -81,16 +81,7 @@ fn an_invalid_key_fails_the_check_while_the_other_keys_are_still_checked() {
                 "providers.serpapi.keys[0]: SerpApi returned HTTP 401: Invalid API key. \
                  Your API key should be here: https://serpapi.com/manage-api-key"
             ),
-            &json!({
-                "key_index": 0,
-                "ok": false,
-                "searches_left": null,
-                "plan_searches_left": null,
-                "this_month_usage": null,
-                "this_hour_searches": null,
-                "hourly_limit": null,
-                "error_kind": "auth"
-            }),
+            &json!({"key_index": 0, "ok": false, "error_kind": "auth"}),
             &Value::Bool(true),
             2,
         ),
@@ -112,7 +103,7 @@ fn a_key_without_searches_left_reports_its_quota_and_fails_as_exhausted() {
     assert_eq!(
         (
             output.status.code(),
-            &payload["error_kind"],
+            &payload["error"]["code"],
             &payload["keys"]
         ),
         (
@@ -192,8 +183,8 @@ fn provider_doctor_without_keys_fails_before_any_request() {
         (
             output.status.code(),
             &payload["configured"],
-            &payload["error_kind"],
-            &payload["message"],
+            &payload["error"]["code"],
+            &payload["error"]["message"],
             payload.get("keys"),
             fixture.finish_all().len(),
         ),
@@ -205,32 +196,5 @@ fn provider_doctor_without_keys_fails_before_any_request() {
             None,
             0,
         )
-    );
-}
-
-#[test]
-fn markdown_lists_one_line_per_key() {
-    let fixture = Fixture::start_sequence(vec![
-        ok_json(&sample_json("serpapi/account.json")),
-        Response::json(401, &sample("serpapi/invalid-key.json")),
-    ]);
-    let environment = RunEnvironment::new(&config(&fixture.url, &["good-key", "revoked-key"]));
-
-    let output = environment.run(&["doctor", "--provider", "serpapi", "--format", "markdown"]);
-    fixture.finish_all();
-
-    let markdown = String::from_utf8(output.stdout).expect("UTF-8 markdown");
-    let key_lines = markdown
-        .lines()
-        .filter(|line| line.starts_with("- key "))
-        .collect::<Vec<_>>();
-    assert_eq!(
-        key_lines,
-        [
-            "- key 0: ok, searches_left=219, plan_searches_left=219, this_month_usage=31, \
-             this_hour_searches=2, hourly_limit=250",
-            "- key 1: auth",
-        ],
-        "{markdown}"
     );
 }

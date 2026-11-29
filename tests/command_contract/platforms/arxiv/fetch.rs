@@ -100,21 +100,24 @@ fn full_text_fetch_writes_the_body_to_a_file_and_reports_the_resolved_version() 
     );
 }
 
-fn assert_preflight_exit(config: &str, arguments: &[&str], exit_code: i32, message: &str) {
+fn assert_preflight_exit(config: &str, arguments: &[&str], code: &str, message: &str) {
     let fixture = Fixture::start_canary();
     let environment = RunEnvironment::new(&config.replace("{url}", &fixture.url));
 
     let output = fetch(&environment, arguments);
-    let stderr = String::from_utf8_lossy(&output.stderr);
+    let error = payload(&output)["error"].clone();
 
     assert_eq!(
         (
             output.status.code(),
-            stderr.contains(message),
+            &error["code"],
+            error["message"]
+                .as_str()
+                .is_some_and(|reported| reported.contains(message)),
             fixture.finish_all().len()
         ),
-        (Some(exit_code), true, 0),
-        "arguments: {arguments:?}\nstderr: {stderr}"
+        (Some(3), &json!(code), true, 0),
+        "arguments: {arguments:?}\nerror: {error}"
     );
 }
 
@@ -123,7 +126,7 @@ fn full_text_without_a_configured_web_fetch_provider_is_a_config_error() {
     assert_preflight_exit(
         "[providers.arxiv_api]\nurl = \"{url}/api/query\"\n\n[capabilities.web_fetch]\norder = [\"firecrawl\", \"tavily\"]\n",
         &["arxiv:2401.01234"],
-        3,
+        "config",
         "capabilities.web_fetch.order has no configured provider",
     );
 }

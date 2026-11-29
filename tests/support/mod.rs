@@ -27,7 +27,6 @@ pub(crate) mod polymarket;
 pub(crate) mod polymarket_api_samples;
 pub(crate) mod samples;
 pub(crate) mod scholar;
-pub(crate) mod ssrn_crossref_samples;
 pub(crate) mod web_samples;
 pub(crate) mod x;
 pub(crate) mod youtube;

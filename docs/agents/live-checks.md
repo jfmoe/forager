@@ -57,14 +57,14 @@ Each check has an `id` of the form `<provider>:<operation>`, with `:<variant>` f
 A check's `status` is one of:
 
 - `passed`: the command succeeded and its output met the check's contract.
-- `failed`: the command failed, with its own `error_kind` and `message`, or its output broke the contract, with `error_kind: "contract"` and a `detail` that gives the `rule`, the `path` as the contract names it, `at` (the item or the object it could not step into) and `observed`, which holds only the type, length or count of what was there, never a value.
+- `failed`: the command failed, with the `code` and `message` of its `error` as `error_kind` and `message`, or its output broke the contract, with `error_kind: "contract"` and a `detail` that gives the `rule`, the `path` as the contract names it, `at` (the item or the object it could not step into) and `observed`, which holds only the type, length or count of what was there, never a value.
 - `unconfigured`: a prerequisite this machine lacks (the Managed Browser, a logged-in Browser Profile, keys); its `message` names it and how to meet it. Neither a pass nor a failure.
 - `not_started`, with `cause`:
   - `deadline`: the run's `--timeout` ended first; it counts as a failure.
   - `site_stop`: an earlier check on the same site met a stop signal, so the run opened no more pages there; [`browser-routes.md`](browser-routes.md) gives the signals and what to do.
   - `no_input`: the check it depends on did not pass or left nothing to read; a check whose dependency passed only on its rerun stays `no_input` in that run.
 
-Each check runs forager as its own process, without that command's retries and without writing the Search Result Journal or Invocation Telemetry. A check on an HTTP route that fails with `network` or `timeout` runs once more at once. In an unattended run, every HTTP check still failing with anything but `auth` or `upstream_rejected` runs again after a delay shared by all of them, and its second result stands, with `rerun: true`. An unattended failure is `confirmed: true` when both runs failed or the first failure was final (`auth`, `upstream_rejected`, or any browser route's failure, which is never rerun), and `confirmed: false` when the run's time left no room for the rerun. A run that is not unattended reruns nothing and reports no `confirmed`.
+Each check runs forager as its own process, without that command's retries and without writing the Search Result Journal or Invocation Telemetry. A check on an HTTP route that fails with `network` or `timeout` runs once more at once. In an unattended run, every HTTP check still failing with anything but `auth`, `upstream_rejected` or `argument` runs again after a delay shared by all of them, and its second result stands, with `rerun: true`. An unattended failure is `confirmed: true` when both runs failed or the first failure was final (`auth`, `upstream_rejected`, `argument`, or any browser route's failure, which is never rerun), and `confirmed: false` when the run's time left no room for the rerun. A run that is not unattended reruns nothing and reports no `confirmed`.
 
 A live run exits 0 when at least one check ran and every check that ran passed; 4 when a check failed, confirmed or not, or the time limit left one unstarted; 3 when none of the selected checks ran or the configuration cannot be loaded; 2 for the refusal of `attended` above.
 
@@ -87,7 +87,7 @@ None is a triage label ([`triage-labels.md`](triage-labels.md)), so triage and t
 
 Reading a `live-check:` issue:
 
-- The body lists each failing check of the provider with its error kind and HTTP status, and nothing else, because the repository is public. Only a confirmed failure reaches it: both observations failed, or the one observation was an `auth` or `upstream_rejected` failure.
+- The body lists each failing check of the provider with its error kind and HTTP status, and nothing else, because the repository is public. Only a confirmed failure reaches it: both observations failed, or the one observation was an `auth`, `upstream_rejected` or `argument` failure.
 - A comment means the set of failing checks or their error kinds changed, and lists the new set. Closing means every check in it passed in a later scheduled run or is no longer declared. A check that is unconfigured, unselected or not started changes nothing, and a run by hand never opens, updates or closes an issue.
 - For the detail (the failed rule, the path, what was observed and the command's own message), read the tier's last report, or run the command the issue names: `forager doctor --live --provider <provider> --tier free,metered`, whose tier selection keeps a person's rerun out of the provider's attended checks. No provider declares the pipeline check, so its issue names `forager doctor --live --tier metered`, which runs every `metered` check.
 - A failure left unconfirmed and a check the time limit left unstarted reach no issue. The job posts a macOS notification for a run that has either, and the report shows them with `confirmed: false` and `cause: "deadline"`.

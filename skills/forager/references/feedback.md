@@ -28,7 +28,7 @@ The step is done when the problem has exactly one class. Only a defect goes on.
 - The attempt log of one rerun with `FORAGER_LOG__LEVEL=attempts` (it goes to stderr) and
   `--verbose`. Rerun only a route that costs no quota and risks no account; for any other, ask the
   user first.
-- The affected provider's entry from `forager doctor --health --format json`.
+- The affected provider's entry from `forager doctor --health`.
 - Where the records are, for the maintainer to ask about: a search's `journal_ref` in the Search
   Result Journal, and the Invocation Telemetry in the `telemetry` directory of the state
   directory; `forager doctor --offline` lists both directories under `state_directories`. Name the

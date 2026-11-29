@@ -1,7 +1,7 @@
 //! `forager platform x search` against a local xAI Responses fixture that replays the stored
 //! search response.
 
-use serde_json::{Value, json};
+use serde_json::json;
 
 use crate::support::main_search_samples::completed;
 use crate::support::samples::sample_json;
@@ -24,9 +24,9 @@ fn verified_posts_become_snippet_items_dated_by_their_id() {
             output.status.code(),
             &page["platform"],
             &page["provider"],
-            &page["next_cursor"]
+            page.get("next_cursor")
         ),
-        (Some(0), &json!("x"), &json!("xai"), &Value::Null),
+        (Some(0), &json!("x"), &json!("xai"), None),
         "stderr: {}",
         stderr(&output)
     );
@@ -36,7 +36,6 @@ fn verified_posts_become_snippet_items_dated_by_their_id() {
             "ref": "x:2106088717546398899",
             "url": "https://x.com/i/status/2106088717546398899",
             "depth": "snippet",
-            "title": null,
             "authors": ["example_dev1"],
             "published": "2026-10-02T18:27:34Z",
             "author_handle": "example_dev1",

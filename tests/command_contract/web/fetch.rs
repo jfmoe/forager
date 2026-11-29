@@ -1,5 +1,3 @@
-use std::fs;
-
 use serde_json::Value;
 
 use crate::support::samples::sample_json;
@@ -42,7 +40,7 @@ fn fetch_reports_thin_content_when_every_configured_provider_is_thin() {
     assert_eq!(
         (
             output.status.code(),
-            &payload["error_kind"],
+            &payload["error"]["code"],
             payload["provider_attempts"].as_array().map(Vec::len),
             payload["provider_attempts"]
                 .as_array()
@@ -62,7 +60,7 @@ fn fetch_reports_thin_content_when_every_configured_provider_is_thin() {
 }
 
 #[test]
-fn fetch_redacts_canaries_from_stdout_stderr_and_tee() {
+fn an_upstream_failure_prints_one_failure_object_without_any_protected_value() {
     let canary = "fetch-canary-do-not-print";
     let refusal = || {
         Response::new(
@@ -83,27 +81,35 @@ fn fetch_redacts_canaries_from_stdout_stderr_and_tee() {
         &["jina", "tavily", "firecrawl"],
     );
     let environment = RunEnvironment::new(&config);
-    let output_file = tempfile::NamedTempFile::new().expect("create tee file");
-    let output_path = output_file.path().to_string_lossy().into_owned();
 
     let output = environment.run(&[
         "fetch",
         "https://user:password@example.test/article?api_key=source-canary#fragment",
-        "--output",
-        &output_path,
         "--verbose",
     ]);
-    let payload: Value = serde_json::from_slice(&output.stdout).expect("parse JSON stdout");
-    let tee = fs::read(output_file.path()).expect("read tee output");
+    let payload = payload(&output);
 
     assert_eq!(
-        (output.status.code(), &payload["error_kind"]),
-        (Some(4), &Value::String("auth".into()))
+        (
+            output.status.code(),
+            object_keys(&payload),
+            &payload["ok"],
+            &payload["error"]["code"],
+            &payload["error"]["exit_code"],
+            &payload["error"]["causes"][0]["provider"],
+        ),
+        (
+            Some(4),
+            vec!["error", "ok", "provider_attempts"],
+            &Value::Bool(false),
+            &Value::String("auth".into()),
+            &Value::from(4),
+            &Value::String("jina".into()),
+        )
     );
     for (sink, contents) in [
         ("stdout", output.stdout.as_slice()),
         ("stderr", output.stderr.as_slice()),
-        ("tee", tee.as_slice()),
     ] {
         let contents = String::from_utf8_lossy(contents);
         for secret in [canary, "source-canary", "user:password"] {
@@ -132,25 +138,25 @@ fn fetch_rejects_a_chain_without_configured_credentials_before_network() {
     let environment = RunEnvironment::new(&config);
 
     let output = environment.run(&["fetch", "https://example.test/article"]);
-    let payload: Value = serde_json::from_slice(&output.stdout).expect("parse JSON stdout");
+    let payload = payload(&output);
 
     assert_eq!(
         (
             output.status.code(),
-            &payload["error_kind"],
-            payload["message"].as_str().is_some_and(
+            object_keys(&payload),
+            &payload["error"]["code"],
+            &payload["error"]["exit_code"],
+            payload["error"]["message"].as_str().is_some_and(
                 |message| message.contains("web_fetch.order has no configured provider")
             ),
-            &payload["journal_ref"],
-            &payload["journal_status"],
             output.stderr.is_empty(),
         ),
         (
             Some(3),
+            vec!["error", "ok"],
             &Value::String("config".into()),
+            &Value::from(3),
             true,
-            &Value::Null,
-            &Value::String("unavailable".into()),
             true,
         )
     );
@@ -234,33 +240,7 @@ fn jina_only(url: &str) -> String {
 }
 
 #[test]
-fn a_fetched_body_prints_as_markdown_under_its_provider_or_as_the_bare_content() {
-    let content = article();
-    let printed = ["markdown", "content"].map(|format| {
-        let jina = Fixture::start_sequence(vec![jina(&content)]);
-        let environment = RunEnvironment::new(&jina_only(&jina.url));
-        let output =
-            environment.run(&["fetch", "https://example.test/article", "--format", format]);
-        jina.finish();
-        (
-            output.status.code(),
-            String::from_utf8_lossy(&output.stdout)
-                .trim_end()
-                .to_owned(),
-        )
-    });
-
-    assert_eq!(
-        printed,
-        [
-            (Some(0), format!("# Fetched with jina\n\n{content}")),
-            (Some(0), content),
-        ]
-    );
-}
-
-#[test]
-fn a_fetched_body_prints_as_json_without_its_attempts() {
+fn a_fetched_body_prints_as_one_success_object_without_its_attempts() {
     let content = article();
     let jina = Fixture::start_sequence(vec![jina(&content)]);
     let environment = RunEnvironment::new(&jina_only(&jina.url));
@@ -273,11 +253,13 @@ fn a_fetched_body_prints_as_json_without_its_attempts() {
         (
             output.status.code(),
             object_keys(&payload),
+            &payload["ok"],
             &payload["content"]
         ),
         (
             Some(0),
-            vec!["content", "provider", "url"],
+            vec!["content", "ok", "provider", "url"],
+            &Value::Bool(true),
             &Value::String(content)
         ),
         "stderr: {}",
@@ -304,100 +286,4 @@ fn the_configured_log_level_prints_the_attempt_summary_on_stderr() {
         "stderr: {}",
         String::from_utf8_lossy(&output.stderr)
     );
-}
-
-#[test]
-fn fetch_receipt_writes_the_result_file_and_prints_only_a_receipt() {
-    let content = article();
-    let jina = Fixture::start_sequence(vec![jina(&content)]);
-    let config = fetch_config(
-        &jina.url,
-        &["jina-key"],
-        "http://127.0.0.1:9",
-        &[],
-        "http://127.0.0.1:9",
-        &[],
-        &["jina", "tavily", "firecrawl"],
-    );
-    let environment = RunEnvironment::new(&config);
-    let output_file = tempfile::NamedTempFile::new().expect("create output file");
-    let output_path = output_file.path().to_string_lossy().into_owned();
-
-    let output = environment.run(&[
-        "fetch",
-        "https://example.test/article",
-        "--output",
-        &output_path,
-        "--receipt",
-    ]);
-    let written = fs::read_to_string(output_file.path()).expect("read output file");
-    let written_payload: Value = serde_json::from_str(&written).expect("parse written JSON");
-    let receipt: Value = serde_json::from_slice(&output.stdout).expect("parse receipt JSON");
-
-    assert_eq!(
-        (
-            output.status.code(),
-            receipt,
-            written_payload["content"].as_str()
-        ),
-        (
-            Some(0),
-            serde_json::json!({
-                "output_path": output_path,
-                "bytes": written.len(),
-                "lines": 1
-            }),
-            Some(content.as_str()),
-        ),
-        "stderr: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    jina.finish();
-}
-
-#[test]
-fn fetch_receipt_keeps_the_failure_payload_on_stdout() {
-    let refusal = || Response::new(401, "application/json", &jina_refusal("bad credential"));
-    let jina = Fixture::start_sequence(vec![refusal(), refusal()]);
-    let config = fetch_config(
-        &jina.url,
-        &["jina-key"],
-        "http://127.0.0.1:9",
-        &[],
-        "http://127.0.0.1:9",
-        &[],
-        &["jina", "tavily", "firecrawl"],
-    );
-    let environment = RunEnvironment::new(&config);
-    let output_file = tempfile::NamedTempFile::new().expect("create output file");
-    let output_path = output_file.path().to_string_lossy().into_owned();
-
-    let output = environment.run(&[
-        "fetch",
-        "https://example.test/article",
-        "--output",
-        &output_path,
-        "--receipt",
-    ]);
-    let written = fs::read_to_string(output_file.path()).expect("read output file");
-
-    assert_eq!(
-        (
-            output.status.code(),
-            String::from_utf8_lossy(&output.stdout).trim_end(),
-        ),
-        (Some(4), written.trim_end()),
-        "stderr: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    jina.finish_all();
-}
-
-#[test]
-fn fetch_receipt_requires_an_output_file() {
-    let environment = RunEnvironment::new("");
-
-    let output = environment.run(&["fetch", "https://example.test/article", "--receipt"]);
-
-    assert_eq!(output.status.code(), Some(2));
 }

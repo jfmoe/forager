@@ -2,13 +2,11 @@ use std::io::{self, BufRead, IsTerminal, Read, Write};
 use std::path::PathBuf;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use serde::Serialize;
 use serde_json::Value;
 use thiserror::Error;
 
-use super::args::{
-    Cli, Command, ConfigCommand, ContentOutputFormat, ExaCommand, Language, OutputFormat,
-    OutputTarget,
-};
+use super::args::{Cli, Command, ConfigCommand, ExaCommand, Language};
 use super::doctor;
 use crate::config::{self, ConfigError, ConfigLocation, EditError};
 use crate::net::{self, RetryPolicy};
@@ -16,16 +14,11 @@ use crate::providers::{
     self, ExaSearchRequest, ExaSimilarRequest, FetchRequest, MapRequest, ProviderId,
 };
 use crate::types::{
-    AttemptErrorKind, CapabilitySet, Deadline, FallbackPolicy, FetchOutcome, HnStoriesResult,
-    JournalOutcome, MapOutcome, Platform, PlatformAskResult, PlatformCommentsPage,
+    CapabilitySet, Deadline, ErrorCode, ErrorReport, FallbackPolicy, FetchOutcome, HnStoriesResult,
+    JournalOutcome, MapOutcome, OptInRefusal, PlatformAskResult, PlatformCommentsPage,
     PlatformFetchResult, PlatformSearchPage, PlatformTranscribeResult, PolymarketHistoryResult,
     ProviderAttempt, SearchOutcome,
 };
-
-#[doc(hidden)]
-pub use crate::attempt_trace::bounded_attempt_summary;
-#[doc(hidden)]
-pub use crate::net::combine_diagnostics;
 
 pub use crate::search_fanout::SearchFailure;
 pub use crate::types::ExaOutcome;
@@ -34,23 +27,15 @@ pub use crate::types::ProviderError;
 /// A command result ready for binary-side rendering.
 #[derive(Debug)]
 pub enum CommandOutput {
-    /// Text already produced by a non-network command.
-    Text {
-        /// Standard output without an automatically appended newline.
-        stdout: String,
-        /// Optional diagnostic emitted on standard error.
-        stderr: Option<String>,
-        /// Process exit status.
-        exit_code: u8,
-    },
-    /// A command that failed after its preflight, without attempts or a journal: the binary
-    /// renders the thin failure payload `{error_kind, message}` with the exit code of the
-    /// error's family.
-    Failure {
-        /// What kind of failure ended the command.
-        kind: AttemptErrorKind,
-        /// The failure message.
-        message: String,
+    /// The result of an operator command: `fields` beside `ok`, and the failure when the
+    /// command did not succeed.
+    Report {
+        /// The command's fields, a JSON object.
+        fields: Value,
+        /// Notices about how the command degraded.
+        warnings: Vec<String>,
+        /// Why the command failed, or `None` when it succeeded.
+        failure: Option<ErrorReport>,
     },
     /// A Default Search Invocation that failed after journal configuration was available.
     SearchPreflight {
@@ -58,10 +43,6 @@ pub enum CommandOutput {
         error: AppError,
         /// Search Result Journal side-channel outcome.
         journal: JournalOutcome,
-        /// Requested output format.
-        format: ContentOutputFormat,
-        /// Optional output file destination.
-        output: Option<OutputTarget>,
     },
     /// One completed Default Search Invocation.
     Search {
@@ -70,95 +51,98 @@ pub enum CommandOutput {
         /// Search Result Journal side-channel outcome.
         journal: JournalOutcome,
         /// How the result is presented.
-        presentation: Presentation<ContentOutputFormat>,
+        presentation: Presentation,
     },
-    /// Typed Exa terminal state for binary-side formatting and tee output.
+    /// Typed Exa terminal state.
     Exa {
         /// Provider result.
         result: Result<ExaOutcome, ProviderError>,
         /// How the result is presented.
-        presentation: Presentation<OutputFormat>,
+        presentation: Presentation,
     },
-    /// Typed Web Fetch terminal state for binary-side formatting and tee output.
+    /// Typed Web Fetch terminal state.
     Fetch {
         /// Fetch result.
         result: Result<FetchOutcome, ProviderError>,
         /// The host of the requested URL, without its userinfo or port.
         host: Option<String>,
         /// How the result is presented.
-        presentation: Presentation<ContentOutputFormat>,
+        presentation: Presentation,
     },
-    /// Typed platform search terminal state for binary-side formatting and tee output.
+    /// Typed platform search terminal state.
     PlatformSearch {
         /// Platform search result.
         result: Result<PlatformSearchPage, ProviderError>,
         /// How the result is presented.
-        presentation: Presentation<OutputFormat>,
+        presentation: Presentation,
     },
-    /// Typed platform fetch terminal state for binary-side formatting and tee output.
+    /// Typed platform fetch terminal state.
     PlatformFetch {
-        /// Platform fetch result; a full-text body is already written unless the format is
-        /// `content`.
+        /// Platform fetch result; a full-text body is already written.
         result: Box<Result<PlatformFetchResult, ProviderError>>,
         /// How the result is presented.
-        presentation: Presentation<ContentOutputFormat>,
+        presentation: Presentation,
     },
-    /// Typed platform comments terminal state for binary-side formatting and tee output.
+    /// Typed platform comments terminal state.
     PlatformComments {
         /// Comments result, in the platform's own shape.
         result: Result<PlatformCommentsPage, ProviderError>,
         /// How the result is presented.
-        presentation: Presentation<OutputFormat>,
+        presentation: Presentation,
     },
-    /// Typed platform ask terminal state for binary-side formatting and tee output.
+    /// Typed platform ask terminal state.
     PlatformAsk {
-        /// The platform asked.
-        platform: Platform,
         /// Ask result, in the platform's own shape.
         result: Result<PlatformAskResult, ProviderError>,
         /// How the result is presented.
-        presentation: Presentation<OutputFormat>,
+        presentation: Presentation,
     },
-    /// Typed transcribe terminal state for binary-side formatting and tee output.
+    /// Typed transcribe terminal state.
     PlatformTranscribe {
-        /// Transcribe result; the transcript is already written unless the format is
-        /// `content`.
+        /// Transcribe result; the transcript is already written.
         result: Box<Result<PlatformTranscribeResult, ProviderError>>,
         /// How the result is presented.
-        presentation: Presentation<ContentOutputFormat>,
+        presentation: Presentation,
     },
-    /// Typed Hacker News stories terminal state for binary-side formatting and tee output.
+    /// Typed Hacker News stories terminal state.
     HnStories {
         /// Stories result.
         result: Result<HnStoriesResult, ProviderError>,
         /// How the result is presented.
-        presentation: Presentation<OutputFormat>,
+        presentation: Presentation,
     },
-    /// Typed Polymarket price history terminal state for binary-side formatting and tee output.
+    /// Typed Polymarket price history terminal state.
     PolymarketHistory {
         /// History result.
         result: Result<PolymarketHistoryResult, ProviderError>,
         /// How the result is presented.
-        presentation: Presentation<OutputFormat>,
+        presentation: Presentation,
     },
-    /// Typed Tavily site map terminal state for binary-side formatting and tee output.
+    /// Typed Tavily site map terminal state.
     Map {
         /// Site map result.
         result: Result<MapOutcome, ProviderError>,
         /// How the result is presented.
-        presentation: Presentation<OutputFormat>,
+        presentation: Presentation,
     },
 }
 
-/// How a retrieval command presents its result: the format, the `--output` copy, whether the
-/// result lists every provider attempt, as `--verbose` asks, and the attempt log that
-/// `log.level` selects.
+impl CommandOutput {
+    /// The successful result of an operator command with `fields`.
+    pub(super) fn report(fields: impl Serialize) -> Result<Self, AppError> {
+        Ok(Self::Report {
+            fields: serde_json::to_value(fields)
+                .map_err(|error| AppError::Runtime(error.to_string()))?,
+            warnings: Vec::new(),
+            failure: None,
+        })
+    }
+}
+
+/// How a retrieval command presents its result: whether the result lists every provider
+/// attempt, as `--verbose` asks, and the attempt log that `log.level` selects.
 #[derive(Debug)]
-pub struct Presentation<F> {
-    /// Requested output format.
-    pub format: F,
-    /// Optional output file destination.
-    pub output: Option<OutputTarget>,
+pub struct Presentation {
     /// Whether the result lists every provider attempt.
     pub verbose: bool,
     /// Optional terminal projection selected by `log.level`.
@@ -227,7 +211,7 @@ impl NetworkDependencies {
     ) -> Result<&config::PlatformRuntimeConfig, AppError> {
         let config = self.config.platforms.get(platform);
         crate::platform_chain::browser_preflight(config, &self.config.browser)
-            .map_err(|message| AppError::Config(ConfigError::Message(message)))?;
+            .map_err(AppError::BrowserNotReady)?;
         Ok(config)
     }
 }
@@ -447,8 +431,6 @@ pub fn run(cli: Cli) -> Result<CommandOutput, AppError> {
             extra_sources,
             fallback,
             timeout,
-            format,
-            output,
             verbose,
         } => {
             let context = SearchContext::load(timeout)?;
@@ -466,12 +448,7 @@ pub fn run(cli: Cli) -> Result<CommandOutput, AppError> {
                         message: &message,
                     },
                 );
-                return Ok(CommandOutput::SearchPreflight {
-                    error,
-                    journal,
-                    format,
-                    output: output.target(),
-                });
+                return Ok(CommandOutput::SearchPreflight { error, journal });
             }
             let (result, journal, attempt_log) = context.search(
                 providers::MainSearchRequest { query, model },
@@ -483,8 +460,6 @@ pub fn run(cli: Cli) -> Result<CommandOutput, AppError> {
                 result,
                 journal,
                 presentation: Presentation {
-                    format,
-                    output: output.target(),
                     verbose,
                     attempt_log,
                 },
@@ -493,10 +468,9 @@ pub fn run(cli: Cli) -> Result<CommandOutput, AppError> {
         Command::Fetch {
             url,
             timeout,
-            format,
-            output,
             verbose,
         } => {
+            check_web_url(&url)?;
             let host = reqwest::Url::parse(&url)
                 .ok()
                 .and_then(|url| url.host_str().map(str::to_owned));
@@ -505,8 +479,6 @@ pub fn run(cli: Cli) -> Result<CommandOutput, AppError> {
                 result,
                 host,
                 presentation: Presentation {
-                    format,
-                    output: output.target(),
                     verbose,
                     attempt_log,
                 },
@@ -519,10 +491,9 @@ pub fn run(cli: Cli) -> Result<CommandOutput, AppError> {
             max_breadth,
             limit,
             timeout,
-            format,
-            output,
             verbose,
         } => {
+            check_web_url(&url)?;
             let (result, attempt_log) =
                 AppContext::<providers::TavilyMap>::for_tavily_map(timeout)?.map(MapRequest {
                     url,
@@ -535,8 +506,6 @@ pub fn run(cli: Cli) -> Result<CommandOutput, AppError> {
             Ok(CommandOutput::Map {
                 result,
                 presentation: Presentation {
-                    format,
-                    output: output.target(),
                     verbose,
                     attempt_log,
                 },
@@ -556,8 +525,6 @@ pub fn run(cli: Cli) -> Result<CommandOutput, AppError> {
                     exclude_domains,
                     category,
                     timeout,
-                    format,
-                    output,
                     verbose,
                 },
         } => run_exa_search(
@@ -573,8 +540,6 @@ pub fn run(cli: Cli) -> Result<CommandOutput, AppError> {
                 category,
             },
             timeout,
-            format,
-            output.target(),
             verbose,
         ),
         Command::Exa {
@@ -583,56 +548,42 @@ pub fn run(cli: Cli) -> Result<CommandOutput, AppError> {
                     url,
                     num_results,
                     timeout,
-                    format,
-                    output,
                     verbose,
                 },
-        } => run_exa_similar(
-            ExaSimilarRequest { url, num_results },
-            timeout,
-            format,
-            output.target(),
-            verbose,
-        ),
+        } => {
+            check_web_url(&url)?;
+            run_exa_similar(ExaSimilarRequest { url, num_results }, timeout, verbose)
+        }
         Command::Platform { command } => super::platform::run(command),
         Command::Browser { command } => super::browser::run(command),
         Command::Config {
             command: ConfigCommand::Path,
-        } => Ok(CommandOutput::Text {
-            stdout: ConfigLocation::discover()?
-                .config_file()
-                .display()
-                .to_string(),
-            stderr: None,
-            exit_code: 0,
-        }),
+        } => CommandOutput::report(serde_json::json!({
+            "path": ConfigLocation::discover()?.config_file(),
+        })),
         Command::Config {
-            command: ConfigCommand::List,
-        } => Ok(CommandOutput::Text {
-            stdout: config::effective_view_json()?,
-            stderr: None,
-            exit_code: 0,
-        }),
+            command: ConfigCommand::List { prefix, changed },
+        } => CommandOutput::report(serde_json::json!({
+            "config": config::effective_view_part(prefix.as_deref(), changed)?,
+        })),
         Command::Config {
             command: ConfigCommand::Set { key, value },
         } => {
             let value = if value == "-" { read_stdin()? } else { value };
             config::set_file_value(&key, &value)?;
-            Ok(CommandOutput::Text {
-                stdout: String::new(),
-                stderr: None,
-                exit_code: 0,
-            })
+            CommandOutput::report(serde_json::json!({ "key": key }))
         }
         Command::Config {
             command: ConfigCommand::Unset { key },
         } => {
             let overridden = config::unset_file_value(&key)?;
-            Ok(CommandOutput::Text {
-                stdout: String::new(),
-                stderr: overridden
-                    .then(|| format!("environment override for `{key}` is still effective")),
-                exit_code: 0,
+            Ok(CommandOutput::Report {
+                warnings: overridden
+                    .then(|| format!("environment override for `{key}` is still effective"))
+                    .into_iter()
+                    .collect(),
+                fields: serde_json::json!({ "key": key }),
+                failure: None,
             })
         }
         Command::Setup {
@@ -640,14 +591,7 @@ pub fn run(cli: Cli) -> Result<CommandOutput, AppError> {
             ..
         } => {
             let path = config::create_setup_template()?;
-            Ok(CommandOutput::Text {
-                stdout: format!(
-                    "Created {}. Run `forager doctor` to check the configuration.",
-                    path.display()
-                ),
-                stderr: None,
-                exit_code: 0,
-            })
+            CommandOutput::report(serde_json::json!({ "path": path }))
         }
         Command::Setup {
             non_interactive: false,
@@ -664,7 +608,6 @@ pub fn run(cli: Cli) -> Result<CommandOutput, AppError> {
             health,
             days,
             timeout,
-            format,
             supplemental_web_search,
             query,
         } => {
@@ -686,20 +629,23 @@ pub fn run(cli: Cli) -> Result<CommandOutput, AppError> {
                     &selection,
                     list,
                     timeout.unwrap_or(doctor::LIVE_TIMEOUT_SECONDS),
-                    format,
                 );
             }
             if health {
-                return doctor::run_health(days.unwrap_or(crate::health::DEFAULT_DAYS), format);
+                return doctor::run_health(days.unwrap_or(crate::health::DEFAULT_DAYS));
             }
             doctor::run_report(
                 provider,
                 offline,
                 timeout.unwrap_or(doctor::DOCTOR_TIMEOUT_SECONDS),
-                format,
             )
         }
     }
+}
+
+/// Refuses a URL that cannot be requested, before any configuration is read.
+fn check_web_url(url: &str) -> Result<(), AppError> {
+    crate::types::web_url_problem(url).map_or(Ok(()), |problem| Err(AppError::Argument(problem)))
 }
 
 /// Runs one supplemental web search provider alone: the hidden entry behind its Live Check.
@@ -725,23 +671,17 @@ fn run_supplemental_web_search(
             ),
         ));
     match outcome {
-        Ok(outcome) => Ok(CommandOutput::Text {
-            stdout: serde_json::json!({
-                "results": outcome.sources,
-                "provider_attempts": outcome.attempts,
-            })
-            .to_string(),
-            stderr: None,
-            exit_code: 0,
-        }),
-        Err(_) => Ok(CommandOutput::Text {
-            stdout: serde_json::json!({
-                "error_kind": "runtime",
-                "message": "the supplemental web search failed"
-            })
-            .to_string(),
-            stderr: None,
-            exit_code: 4,
+        Ok(outcome) => CommandOutput::report(serde_json::json!({
+            "results": outcome.sources,
+            "provider_attempts": outcome.attempts,
+        })),
+        Err(_) => Ok(CommandOutput::Report {
+            fields: serde_json::json!({}),
+            warnings: Vec::new(),
+            failure: Some(ErrorReport::new(
+                ErrorCode::Runtime,
+                "the supplemental web search failed",
+            )),
         }),
     }
 }
@@ -771,16 +711,12 @@ pub(super) fn provider_attempt_log<'a, T>(
 fn run_exa_search(
     request: ExaSearchRequest,
     timeout: Option<u64>,
-    format: OutputFormat,
-    output: Option<OutputTarget>,
     verbose: bool,
 ) -> Result<CommandOutput, AppError> {
     let (result, attempt_log) = AppContext::<providers::Exa>::for_exa(timeout)?.exa_search(request);
     Ok(CommandOutput::Exa {
         result,
         presentation: Presentation {
-            format,
-            output,
             verbose,
             attempt_log,
         },
@@ -790,8 +726,6 @@ fn run_exa_search(
 fn run_exa_similar(
     request: ExaSimilarRequest,
     timeout: Option<u64>,
-    format: OutputFormat,
-    output: Option<OutputTarget>,
     verbose: bool,
 ) -> Result<CommandOutput, AppError> {
     let (result, attempt_log) =
@@ -799,8 +733,6 @@ fn run_exa_similar(
     Ok(CommandOutput::Exa {
         result,
         presentation: Presentation {
-            format,
-            output,
             verbose,
             attempt_log,
         },
@@ -838,15 +770,13 @@ fn run_interactive_setup(language: Option<Language>) -> Result<CommandOutput, Ap
     }
 
     document.save()?;
-    let stdout = match language {
-        Language::Zh => "配置已保存。请运行 `forager doctor` 检查配置。".to_owned(),
-        Language::En => "Configuration saved. Run `forager doctor` to check it.".to_owned(),
-    };
-    Ok(CommandOutput::Text {
-        stdout,
-        stderr: None,
-        exit_code: 0,
-    })
+    match language {
+        Language::Zh => eprintln!("配置已保存。请运行 `forager doctor` 检查配置。"),
+        Language::En => eprintln!("Configuration saved. Run `forager doctor` to check it."),
+    }
+    CommandOutput::report(serde_json::json!({
+        "path": ConfigLocation::discover()?.config_file(),
+    }))
 }
 
 fn choose_language(input: &mut impl BufRead) -> Result<Language, AppError> {
@@ -1051,6 +981,17 @@ pub enum AppError {
     /// A set or unset operation failed.
     #[error(transparent)]
     Edit(#[from] EditError),
+    /// The operation's only supporting route is one that users must enable themselves.
+    #[error("{message}")]
+    OptIn {
+        /// What was refused and why.
+        message: String,
+        /// The route and how to enable it.
+        refusal: OptInRefusal,
+    },
+    /// A browser route cannot run: the browser is missing or its profile never logged in.
+    #[error("{0}")]
+    BrowserNotReady(String),
     /// Standard input could not be read.
     #[error("cannot read standard input: {0}")]
     Stdin(io::Error),
@@ -1060,47 +1001,72 @@ pub enum AppError {
 }
 
 impl AppError {
+    /// The code this error ends its command with.
+    #[must_use]
+    pub fn code(&self) -> ErrorCode {
+        match self {
+            Self::Argument(_) | Self::Edit(EditError::Argument(_)) => ErrorCode::Argument,
+            Self::Config(_) | Self::Edit(EditError::Config(_)) | Self::Stdin(_) => {
+                ErrorCode::Config
+            }
+            Self::OptIn { .. } => ErrorCode::OptInDisabled,
+            Self::BrowserNotReady(_) => ErrorCode::BrowserNotReady,
+            Self::Runtime(_) => ErrorCode::Runtime,
+        }
+    }
+
     /// Returns the CLI exit status for this error.
     #[must_use]
     pub fn exit_code(&self) -> u8 {
+        self.code().exit_code()
+    }
+
+    /// The failure object this error prints.
+    #[must_use]
+    pub fn report(&self) -> ErrorReport {
+        let report = ErrorReport::new(self.code(), &self.to_string());
         match self {
-            Self::Argument(_) | Self::Edit(EditError::Argument(_)) => 2,
-            Self::Config(_) | Self::Edit(EditError::Config(_)) | Self::Stdin(_) => 3,
-            Self::Runtime(_) => 4,
+            Self::OptIn { refusal, .. } => report
+                .with_hint(
+                    "ask the user before enabling the route: pass on `enable_steps` and `risk`",
+                )
+                .with_opt_in(refusal.clone()),
+            Self::Config(_) | Self::Edit(EditError::Config(_)) => {
+                report.with_hint("run `forager doctor --offline` to check the configuration")
+            }
+            Self::Argument(_)
+            | Self::Edit(EditError::Argument(_))
+            | Self::BrowserNotReady(_)
+            | Self::Stdin(_)
+            | Self::Runtime(_) => report,
         }
     }
+}
 
-    /// Returns the stable human-readable error category.
-    #[must_use]
-    pub fn category(&self) -> &'static str {
-        match self.exit_code() {
-            2 => "argument_error",
-            3 => "config_error",
-            _ => "runtime_error",
-        }
-    }
-
-    /// Returns the stable machine-readable preflight failure object.
-    #[must_use]
-    pub fn json_preflight_payload(&self) -> Value {
-        let message = self
-            .to_string()
-            .lines()
-            .collect::<Vec<_>>()
-            .join(" ")
-            .chars()
-            .take(500)
-            .collect::<String>();
-        let error_kind = match self.exit_code() {
-            3 => "config",
-            _ => "runtime",
-        };
-        serde_json::json!({
-            "error_kind": error_kind,
-            "message": message,
-            "journal_ref": Value::Null,
-            "journal_status": "unavailable",
-        })
+/// The failure object of a provider failure: its code, message and causes, and the next step
+/// when its code has one.
+#[must_use]
+pub fn provider_failure(error: &ProviderError) -> ErrorReport {
+    let code = ErrorCode::from(error.kind);
+    let causes = crate::attempt_trace::causes(&error.attempts);
+    let provider = causes
+        .iter()
+        .rev()
+        .find(|cause| cause.code == code)
+        .map(|cause| cause.provider);
+    let hint = match code {
+        ErrorCode::Auth | ErrorCode::QuotaExhausted => provider.map(|provider| {
+            format!("run `forager doctor --provider {provider}` to check its keys")
+        }),
+        ErrorCode::RateLimited => Some("wait before retrying, or add another key".to_owned()),
+        ErrorCode::Timeout => Some("retry with a longer `--timeout`".to_owned()),
+        ErrorCode::Network => Some("check the network and the URL, then retry".to_owned()),
+        _ => None,
+    };
+    let report = ErrorReport::new(code, &error.message).with_causes(causes);
+    match hint {
+        Some(hint) => report.with_hint(hint),
+        None => report,
     }
 }
 
@@ -1109,9 +1075,7 @@ mod tests {
     use std::cell::Cell;
     use std::io::Cursor;
 
-    use serde_json::{Value, json};
-
-    use super::{AppError, ConfigError, read_secret, search_plan};
+    use super::{read_secret, search_plan};
     use crate::journal::PlanSource;
 
     #[test]
@@ -1137,39 +1101,6 @@ mod tests {
                 (vec!["web_search"], PlanSource::Caller),
             ]
         );
-    }
-
-    #[test]
-    fn app_errors_have_stable_json_preflight_fields() {
-        let cases = [
-            (
-                AppError::Config(ConfigError::Message("invalid config".into())),
-                "config",
-                3,
-                "invalid config",
-            ),
-            (
-                AppError::Runtime("runtime failed".into()),
-                "runtime",
-                4,
-                "runtime failed",
-            ),
-        ];
-
-        for (error, error_kind, exit_code, message) in cases {
-            assert_eq!(
-                (error.json_preflight_payload(), error.exit_code()),
-                (
-                    json!({
-                        "error_kind": error_kind,
-                        "message": message,
-                        "journal_ref": Value::Null,
-                        "journal_status": "unavailable",
-                    }),
-                    exit_code,
-                )
-            );
-        }
     }
 
     #[test]

@@ -39,8 +39,8 @@ fn provider_doctor_lists_the_models_with_every_key_and_reports_each_key() {
             output.status.code(),
             &payload["ok"],
             &payload["checks"],
-            &payload["error_kind"],
-            &payload["message"],
+            &payload["error"]["code"],
+            &payload["error"]["message"],
             &payload["keys"],
         ),
         (

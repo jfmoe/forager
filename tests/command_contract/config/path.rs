@@ -2,6 +2,8 @@ use std::fs;
 use std::path::Path;
 use std::process::Output;
 
+use serde_json::Value;
+
 use crate::support::{forager_command, run_command, stderr};
 
 #[test]
@@ -23,8 +25,8 @@ fn config_path_does_not_load_the_configuration_file() {
 
     assert_eq!(output.status.code(), Some(0));
     assert_eq!(
-        String::from_utf8_lossy(&output.stdout),
-        format!("{}\n", config_dir.path().join("config.toml").display()),
+        reported_path(&output),
+        Some(config_dir.path().join("config.toml").display().to_string()),
         "stderr: {}",
         String::from_utf8_lossy(&output.stderr)
     );
@@ -39,10 +41,13 @@ fn config_path_uses_xdg_config_home() {
 
     assert_eq!(output.status.code(), Some(0));
     assert_eq!(
-        String::from_utf8_lossy(&output.stdout),
-        format!(
-            "{}\n",
-            xdg_config_home.path().join("forager/config.toml").display()
+        reported_path(&output),
+        Some(
+            xdg_config_home
+                .path()
+                .join("forager/config.toml")
+                .display()
+                .to_string()
         ),
         "stderr: {}",
         String::from_utf8_lossy(&output.stderr)
@@ -58,10 +63,12 @@ fn config_path_uses_the_xdg_default_below_home() {
 
     assert_eq!(output.status.code(), Some(0));
     assert_eq!(
-        String::from_utf8_lossy(&output.stdout),
-        format!(
-            "{}\n",
-            home.path().join(".config/forager/config.toml").display()
+        reported_path(&output),
+        Some(
+            home.path()
+                .join(".config/forager/config.toml")
+                .display()
+                .to_string()
         ),
         "stderr: {}",
         String::from_utf8_lossy(&output.stderr)
@@ -76,7 +83,7 @@ fn config_path_reports_an_unavailable_default_directory() {
     assert_eq!(
         (
             output.status.code(),
-            String::from_utf8_lossy(&output.stderr).contains("FORAGER_CONFIG_DIR")
+            config_failure(&output).contains("FORAGER_CONFIG_DIR")
         ),
         (Some(3), true),
         "stderr: {}",
@@ -101,12 +108,28 @@ fn config_path_reports_an_unwritable_default_directory() {
     assert_eq!(
         (
             output.status.code(),
-            String::from_utf8_lossy(&output.stderr).contains("FORAGER_CONFIG_DIR")
+            config_failure(&output).contains("FORAGER_CONFIG_DIR")
         ),
         (Some(3), true),
         "stderr: {}",
         String::from_utf8_lossy(&output.stderr)
     );
+}
+
+/// The path `config path` printed in its result.
+fn reported_path(output: &Output) -> Option<String> {
+    let payload: Value = serde_json::from_slice(&output.stdout).expect("parse JSON stdout");
+    payload["path"].as_str().map(ToOwned::to_owned)
+}
+
+/// The message of the configuration failure `config path` printed.
+fn config_failure(output: &Output) -> String {
+    let payload: Value = serde_json::from_slice(&output.stdout).expect("parse JSON stdout");
+    assert_eq!(payload["error"]["code"], "config", "{payload}");
+    payload["error"]["message"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned()
 }
 
 fn run(variables: &[(&str, &Path)]) -> Output {

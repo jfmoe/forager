@@ -29,7 +29,7 @@ fn an_empty_list_is_an_empty_success() {
         ),
         (
             Some(0),
-            json!({"platform": "hn", "provider": "hn_api", "list": "job", "items": []}),
+            json!({"ok": true, "platform": "hn", "provider": "hn_api", "list": "job", "items": []}),
             0,
         ),
         "stderr: {}",

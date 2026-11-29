@@ -56,7 +56,8 @@ pub(crate) use live_check::{
 
 pub(crate) use platform_catalog::{
     ARXIV, HN, PLATFORMS, POLYMARKET, PlatformCatalog, PlatformOperation, REDDIT, SCHOLAR, SSRN, X,
-    XIAOHONGSHU, YOUTUBE, config_set_hint, is_opt_in_route, opt_in_risk, platform, route_platform,
+    XIAOHONGSHU, YOUTUBE, enable_order_command, is_opt_in_route, opt_in_risk, platform,
+    route_platform,
 };
 
 pub(crate) fn supports(capability: &str, provider: &str) -> bool {

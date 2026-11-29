@@ -9,7 +9,7 @@ fn config_list_reports_the_complete_default_effective_view() {
     let config_dir = tempfile::tempdir().expect("create config directory");
 
     let output = run(config_dir.path(), &["config", "list"], &[], None);
-    let view: Value = serde_json::from_slice(&output.stdout).expect("parse config view");
+    let view = config_view(&output);
 
     assert_eq!(
         (
@@ -35,11 +35,60 @@ fn config_list_reports_the_complete_default_effective_view() {
 }
 
 #[test]
+fn config_list_with_a_prefix_and_changed_prints_only_the_set_values_under_it() {
+    let config_dir = tempfile::tempdir().expect("create config directory");
+    fs::write(
+        config_dir.path().join("config.toml"),
+        "[providers.exa]\ntimeout = 41\n[providers.tavily]\ntimeout = 43\n",
+    )
+    .expect("write config");
+
+    let output = run(
+        config_dir.path(),
+        &["config", "list", "providers.exa", "--changed"],
+        &[],
+        None,
+    );
+
+    assert_eq!(
+        (output.status.code(), payload(&output)),
+        (
+            Some(0),
+            serde_json::json!({
+                "ok": true,
+                "config": {"providers": {"exa": {"timeout": {"value": 41, "source": "file"}}}},
+            })
+        )
+    );
+}
+
+#[test]
+fn config_list_with_a_prefix_that_names_no_key_is_an_argument_failure() {
+    let config_dir = tempfile::tempdir().expect("create config directory");
+
+    let output = run(
+        config_dir.path(),
+        &["config", "list", "providers.no_such_provider"],
+        &[],
+        None,
+    );
+
+    assert_eq!(
+        (
+            output.status.code(),
+            payload(&output)["error"]["code"].clone(),
+            failure(&output).contains("providers.no_such_provider"),
+        ),
+        (Some(2), Value::from("argument"), true)
+    );
+}
+
+#[test]
 fn config_list_projects_an_anonymous_provider_without_keys_and_the_platform_order() {
     let config_dir = tempfile::tempdir().expect("create config directory");
 
     let output = run(config_dir.path(), &["config", "list"], &[], None);
-    let view: Value = serde_json::from_slice(&output.stdout).expect("parse config view");
+    let view = config_view(&output);
 
     assert_eq!(
         (
@@ -65,7 +114,7 @@ fn config_list_projects_the_default_ssrn_route_and_order() {
     let config_dir = tempfile::tempdir().expect("create config directory");
 
     let output = run(config_dir.path(), &["config", "list"], &[], None);
-    let view: Value = serde_json::from_slice(&output.stdout).expect("parse config view");
+    let view = config_view(&output);
 
     assert_eq!(
         (
@@ -105,7 +154,7 @@ fn config_set_enables_the_browser_route_and_its_timeout() {
         set("providers.xiaohongshu_browser.timeout", "150"),
     ];
     let output = run(config_dir.path(), &["config", "list"], &[], None);
-    let view: Value = serde_json::from_slice(&output.stdout).expect("parse config view");
+    let view = config_view(&output);
 
     assert_eq!(
         (
@@ -141,7 +190,7 @@ fn a_browser_route_has_a_timeout_but_no_keys_or_url() {
         set("providers.xiaohongshu_browser.url", "https://example.test"),
         set("providers.xiaohongshu_browser.timeout", "0"),
     ];
-    let view: Value = serde_json::from_slice(&defaults.stdout).expect("parse config view");
+    let view = config_view(&defaults);
 
     assert_eq!(
         (&view["providers"]["xiaohongshu_browser"], codes),
@@ -162,7 +211,7 @@ fn platform_order_reads_its_derived_environment_variable() {
         &[("FORAGER_PLATFORMS__ARXIV__ORDER", "[]")],
         None,
     );
-    let view: Value = serde_json::from_slice(&output.stdout).expect("parse config view");
+    let view = config_view(&output);
 
     assert_eq!(
         (output.status.code(), &view["platforms"]["arxiv"]["order"]),
@@ -223,7 +272,7 @@ fn config_list_applies_file_then_environment_precedence() {
         &[("FORAGER_PROVIDERS__EXA__TIMEOUT", "52")],
         None,
     );
-    let view: Value = serde_json::from_slice(&output.stdout).expect("parse config view");
+    let view = config_view(&output);
 
     assert_eq!(
         (
@@ -267,9 +316,8 @@ fn integer_file_values_share_the_toml_range_and_report_the_full_path() {
         );
         if expected_status != Some(0) {
             assert!(
-                String::from_utf8_lossy(&output.stderr).contains("providers.exa.timeout"),
-                "raw={raw}, stderr: {}",
-                String::from_utf8_lossy(&output.stderr)
+                failure(&output).contains("providers.exa.timeout"),
+                "raw={raw}, output: {output:?}"
             );
         }
     }
@@ -293,7 +341,7 @@ fn negative_file_integer_fails_before_an_environment_override() {
 
     assert_eq!(output.status.code(), Some(3), "{output:?}");
     assert!(
-        String::from_utf8_lossy(&output.stderr).contains("providers.exa.timeout"),
+        failure(&output).contains("providers.exa.timeout"),
         "stderr: {}",
         String::from_utf8_lossy(&output.stderr)
     );
@@ -481,7 +529,7 @@ fn config_edits_time_out_without_writing_when_the_config_lock_is_held() {
     for output in [set, unset] {
         assert_eq!(output.status.code(), Some(3), "{output:?}");
         assert!(
-            String::from_utf8_lossy(&output.stderr).contains("config lock timed out"),
+            failure(&output).contains("config lock timed out"),
             "stderr: {}",
             String::from_utf8_lossy(&output.stderr)
         );
@@ -511,7 +559,7 @@ fn config_set_reads_an_array_from_stdin_and_masks_each_key() {
         String::from_utf8_lossy(&list.stdout),
         String::from_utf8_lossy(&list.stderr)
     );
-    let view: Value = serde_json::from_slice(&list.stdout).expect("parse config view");
+    let view = config_view(&list);
     assert_eq!(
         view["providers"]["exa"]["keys"],
         serde_json::json!({
@@ -579,7 +627,7 @@ fn config_list_rejects_an_undefined_file_key_and_environment_variable() {
     ));
 
     for (error, named) in errors {
-        let stderr = String::from_utf8_lossy(&error.stderr);
+        let stderr = failure(&error);
         assert_eq!(
             (error.status.code(), stderr.contains(named)),
             (Some(3), true),
@@ -658,9 +706,12 @@ fn config_unset_warns_when_the_environment_still_overrides_the_key() {
     assert_eq!(
         (
             output.status.code(),
-            String::from_utf8_lossy(&output.stderr).contains("env"),
+            payload(&output)["warnings"][0]
+                .as_str()
+                .is_some_and(|warning| warning.contains("environment override")),
+            payload(&output)["key"].clone(),
         ),
-        (Some(0), true)
+        (Some(0), true, Value::from("providers.exa.timeout"))
     );
 }
 
@@ -677,7 +728,7 @@ fn config_list_rejects_invalid_enums_ranges_and_provider_orders_with_locations()
         fs::write(&path, document).expect("write config");
 
         let output = run(config_dir.path(), &["config", "list"], &[], None);
-        let stderr = String::from_utf8_lossy(&output.stderr);
+        let stderr = failure(&output);
         assert_eq!(output.status.code(), Some(3), "stderr: {stderr}");
         assert!(stderr.contains(&path.display().to_string()), "{stderr}");
         assert!(stderr.contains(key), "{stderr}");
@@ -739,7 +790,7 @@ fn config_list_accepts_the_documented_integer_retry_multiplier() {
     .expect("write config");
 
     let output = run(config_dir.path(), &["config", "list"], &[], None);
-    let view: Value = serde_json::from_slice(&output.stdout).expect("parse config view");
+    let view = config_view(&output);
 
     assert_eq!(
         (output.status.code(), &view["retry"]["multiplier"],),
@@ -786,7 +837,7 @@ fn config_list_keeps_string_environment_values_as_strings_and_normalizes_keys() 
         ],
         None,
     );
-    let view: Value = serde_json::from_slice(&output.stdout).expect("parse config view");
+    let view = config_view(&output);
 
     assert_eq!(
         (&view["journal"]["dir"], &view["providers"]["exa"]["keys"],),
@@ -820,7 +871,7 @@ fn config_list_redacts_credentials_embedded_in_urls() {
         String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr)
     );
-    let view: Value = serde_json::from_slice(&output.stdout).expect("parse config view");
+    let view = config_view(&output);
 
     assert_eq!(
         (
@@ -849,7 +900,7 @@ fn config_list_locates_invalid_values_inside_inline_tables() {
     .expect("write config");
 
     let output = run(config_dir.path(), &["config", "list"], &[], None);
-    let stderr = String::from_utf8_lossy(&output.stderr);
+    let stderr = failure(&output);
 
     assert_eq!(
         (
@@ -890,7 +941,7 @@ fn config_set_refuses_to_overwrite_syntactically_damaged_toml() {
         &[],
         None,
     );
-    let stderr = String::from_utf8_lossy(&output.stderr);
+    let stderr = failure(&output);
 
     assert_eq!(output.status.code(), Some(3), "stderr: {stderr}");
     assert_eq!(fs::read_to_string(&path).expect("read config"), damaged);
@@ -987,6 +1038,30 @@ fn config_set_enforces_private_directory_and_file_modes() {
             std::ffi::OsString::from("config.toml"),
         ]
     );
+}
+
+/// The one JSON object `output` printed.
+fn payload(output: &Output) -> Value {
+    serde_json::from_slice(&output.stdout).unwrap_or_else(|error| {
+        panic!(
+            "parse JSON stdout: {error}\nstdout: {}\nstderr: {}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        )
+    })
+}
+
+/// The configuration view `config list` printed.
+fn config_view(output: &Output) -> Value {
+    payload(output)["config"].clone()
+}
+
+/// The message of the failure `output` printed, or nothing when it succeeded.
+fn failure(output: &Output) -> String {
+    payload(output)["error"]["message"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned()
 }
 
 fn run(

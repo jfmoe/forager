@@ -136,48 +136,12 @@ fn a_record_keeps_health_signals_and_none_of_the_text_a_command_handled() {
 }
 
 #[test]
-fn the_record_keeps_the_exit_code_the_output_copy_settled() {
-    let fixture = Fixture::start_sequence(vec![jina(&page("an article"))]);
-    let environment = RunEnvironment::new(&jina_config(&fixture.url));
-    let unwritable = tempfile::tempdir().expect("a directory where the output file should be");
-
-    let output = environment.run(&[
-        "fetch",
-        "https://example.test/article",
-        "--output",
-        unwritable.path().to_str().expect("UTF-8 path"),
-    ]);
-    fixture.finish();
-    let stored = records(&environment);
-
-    assert_eq!(
-        (
-            output.status.code(),
-            stored
-                .iter()
-                .map(|(_, record)| (
-                    record["exit_code"].clone(),
-                    record["error_kind"].clone(),
-                    record["succeeded"].clone()
-                ))
-                .collect::<Vec<_>>(),
-        ),
-        (Some(3), vec![(json!(3), json!("output"), json!("jina"))])
-    );
-}
-
-#[test]
 fn a_reader_that_closes_the_pipe_early_leaves_the_exit_code_and_the_record() {
     // Far larger than a pipe buffer, so the binary is still writing when the reader leaves.
     let content = page(&"an article ".repeat(20_000));
     let fixture = Fixture::start_sequence(vec![jina(&content)]);
     let environment = RunEnvironment::new(&jina_config(&fixture.url));
-    let mut command = environment.command(&[
-        "fetch",
-        "https://example.test/article",
-        "--format",
-        "content",
-    ]);
+    let mut command = environment.command(&["fetch", "https://example.test/article"]);
     command
         .stdin(Stdio::null())
         .stdout(Stdio::piped())

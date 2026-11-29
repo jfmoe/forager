@@ -3,7 +3,6 @@
 use clap::{Args, Subcommand, ValueEnum};
 
 use super::{PageInput, PlatformCommonArgs, PlatformInput, fetch, scholar_cited_by, search};
-use crate::app::args::{ContentOutputFormat, OutputFormat};
 use crate::app::dispatch::{AppError, CommandOutput};
 use crate::types::{
     ContentDepth, Platform, PlatformFetchRequest, PlatformRef, PlatformSearchOptions,
@@ -44,8 +43,6 @@ pub(in crate::app) struct ScholarSearchArgs {
     /// Opaque `next_cursor` from a previous page; it restores the complete original request.
     #[arg(long)]
     cursor: Option<String>,
-    #[arg(long, value_enum, default_value_t = OutputFormat::Json)]
-    format: OutputFormat,
     #[command(flatten)]
     common: PlatformCommonArgs,
 }
@@ -57,8 +54,6 @@ pub(in crate::app) struct ScholarFetchArgs {
     /// Google Scholar provides `metadata` only; other depths are rejected before any request.
     #[arg(long, value_enum, default_value_t = ScholarDepthArg::Metadata)]
     depth: ScholarDepthArg,
-    #[arg(long, value_enum, default_value_t = OutputFormat::Json)]
-    format: OutputFormat,
     #[command(flatten)]
     common: PlatformCommonArgs,
 }
@@ -89,8 +84,6 @@ pub(in crate::app) struct ScholarCitedByArgs {
     /// request.
     #[arg(long)]
     cursor: Option<String>,
-    #[arg(long, value_enum, default_value_t = OutputFormat::Json)]
-    format: OutputFormat,
     #[command(flatten)]
     common: PlatformCommonArgs,
 }
@@ -141,16 +134,15 @@ pub(in crate::app) fn run(command: ScholarCommand) -> Result<CommandOutput, AppE
 fn scholar_search(arguments: ScholarSearchArgs) -> Result<CommandOutput, AppError> {
     let PlatformInput {
         request: input,
-        format,
         common,
     } = scholar_search_input(arguments)?;
-    search(Platform::Scholar, input, format, &common)
+    search(Platform::Scholar, input, &common)
 }
 
 /// Builds the page a search asks for and checks it before any request.
 fn scholar_search_input(
     arguments: ScholarSearchArgs,
-) -> Result<PlatformInput<PageInput<PlatformSearchRequest>, OutputFormat>, AppError> {
+) -> Result<PlatformInput<PageInput<PlatformSearchRequest>>, AppError> {
     let ScholarSearchArgs {
         query,
         limit,
@@ -158,7 +150,6 @@ fn scholar_search_input(
         year_to,
         review_only,
         cursor,
-        format,
         common,
     } = arguments;
     let input = if let Some(cursor) = cursor {
@@ -179,7 +170,6 @@ fn scholar_search_input(
     };
     Ok(PlatformInput {
         request: input,
-        format,
         common,
     })
 }
@@ -187,16 +177,15 @@ fn scholar_search_input(
 fn cited_by(arguments: ScholarCitedByArgs) -> Result<CommandOutput, AppError> {
     let PlatformInput {
         request: input,
-        format,
         common,
     } = scholar_cited_by_input(arguments)?;
-    scholar_cited_by(input, format, &common)
+    scholar_cited_by(input, &common)
 }
 
 /// Builds the page of citing works a command asks for and checks it before any request.
 fn scholar_cited_by_input(
     arguments: ScholarCitedByArgs,
-) -> Result<PlatformInput<PageInput<ScholarCitedByRequest>, OutputFormat>, AppError> {
+) -> Result<PlatformInput<PageInput<ScholarCitedByRequest>>, AppError> {
     let ScholarCitedByArgs {
         reference,
         query,
@@ -205,7 +194,6 @@ fn scholar_cited_by_input(
         year_to,
         sort,
         cursor,
-        format,
         common,
     } = arguments;
     let input = if let Some(cursor) = cursor {
@@ -227,42 +215,28 @@ fn scholar_cited_by_input(
     };
     Ok(PlatformInput {
         request: input,
-        format,
         common,
     })
 }
 
 fn scholar_fetch(arguments: ScholarFetchArgs) -> Result<CommandOutput, AppError> {
-    let PlatformInput {
-        request,
-        format,
-        common,
-    } = scholar_fetch_input(arguments)?;
-    fetch(Platform::Scholar, request, format, None, &common)
+    let PlatformInput { request, common } = scholar_fetch_input(arguments)?;
+    fetch(Platform::Scholar, request, None, &common)
 }
 
 /// Reads the cluster ref before any request.
 fn scholar_fetch_input(
     arguments: ScholarFetchArgs,
-) -> Result<PlatformInput<PlatformFetchRequest, ContentOutputFormat>, AppError> {
+) -> Result<PlatformInput<PlatformFetchRequest>, AppError> {
     let ScholarFetchArgs {
         reference,
         depth,
-        format,
         common,
     } = arguments;
     let reference = PlatformRef::parse(Platform::Scholar, &reference)
         .map_err(|error| AppError::Argument(error.to_string()))?;
     let request = PlatformFetchRequest::new(reference, depth.into());
-    let format = match format {
-        OutputFormat::Json => ContentOutputFormat::Json,
-        OutputFormat::Markdown => ContentOutputFormat::Markdown,
-    };
-    Ok(PlatformInput {
-        request,
-        format,
-        common,
-    })
+    Ok(PlatformInput { request, common })
 }
 
 /// The Scholar commands' argument rules, proven by parsing their definition in process.

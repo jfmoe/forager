@@ -6,7 +6,7 @@ use serde_json::{Map, Value as JsonValue, json};
 use crate::redact::{CREDENTIAL_MASK, Secret, redact_url};
 
 use super::load::load_effective_config;
-use super::location::ConfigError;
+use super::location::{ConfigError, EditError};
 use super::schema::{Config, FieldRef, Leaf, SCHEMA, View};
 
 /// A serialized, credential-safe view of the effective configuration.
@@ -29,24 +29,54 @@ pub fn effective_view() -> Result<EffectiveConfigView, ConfigError> {
     )))
 }
 
-/// Serializes the shared effective configuration view.
+/// The part of the effective view that `config list` asks for: the keys under `prefix`, or
+/// every key, and of them only the values that are not defaults when `changed`.
 ///
 /// # Errors
 ///
-/// Returns a configuration or JSON serialization error.
-pub fn effective_view_json() -> Result<String, ConfigError> {
-    serde_json::to_string(&effective_view()?)
-        .map_err(|error| ConfigError::Message(error.to_string()))
+/// Returns an argument error for a prefix that names no key, and a configuration error for a
+/// configuration that cannot be loaded.
+pub fn effective_view_part(prefix: Option<&str>, changed: bool) -> Result<JsonValue, EditError> {
+    if let Some(prefix) = prefix
+        && !SCHEMA.iter().any(|leaf| under(leaf.path, prefix))
+    {
+        return Err(EditError::Argument(format!(
+            "no configuration key is `{prefix}` or starts with `{prefix}.`"
+        )));
+    }
+    let loaded = load_effective_config()?;
+    Ok(view_part(
+        &loaded.config,
+        &loaded.file_value,
+        &loaded.env_paths,
+        |path, source| {
+            prefix.is_none_or(|prefix| under(path, prefix)) && !(changed && source == "default")
+        },
+    ))
+}
+
+fn under(path: &str, prefix: &str) -> bool {
+    path.strip_prefix(prefix)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
 }
 
 fn build_view(config: &Config, file: &toml::Value, environment: &HashSet<String>) -> JsonValue {
+    view_part(config, file, environment, |_, _| true)
+}
+
+/// The view of the leaves that `keep` keeps, given each leaf's path and source.
+fn view_part(
+    config: &Config,
+    file: &toml::Value,
+    environment: &HashSet<String>,
+    keep: impl Fn(&str, &str) -> bool,
+) -> JsonValue {
     let mut root = Map::new();
     for leaf in SCHEMA {
-        insert_path(
-            &mut root,
-            leaf.path,
-            project_leaf(leaf, config, source(leaf.path, file, environment)),
-        );
+        let source = source(leaf.path, file, environment);
+        if keep(leaf.path, source) {
+            insert_path(&mut root, leaf.path, project_leaf(leaf, config, source));
+        }
     }
     JsonValue::Object(root)
 }
@@ -115,7 +145,7 @@ mod tests {
 
     use serde_json::json;
 
-    use super::build_view;
+    use super::{build_view, view_part};
     use crate::config::schema::Config;
     use crate::redact::Secret;
 
@@ -163,6 +193,42 @@ mod tests {
         assert_eq!(
             view["capabilities"]["web_fetch"]["order"],
             json!({"value": ["firecrawl", "jina", "tavily"], "source": "default"})
+        );
+    }
+
+    #[test]
+    fn a_listed_part_keeps_the_keys_under_its_prefix_and_with_changed_only_the_set_ones() {
+        let file: toml::Value =
+            toml::from_str("[providers.tavily]\ntimeout = 9\n").expect("parse file layer");
+        let environment = HashSet::from(["providers.exa.timeout".to_owned()]);
+        let mut config = Config::default();
+        config.providers.tavily.timeout = 9;
+        config.providers.exa.timeout = 7;
+        let listed = |prefix: &str, changed: bool| {
+            view_part(&config, &file, &environment, |path, source| {
+                super::under(path, prefix) && !(changed && source == "default")
+            })
+        };
+
+        let tavily = listed("providers.tavily", false);
+        assert_eq!(
+            (
+                tavily["providers"].as_object().map(serde_json::Map::len),
+                tavily["providers"]["tavily"]["timeout"]["source"].clone(),
+                tavily["providers"]["tavily"]["url"]["source"].clone(),
+                listed("providers", true),
+                listed("providers.tav", false),
+            ),
+            (
+                Some(1),
+                json!("file"),
+                json!("default"),
+                json!({"providers": {
+                    "exa": {"timeout": {"value": 7, "source": "env"}},
+                    "tavily": {"timeout": {"value": 9, "source": "file"}},
+                }}),
+                json!({}),
+            )
         );
     }
 }

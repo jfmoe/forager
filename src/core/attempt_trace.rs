@@ -4,16 +4,14 @@
 //! `&[ProviderAttempt]` chain: cross-provider terminal attribution
 //! ([`terminal_attempt`]), successful-provider extraction
 //! ([`successful_provider`]), the fallback definition
-//! ([`fallback_occurred`]), and the bounded attempt summary
-//! ([`bounded_attempt_summary`]). Consumers — the Search Result Journal, the
+//! ([`fallback_occurred`]), and the causes a failure lists
+//! ([`causes`]). Consumers — the Search Result Journal, the
 //! stderr attempt log, and exit-code attribution — read projections from here
 //! instead of re-interpreting the raw chain.
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, HashSet};
 
-use serde_json::{Value, json};
-
-use crate::types::{AttemptDisposition, AttemptErrorKind, ProviderAttempt};
+use crate::types::{AttemptDisposition, AttemptErrorKind, Cause, ErrorCode, ProviderAttempt};
 
 /// Returns the terminal attempt for cross-provider attribution: the final
 /// failed attempt per provider, then the maximum by
@@ -91,42 +89,84 @@ pub(crate) fn fallback_occurred(attempts: &[ProviderAttempt]) -> bool {
     false
 }
 
-/// Bounded JSON summary of the attempt chain: total count, per-kind counts
-/// and the provider set, each capped at 8 entries with explicit truncation
-/// flags.
-#[must_use]
-pub fn bounded_attempt_summary(attempts: &[ProviderAttempt]) -> Value {
-    let mut by_kind = BTreeMap::new();
+/// The most causes a failure lists, the most characters each cause's message keeps, and the
+/// most bytes the causes take together, so the failure payload stays within its bound.
+const MAX_CAUSES: usize = 8;
+const CAUSE_MESSAGE_MAX_CHARS: usize = 100;
+const CAUSES_MAX_BYTES: usize = 2048;
+
+/// One cause per provider that ran and failed, from its final attempt, in the order the
+/// providers first ran, as many as fit the causes' bound. A cause is a safe projection: its
+/// message never carries a URL, such as a billing page, or a token shaped like an account
+/// identifier or a key.
+pub(crate) fn causes(attempts: &[ProviderAttempt]) -> Vec<Cause> {
+    let mut providers = Vec::new();
     for attempt in attempts {
-        if let Some(kind) = attempt.error_kind {
-            *by_kind.entry(kind.as_str()).or_insert(0) += 1;
+        if !providers.contains(&attempt.provider) {
+            providers.push(attempt.provider);
         }
     }
-    let by_kind_count = by_kind.len();
-    let by_kind = by_kind.into_iter().take(8).collect::<BTreeMap<_, _>>();
-    let provider_set = attempts
-        .iter()
-        .map(|attempt| attempt.provider)
-        .collect::<BTreeSet<_>>();
-    let providers = provider_set.iter().take(8).copied().collect::<Vec<_>>();
-    let by_kind_truncated = by_kind_count > by_kind.len();
-    let providers_truncated = provider_set.len() > providers.len();
+    providers
+        .into_iter()
+        .filter_map(|provider| {
+            let last = attempts
+                .iter()
+                .rev()
+                .find(|attempt| attempt.provider == provider)?;
+            let kind = last
+                .error_kind
+                .filter(|_| last.disposition == AttemptDisposition::Failed)?;
+            Some(Cause {
+                provider,
+                code: ErrorCode::from(kind),
+                http_status: last.http_status,
+                message: safe_message(&last.message),
+            })
+        })
+        .take(MAX_CAUSES)
+        .scan(0, |bytes, cause| {
+            *bytes += serde_json::to_string(&cause).map_or(usize::MAX, |encoded| encoded.len() + 1);
+            (*bytes <= CAUSES_MAX_BYTES).then_some(cause)
+        })
+        .collect()
+}
 
-    json!({
-        "total": attempts.len(),
-        "by_kind": by_kind,
-        "by_kind_truncated": by_kind_truncated,
-        "providers": providers,
-        "providers_truncated": providers_truncated,
-        "truncated": by_kind_truncated || providers_truncated,
-    })
+fn safe_message(message: &str) -> String {
+    let words = message
+        .split_whitespace()
+        .filter(|word| !unsafe_word(word))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let mut kept = words
+        .chars()
+        .take(CAUSE_MESSAGE_MAX_CHARS)
+        .collect::<String>();
+    if words.chars().count() > CAUSE_MESSAGE_MAX_CHARS {
+        kept.push('…');
+    }
+    kept
+}
+
+/// Whether a word of a provider's message is a URL or a token shaped like an identifier: at
+/// least 16 characters of letters, digits and dashes, among them digits and letters both.
+fn unsafe_word(word: &str) -> bool {
+    let word = word.trim_matches(|character: char| !character.is_alphanumeric());
+    if word.contains("://") || word.starts_with("www.") {
+        return true;
+    }
+    word.len() >= 16
+        && word
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || matches!(character, '-' | '_'))
+        && word.chars().any(|character| character.is_ascii_digit())
+        && word
+            .chars()
+            .any(|character| character.is_ascii_alphabetic())
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        bounded_attempt_summary, fallback_occurred, successful_provider, terminal_attempt,
-    };
+    use super::{causes, fallback_occurred, successful_provider, terminal_attempt};
     use crate::types::{AttemptDisposition, AttemptErrorKind, AttemptTarget, ProviderAttempt};
 
     /// Every kind, lowest attribution priority first.
@@ -298,53 +338,69 @@ mod tests {
     }
 
     #[test]
-    fn bounded_attempt_summary_preserves_the_by_kind_boundary() {
-        for (case, kind_count, truncated) in
-            [("exactly_eight", 8, false), ("one_above_eight", 9, true)]
-        {
-            let attempts = ALL_KINDS[..kind_count]
-                .iter()
-                .map(|&kind| attempt("fixture", kind))
-                .collect::<Vec<_>>();
-            let summary = bounded_attempt_summary(&attempts);
+    fn a_cause_names_each_provider_whose_final_attempt_failed_once_in_the_order_they_ran() {
+        let mut jina_retry = attempt("jina", AttemptErrorKind::Network);
+        jina_retry.http_status = None;
+        let mut jina = attempt("jina", AttemptErrorKind::UpstreamRejected);
+        jina.http_status = Some(422);
+        jina.message = "Domain could not be resolved".into();
+        let mut skipped = attempt("firecrawl", AttemptErrorKind::Runtime);
+        skipped.disposition = AttemptDisposition::Skipped;
+        let mut tavily = attempt("tavily", AttemptErrorKind::ThinContent);
+        tavily.http_status = None;
+        tavily.message = "extract returned no content".into();
+        let attempts = [
+            jina_retry,
+            attempt("exa", AttemptErrorKind::Auth),
+            succeeded("exa", "main_search"),
+            jina,
+            skipped,
+            tavily,
+        ];
 
-            assert_eq!(
-                (
-                    summary["by_kind"]
-                        .as_object()
-                        .map_or(0, serde_json::Map::len),
-                    summary["by_kind_truncated"].as_bool(),
-                    summary["truncated"].as_bool(),
-                ),
-                (8, Some(truncated), Some(truncated)),
-                "case={case}"
-            );
-        }
+        assert_eq!(
+            serde_json::to_value(causes(&attempts)).expect("causes JSON"),
+            serde_json::json!([
+                {"provider": "jina", "code": "upstream_rejected", "http_status": 422, "message": "Domain could not be resolved"},
+                {"provider": "tavily", "code": "thin_content", "message": "extract returned no content"},
+            ])
+        );
     }
 
     #[test]
-    fn bounded_attempt_summary_preserves_the_provider_boundary() {
-        let providers = ["p0", "p1", "p2", "p3", "p4", "p5", "p6", "p7"];
-        for (case, extra_provider, truncated) in [
-            ("exactly_eight", None, false),
-            ("one_above_eight", Some("p8"), true),
-        ] {
+    fn a_cause_holds_no_billing_url_account_identifier_or_key() {
+        let mut quota = attempt("openai", AttemptErrorKind::QuotaExhausted);
+        quota.message = "You exceeded your quota for team 3f2a9c1e-8b7d-4e6f-a5c4-1b2d3e4f5a6b; \
+                         see https://platform.openai.com/account/billing (key sk-proj9f8e7d6c5b4a3f2e1d)"
+            .into();
+
+        let message = causes(&[quota]).remove(0).message;
+
+        assert_eq!(message, "You exceeded your quota for team see (key");
+    }
+
+    #[test]
+    fn causes_stay_within_eight_providers_of_short_messages_and_two_kib() {
+        let providers = ["p0", "p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8"];
+        let listed = ["a long failure ", "界"].map(|word| {
             let attempts = providers
                 .into_iter()
-                .chain(extra_provider)
-                .map(|provider| attempt(provider, AttemptErrorKind::Network))
+                .map(|provider| ProviderAttempt {
+                    message: word.repeat(400),
+                    ..attempt(provider, AttemptErrorKind::Network)
+                })
                 .collect::<Vec<_>>();
-            let summary = bounded_attempt_summary(&attempts);
+            let causes = causes(&attempts);
+            (
+                causes.len(),
+                causes
+                    .iter()
+                    .map(|cause| cause.message.chars().count())
+                    .max(),
+                serde_json::to_string(&causes).expect("causes JSON").len() <= 2048,
+            )
+        });
 
-            assert_eq!(
-                (
-                    summary["providers"].as_array().map_or(0, Vec::len),
-                    summary["providers_truncated"].as_bool(),
-                    summary["truncated"].as_bool(),
-                ),
-                (8, Some(truncated), Some(truncated)),
-                "case={case}"
-            );
-        }
+        assert_eq!(listed, [(8, Some(101), true), (5, Some(101), true)]);
     }
 }

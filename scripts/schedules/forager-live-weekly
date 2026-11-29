@@ -48,12 +48,15 @@ else
   notify "forager weekly job" "could not read the last success of the GitHub scheduled workflows"
 fi
 
-forager doctor --health --format markdown >"$logs/health.md"
+forager doctor --health >"$logs/health.json"
 status=$?
 # 4: the summary flags something failing, degraded or overdue. Any other code but 0 means it
 # summarised nothing.
 case $status in
   0) ;;
-  4) notify "forager health" "doctor --health flags something; read $logs/health.md" ;;
-  *) notify "forager health" "doctor --health exited $status; read $logs/health.md" ;;
+  4)
+    findings=$(jq -r '.findings | length' "$logs/health.json" 2>/dev/null) || findings=""
+    notify "forager health" "doctor --health flags ${findings:-some} findings; read $logs/health.json"
+    ;;
+  *) notify "forager health" "doctor --health exited $status; read $logs/health.json" ;;
 esac

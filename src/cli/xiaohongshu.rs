@@ -5,7 +5,6 @@ use std::path::PathBuf;
 use clap::{Args, Subcommand, ValueEnum};
 
 use super::{PageInput, PlatformCommonArgs, comments, fetch, search};
-use crate::app::args::{ContentOutputFormat, OutputFormat};
 use crate::app::dispatch::{AppError, CommandOutput};
 use crate::catalog::PlatformOperation;
 use crate::types::{
@@ -43,8 +42,6 @@ pub(in crate::app) struct XiaohongshuCommentsArgs {
     /// first page of each.
     #[arg(long, default_value_t = 0, value_parser = clap::value_parser!(u16).range(0..=10))]
     replies: u16,
-    #[arg(long, value_enum, default_value_t = OutputFormat::Json)]
-    format: OutputFormat,
     #[command(flatten)]
     common: PlatformCommonArgs,
 }
@@ -62,9 +59,6 @@ pub(in crate::app) struct XiaohongshuFetchArgs {
     /// temporary directory.
     #[arg(long, value_name = "DIR")]
     content_dir: Option<PathBuf>,
-    /// `content` prints the note text to stdout and writes no file.
-    #[arg(long, value_enum, default_value_t = ContentOutputFormat::Json)]
-    format: ContentOutputFormat,
     #[command(flatten)]
     common: PlatformCommonArgs,
 }
@@ -101,8 +95,6 @@ pub(in crate::app) struct XiaohongshuSearchArgs {
     /// Only notes published within this period.
     #[arg(long, value_enum, default_value_t = PublishTimeArg::Any)]
     publish_time: PublishTimeArg,
-    #[arg(long, value_enum, default_value_t = OutputFormat::Json)]
-    format: OutputFormat,
     #[command(flatten)]
     common: PlatformCommonArgs,
 }
@@ -177,7 +169,6 @@ fn xiaohongshu_comments(arguments: XiaohongshuCommentsArgs) -> Result<CommandOut
         reference,
         limit,
         replies,
-        format,
         common,
     } = arguments;
     let (note, access) =
@@ -188,11 +179,7 @@ fn xiaohongshu_comments(arguments: XiaohongshuCommentsArgs) -> Result<CommandOut
         limit,
         replies,
     };
-    comments(
-        PlatformCommentsRequest::Xiaohongshu(request),
-        format,
-        &common,
-    )
+    comments(PlatformCommentsRequest::Xiaohongshu(request), &common)
 }
 
 fn xiaohongshu_fetch(arguments: XiaohongshuFetchArgs) -> Result<CommandOutput, AppError> {
@@ -200,7 +187,6 @@ fn xiaohongshu_fetch(arguments: XiaohongshuFetchArgs) -> Result<CommandOutput, A
         reference,
         depth,
         content_dir,
-        format,
         common,
     } = arguments;
     let (reference, token) =
@@ -210,7 +196,7 @@ fn xiaohongshu_fetch(arguments: XiaohongshuFetchArgs) -> Result<CommandOutput, A
         access: Some(token),
         ..PlatformFetchRequest::new(PlatformRef::Xiaohongshu(reference), depth.into())
     };
-    fetch(Platform::Xiaohongshu, request, format, content_dir, &common)
+    fetch(Platform::Xiaohongshu, request, content_dir, &common)
 }
 
 fn xiaohongshu_search(arguments: XiaohongshuSearchArgs) -> Result<CommandOutput, AppError> {
@@ -220,7 +206,6 @@ fn xiaohongshu_search(arguments: XiaohongshuSearchArgs) -> Result<CommandOutput,
         sort,
         note_type,
         publish_time,
-        format,
         common,
     } = arguments;
     let request = PlatformSearchRequest {
@@ -234,10 +219,5 @@ fn xiaohongshu_search(arguments: XiaohongshuSearchArgs) -> Result<CommandOutput,
         page: None,
     };
     request.validate().map_err(AppError::Argument)?;
-    search(
-        Platform::Xiaohongshu,
-        PageInput::Request(request),
-        format,
-        &common,
-    )
+    search(Platform::Xiaohongshu, PageInput::Request(request), &common)
 }

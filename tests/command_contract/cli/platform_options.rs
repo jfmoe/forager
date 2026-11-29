@@ -10,10 +10,7 @@ use crate::support::{Fixture, Response, RunEnvironment};
 const SHARED: &[&str] = &[
     "--limit",
     "--cursor",
-    "--format",
     "--timeout",
-    "--output",
-    "--receipt",
     "--verbose",
     "--help",
     "--depth",
