@@ -10,12 +10,13 @@
 
 ## Content depth
 
-Every item carries `depth`, the content it actually holds. State the depth behind each claim.
+`depth` is the content an item actually holds. State the depth behind each claim.
 
 - `metadata`: the item's fields only; it supports claims about title, author, date and counts.
 - `snippet`: an excerpt the search showed, never the abstract or the body.
 - `abstract`: the abstract or description the publisher wrote.
-- `full_text`: the body; `thread`: a post with its discussion. Both arrive as a `doc`.
+- `full_text`: the body, as a `doc`.
+- `thread`: a post with its discussion; the platform's file says whether it is a `doc` or inline.
 
 A body read from elsewhere than the item's `url` adds `content_url` and `content_provider`.
 

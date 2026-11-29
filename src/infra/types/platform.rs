@@ -616,7 +616,7 @@ impl PlatformCommentsPage {
         }
     }
 
-    /// Returns the diagnostic the page carries for stderr.
+    /// Returns the diagnostic the page carries for `warnings`.
     #[must_use]
     pub fn into_diagnostic(self) -> Option<String> {
         match self {
@@ -687,7 +687,7 @@ impl PlatformAskResult {
         }
     }
 
-    /// Returns the diagnostic the answer carries for stderr.
+    /// Returns the diagnostic the answer carries for `warnings`.
     #[must_use]
     pub fn into_diagnostic(self) -> Option<String> {
         match self {
