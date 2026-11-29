@@ -372,7 +372,7 @@ fn a_reply_expansion_the_page_logic_could_not_make_is_a_failure_with_its_reason(
             )),
             Err((
                 AttemptErrorKind::Timeout,
-                "Xiaohongshu returned 0 of 1 reply expansions before the read deadline".to_owned()
+                "Xiaohongshu returned 0 of 1 reply expansions before the read deadline on `咖啡豆怎么选 - 小红书` (https://www.xiaohongshu.com/explore/66f0a1b2c3d4e5f607200001?xsec_source=pc_search)".to_owned()
             )),
         ]
     );

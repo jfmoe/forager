@@ -511,7 +511,10 @@ fn check_note(params: &CommentParams, requested: &XiaohongshuRef) -> Result<(), 
 fn incomplete(data: &CommentsData, requested: &XiaohongshuRef, missing: &str) -> AttemptFailure {
     let on_note = is_note_page(&data.page.url, requested);
     unfinished_read(&data.page, data.timed_out, on_note, || {
-        format!("Xiaohongshu returned {missing} before the read deadline")
+        format!(
+            "Xiaohongshu returned {missing} before the read deadline on {}",
+            describe(&data.page)
+        )
     })
     .unwrap_or_else(|| {
         runtime(format!(
