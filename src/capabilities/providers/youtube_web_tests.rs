@@ -150,8 +150,6 @@ fn zoo() -> YoutubeRef {
     YoutubeRef::video(ZOO).expect("video ref")
 }
 
-/// What the watch page `page` and the player answer `player` give a fetch of the stored video
-/// at `depth`, read under the stored tracks' origin.
 /// The file of the transcript a full-text fetch read.
 fn native(outcome: &PlatformFetchOutcome) -> String {
     match &outcome.content_source {
@@ -162,6 +160,8 @@ fn native(outcome: &PlatformFetchOutcome) -> String {
     }
 }
 
+/// What the watch page `page` and the player answer `player` give a fetch of the stored video
+/// at `depth`, read under the stored tracks' origin.
 fn read(
     page: &str,
     player: &Value,
