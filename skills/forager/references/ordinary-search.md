@@ -26,18 +26,17 @@ This step is done when the command has exited with a declaration chosen from the
 ## Read the result
 
 - `answer` is main search's answer; `sources` are the sources it cites. Empty `sources` mark an
-  uncited answer: treat each of its claims as unverified until fetched content supports it.
-- `extra_sources` are further candidates, each with `provider`, `capability`, `title`, `url`,
-  `summary`; a summary is the provider's text, not evidence. Fetch a candidate's `url` before you
-  cite it.
-- Tell the user about every `capability_gaps` entry and what it leaves uncovered.
-- For a high-risk, time-sensitive or source-backed claim, fetch the key URLs and answer from their
-  content.
+  uncited answer: every claim of it is unverified until a fetched page supports it.
+- `extra_sources` are further candidates, each with a `url` and the provider's `summary`.
+- `capability_gaps`, when present, lists what the search could not cover: tell the user each
+  entry and what it leaves uncovered.
+- Verify what matters as the entry says: `forager fetch` the `sources` or candidates that back
+  it, and answer those points from their pages.
 
 ## Recover
 
-A `timeout` or `network` failure enters this chain; an `auth`, configuration or quota failure goes
-to [`diagnostics.md`](diagnostics.md) instead.
+A `timeout` or `network` failure enters this chain; `auth`, `quota_exhausted` and exit 3 go to
+[`diagnostics.md`](diagnostics.md) instead.
 
 1. Retry once with the same query and declaration, with `--timeout 300` after a timeout. Skip the
    retry when the user puts speed first.
@@ -46,9 +45,9 @@ to [`diagnostics.md`](diagnostics.md) instead.
    restricted to known authoritative domains.
 3. Fetch at most two of the strongest candidates with `forager fetch 'URL'`.
 
-Run each step only when the previous one failed. Answer from fetched content alone and say it came
+Run each step only when the previous one failed. Answer from fetched pages alone and say it came
 from this fallback chain and how many rounds it took; when the chain ends without evidence, report
 the steps taken and the failure.
 
 Ordinary search is complete when the search has exited successfully, every capability gap is
-disclosed, and every claim that needs a source is backed by fetched content or marked unverified.
+disclosed, and what matters is verified from fetched pages while the rest is marked unverified.

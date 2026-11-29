@@ -20,25 +20,29 @@ shortfall shows the current one cannot.
 2. **Ordinary search**: one live search can answer it. Read
    [`references/ordinary-search.md`](references/ordinary-search.md) before you run the search.
 3. **Investigation**: the question needs decomposition or several sources. Split it into parts;
-   run `forager search` for a part that needs discovery, `forager fetch` for each source that may
-   answer it, and the platform searches the table below matches. Cite only fetched content and
-   name each part no source answered. Stop when more searches are unlikely to change the answer,
-   the budget is spent, or access is blocked, and say what remains open.
+   run `forager search` for a part that needs discovery, the platform searches the table below
+   matches, and `forager fetch` for the sources you verify. Name each part no source answered.
+   Stop when more searches are unlikely to change the answer or access is blocked, and say what
+   remains open.
+
+**Verify what matters.** In a search branch, fetch and check the core claims, figures, versions
+and API names, quotations, contested points and what the user will act on. Background may cite a
+search's `sources` unfetched, marked unverified. Quote only fetched text, take no `answer` or
+`summary` as evidence, and say which conclusions you verified.
 
 ## Platforms
 
-A platform is one of these nine services and nothing else; a WeChat article, a Discord question or
-any other site goes through direct retrieval or ordinary search.
+A platform is one of these nine services; any other site, such as a WeChat article, goes to
+direct retrieval or ordinary search.
 
 - **Match a row, add its search.** When the task asks what a row of the table below answers best,
-  run that platform beside your branch, whether or not the user named it, after reading its file
-  (each builds on [`references/platforms/shared.md`](references/platforms/shared.md)). When the
-  task matches no row, run no platform command.
+  run that platform beside your branch, whether or not the user named it, after reading its
+  file. When the task matches no row, run no platform command.
 - **Opt-in**: off until the user enables it. When the task would gain from it and forager refuses
-  it as off, tell the user what it would add, what enabling it needs and what it risks, from its
-  file: for the task's main source, first, then wait for their answer while you continue from
-  the other sources; for a supplement, in one or two sentences of the answer's coverage note,
-  offering to enable it. Enabling, installing and logging in stay with the user.
+  it (`opt_in_disabled`), tell the user what it would add, from its file, and the error's
+  `enable_steps` and `risk`: for the task's main source, first, then wait for their answer while
+  you continue from the other sources; for a supplement, in one or two sentences of the answer's
+  coverage note, offering to enable it. Enabling, installing and logging in stay with the user.
 - **Key**: the user's key or quota pays for each request; spend it only on what the task needs.
 
 | Platform | Answers best | Cost |
@@ -53,18 +57,30 @@ any other site goes through direct retrieval or ordinary search.
 | [Reddit](references/platforms/reddit.md) | User experience and community discussion in English | Opt-in: user's login |
 | [Xiaohongshu 小红书](references/platforms/xiaohongshu.md) | Chinese consumer reviews, lifestyle and travel experience | Opt-in: user's login |
 
-## Run each command to completion
+## Read the output
 
-A command is done only when it exits. When the runner hands back a handle, wait on it until exit
-before you read output, diagnose or retry. A search can run a minute or longer: keep forager's
-default `--timeout` and give the runner more. Judge the outcome by the exit code; a failure prints
-its payload on stdout too.
+A command is done only when it exits: wait on a runner's handle, and give a search a minute or
+more without lowering `--timeout`. Every command prints one JSON object on stdout; read it, not
+stderr.
+
+- **Success**: `ok: true`; `warnings`, when present, say what the result lacks.
+- **Failure**: `ok: false` and `error`: `code`, `message`, a `hint` when forager knows the next
+  step, and `causes`, why each provider failed. `opt_in_disabled` goes to the opt-in rule;
+  other exit 3, `auth` or `quota_exhausted` to diagnostics below; exit 2 means fix the input;
+  other exit 4 or 5, follow `hint`, `causes` and the Failures of the file you read.
+- **A `doc`** is a file forager wrote: `path`, `chars`, `lines`, a `lead`, and an `outline` of
+  sections with `line`, `end`, `chars`, `title` and an `anchor`. Check `title`, `warnings` and
+  `lead` show what you wanted. Up to about 15,000 `chars`, read it whole; past that, read only the
+  outline ranges you need (line ranges without an outline), at most about 15,000 characters
+  each. Write no cleaner or splitter. Pass `--out-dir DIR` when the user wants to keep the file.
+- **Cite** by ref and URL; for a section, add `#` and its `anchor` to the URL.
 
 ## Configure, diagnose or report
 
-- A configuration, credential or quota error, or a request to set up or check forager: read
-  [`references/diagnostics.md`](references/diagnostics.md) first, and a platform's file only when
-  the error points to that platform's own enabling step, such as an opt-in route or a browser
-  login.
-- A result that looks wrong, a command that fails without a configuration cause, or a request to
-  report a forager problem: read [`references/feedback.md`](references/feedback.md).
+Run the failing command first; read these once its result points there.
+
+- A configuration, credential or quota error, or a request to set up or check forager:
+  [`references/diagnostics.md`](references/diagnostics.md); a platform's file only for its
+  opt-in step or browser login.
+- A result that looks wrong, a failure no file explains, or a request to report a forager
+  problem: [`references/feedback.md`](references/feedback.md).

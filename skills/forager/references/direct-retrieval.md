@@ -2,9 +2,8 @@
 
 Single-quote every URL so the shell passes `?` and `&` through unchanged.
 
-- **A known page or PDF**: `forager fetch 'URL'`.
-- **A long page**: `fetch` writes the page to the file at `doc.path`, and `doc.outline` gives each
-  section's line range; read only the ranges you need.
+- **A known page or PDF**: `forager fetch 'URL'`. Every page arrives as a `doc`, whatever its
+  length; read it as the entry says. `final_url` appears when the page moved.
 - **A site's structure**: `forager map 'URL' --instructions "GOAL"`.
 - **A URL of a platform in the entry's table**: read that platform's file and use its fetch.
 - **A JSON API endpoint** such as `api.github.com`: `fetch` extracts readable page text, so call
@@ -18,6 +17,11 @@ a given one. Restrict `exa search` to known domains with `--include-domains CSV`
 `site:` in the query. With `--include-text`, each result's text is capped by
 `--text-max-characters`; prefer `--include-highlights` when snippets suffice.
 
-Direct retrieval is complete when it returns the requested content or page set. Take an
-authentication, configuration or quota failure to [`diagnostics.md`](diagnostics.md), and a
-result that looks wrong to [`feedback.md`](feedback.md).
+## Failures
+
+- `not_found`: the page does not exist (its domain does not resolve, or it answered 404 or 410).
+  Check the URL with the user rather than retrying or searching for a copy.
+- Another exit 4 or 5 means every provider failed, and `causes` says why each did. When they name
+  a block, a login wall or a thin body, answer without the page and say so.
+
+Direct retrieval is complete when it returns the requested content or page set.
