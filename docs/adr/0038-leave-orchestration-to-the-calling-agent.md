@@ -61,8 +61,15 @@ The agent layer follows these rules:
 - **Fetching every cited source cost the most context.** In that trial the skill asked for
   fetched content behind every claim that needed a source; the two investigation agents fetched
   9 and 17 pages before citing them, and reading and cleaning the fetched files was 66%
-  and 60% of their final contexts of 120k and 104k tokens. Grading keeps the fetches for the
-  claims whose error would mislead the user.
+  and 60% of their final contexts of 120k and 104k tokens.
+- **Grading kept the answers and not the page count.** A repeated trial on 2026-11-29 ran each
+  investigation three times under graded verification and three times under the earlier rule,
+  with the same agent harness. Every graded answer verified its arguments against fetched pages
+  and said which claims it had not verified. The agents still fetched a median of 13 and 18
+  pages, against 14 and 17. Their final contexts, less the harness, had medians of 85k and 97k
+  tokens against 65k and 69k; the earlier runs of the first task passed much of their reading
+  to nested agents, which carried another 100k to 170k tokens. What a run cost was decided by
+  how many pages the agent chose to read and how much of each, not by the verification rule.
 - **The classifier decided for almost nobody.** Over the same 30 days, 159 of the 171 searches
   declared their capabilities and the classifier planned the other 12, at a median of 7.7 s
   (at most 11.6 s) before main search could start. Its callers are agents that the product skill
