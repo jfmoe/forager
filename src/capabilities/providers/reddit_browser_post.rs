@@ -521,10 +521,7 @@ fn full_text_source(
         return Ok(FullTextSource::Urls(vec![url.clone()]));
     }
     if known && let Some(text) = &data.text {
-        let title = item.title.as_deref().unwrap_or_default();
-        return Ok(FullTextSource::Native(Body::Markdown(format!(
-            "# {title}\n\n{text}"
-        ))));
+        return Ok(FullTextSource::Native(Body::Post(text.clone())));
     }
     let media = data
         .link_url

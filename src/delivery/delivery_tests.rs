@@ -388,6 +388,28 @@ rsync
 ";
 
 #[test]
+fn a_post_is_headed_by_its_title_and_its_own_heading_lines_open_no_section() {
+    let text = "# My setup\n\nI use rsync.\n\n## Offsite\n\n```\n# a comment in code\n```";
+
+    let file = render(&discussion(), &Body::Post(text.to_owned()));
+
+    assert_eq!(
+        (
+            file.as_str(),
+            delivered(&file)
+                .outline
+                .iter()
+                .map(|entry| entry.title.clone())
+                .collect::<Vec<_>>()
+        ),
+        (
+            "# Ask HN: Backups?\n\n\\# My setup\n\nI use rsync.\n\n\\## Offsite\n\n```\n# a comment in code\n```",
+            vec!["Ask HN: Backups?".to_owned()]
+        )
+    );
+}
+
+#[test]
 fn each_top_level_comment_of_a_discussion_is_a_section_so_the_first_ones_are_one_range() {
     let thread = Thread {
         comments: vec![

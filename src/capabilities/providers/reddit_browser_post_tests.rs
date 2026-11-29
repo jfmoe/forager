@@ -261,7 +261,7 @@ fn the_comment_sort_is_read_only_for_the_thread() {
 }
 
 #[test]
-fn full_text_of_a_post_with_text_is_its_title_and_text() {
+fn full_text_of_a_post_with_text_is_its_text() {
     let (_, source) = fetched(
         &observed(projection(POST_PAGE)),
         "1q2w3e4",
@@ -271,9 +271,7 @@ fn full_text_of_a_post_with_text_is_its_title_and_text() {
 
     assert_eq!(
         source,
-        FullTextSource::Native(Body::Markdown(format!(
-            "# Learning the example runtime feels slow\n\n{POST_TEXT}"
-        )))
+        FullTextSource::Native(Body::Post(POST_TEXT.to_owned()))
     );
 }
 

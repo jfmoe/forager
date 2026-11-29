@@ -1,6 +1,6 @@
 //! Body delivery: turns the body a route or Web Fetch handed over into the document a caller
-//! reads. Pages pass through as they were extracted; discussions and transcripts are rendered
-//! here from the structured content their routes read.
+//! reads. Pages pass through as they were extracted; posts, discussions and transcripts are
+//! rendered here from the structured content their routes read.
 
 #[path = "document.rs"]
 mod document;
@@ -34,6 +34,7 @@ pub(crate) fn deliver(
 pub(crate) fn render(item: &PlatformItem, body: &Body) -> String {
     match body {
         Body::Markdown(markdown) => markdown.clone(),
+        Body::Post(text) => post(item.title.as_deref(), text),
         Body::Thread(thread) => thread::render(item, thread),
         Body::Transcript(body) => {
             let (PlatformRef::Youtube(video), PlatformItemData::Youtube(data)) =
@@ -52,6 +53,21 @@ pub(crate) fn render(item: &PlatformItem, body: &Body) -> String {
             transcript::render(body, &subject, &|seconds| video.moment_url(seconds))
         }
     }
+}
+
+/// A post's file: its title as the one heading, then its text with every heading line escaped,
+/// so the text never opens a section of its own.
+fn post(title: Option<&str>, text: &str) -> String {
+    [
+        title
+            .filter(|title| !title.is_empty())
+            .map(|title| format!("# {title}")),
+        (!text.is_empty()).then(|| document::escape_headings(text)),
+    ]
+    .into_iter()
+    .flatten()
+    .collect::<Vec<_>>()
+    .join("\n\n")
 }
 
 #[cfg(test)]
