@@ -5,14 +5,14 @@ description: "Fetch known URLs, search the live web, and read platform items (ar
 
 # forager
 
-Run the local `forager` CLI for every retrieval below; it picks providers and falls back on its
-own. If it is not installed, say so and stop; if a command or option named here is missing, report
-`forager --version` and ask the user to upgrade. `forager <command> --help` gives every option.
+Run the local `forager` CLI for every retrieval below. If it is not installed, say so and stop; if a
+command or option named here is missing, report `forager --version` and ask the user to upgrade.
+`forager <command> --help` gives every option.
 
 ## Choose the branch
 
-Take the cheapest branch that can finish the task, and move on only when its shape or an observed
-shortfall shows the current one cannot.
+Take the cheapest branch that can finish the task; move on only when its shape or an observed
+shortfall rules it out.
 
 1. **Direct retrieval**: the task gives a URL or PDF, or asks which pages a site has. Read
    [`references/direct-retrieval.md`](references/direct-retrieval.md). A URL or ref of a platform
@@ -33,14 +33,13 @@ search's `sources` unfetched, marked unverified. Quote only fetched text, take n
 ## Platforms
 
 - **Match a row, add its search.** When the task asks what a row of the table below answers best,
-  run that platform beside your branch, whether or not the user named it, after reading its file
-  and `shared.md`. A forager failure report matches no row: see the last section. When the task
-  matches no row, run no platform command.
-- **Opt-in**: off until the user enables it. When the task would gain from it, run its command:
-  the refusal (`opt_in_disabled`) carries `enable_steps` and `risk`. Tell the user these and what
-  it would add, from its file: for the task's main source, first, and go on with the other
-  sources while you wait; for a supplement, in one or two sentences of the coverage note, offering
-  to enable it. Enabling, installing and logging in stay with the user.
+  run that platform beside your branch, named or not, after reading its file and `shared.md`. A
+  forager failure report matches no row. When the task matches no row, run no platform command.
+- **Opt-in**: off until the user enables it. When the task would gain from it, run its command for
+  the refusal (`opt_in_disabled`) and tell the user its `enable_steps`, its `risk` and, from its
+  file, what it would add: for the task's main source, first, going on with the other sources; for a
+  supplement, in a sentence or two of the coverage note, offering to enable it. Enabling, installing
+  and logging in stay with the user.
 - **Key**: the user's key or quota pays each request; spend only what the task needs.
 
 | Platform | Answers best | Cost |
@@ -51,7 +50,7 @@ search's `sources` unfetched, marked unverified. Quote only fetched text, take n
 | [Hacker News](references/platforms/hn.md) | What practitioners think of a tool, product or technical idea | Free |
 | [Polymarket](references/platforms/polymarket.md) | How likely an event is: live market probabilities | Free |
 | [YouTube](references/platforms/youtube.md) | Talks, lectures, tutorials; what a video says or shows | Key: YouTube and Gemini; captions opt-in |
-| [X](references/platforms/x.md) | What accounts post on X now; reactions to news | Key: main search's xAI key |
+| [X](references/platforms/x.md) | What accounts post on X now; reactions to news | Key: main search's xAI |
 | [Reddit](references/platforms/reddit.md) | User experience and community discussion in English | Opt-in: user's login |
 | [Xiaohongshu 小红书](references/platforms/xiaohongshu.md) | Chinese consumer reviews, lifestyle and travel experience | Opt-in: user's login |
 
@@ -63,24 +62,26 @@ stderr.
 
 - **Success**: `ok: true`; any `warnings` say what the result lacks.
 - **Failure**: `ok: false` and `error`: `code`, `message`, a `hint` when forager knows the next
-  step, and `causes`, why each provider failed. `opt_in_disabled` goes to the opt-in rule; other
+  step, and each provider's `causes`. `opt_in_disabled` goes to the opt-in rule; other
   exit 3 to diagnostics below; exit 2 means fix the input; exit 4 or 5, follow `hint`, `causes`
   and the Failures of the file you read.
-- **A `doc`** is a file forager wrote, with its `chars`, a `lead` and an `outline` of sections
-  that give line ranges and anchors. Open it at its `path`, never by a filename pattern, and check
-  `title`, `warnings` and `lead`. In a search branch, read only the passage each claim needs,
-  found by the outline titles and `grep -n` for the claim's terms; read a page whole only when the
-  task wants the page itself (direct retrieval). One command reads at most about 15,000
-  characters (5,000 of Chinese), its files together. Write no cleaner, filter or splitter.
+- **A `doc`** is a file forager wrote, with a `lead` and an `outline` of ranges and anchors. Open it
+  by its `path` (`jq -r .doc.path` on its saved stdout), never by a filename pattern, which can
+  match other runs' files. Check `title`, `warnings` and `lead` show what you wanted. In a search
+  branch, read only the passage each claim needs, found by outline titles and `grep -n` for the
+  claim's terms; read a page whole only when the task wants that page. A command reads at most about
+  15,000 characters (5,000 of Chinese) in all. Write no cleaner, filter or splitter: when the `lead`
+  is site navigation, find the body's start by `grep -n` for title words.
 - **Cite** by ref and URL; for a section, add `#` and its `anchor`.
 
 ## Configure, diagnose or report
 
-For a forager problem, first rerun the failing command once, its syntax from `--help`, unless it
-spends quota, risks an account or network address, or a file says not to retry it: then run
-`forager doctor`. Read a file below or a platform's file only once a result points there.
+For a forager problem the user reports, first rerun the failing command once, its syntax from
+`--help`, unless it spends quota, risks an account or network address, or a file says not to retry
+it: then run `forager doctor`. Read a file below or a platform's file only once a result points
+there.
 
-- A configuration error, a key or quota error whose `hint` names no repair, or a request to set
-  up or check forager: [`references/diagnostics.md`](references/diagnostics.md).
+- A configuration error, a key or quota error unless its `hint` is `forager browser login`, or a
+  request to set up or check forager: [`references/diagnostics.md`](references/diagnostics.md).
 - A result that looks wrong, a failure no file explains, or a request to report a forager
   problem: [`references/feedback.md`](references/feedback.md).

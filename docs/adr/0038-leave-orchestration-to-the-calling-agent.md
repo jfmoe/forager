@@ -70,6 +70,17 @@ The agent layer follows these rules:
   tokens against 65k and 69k; the earlier runs of the first task passed much of their reading
   to nested agents, which carried another 100k to 170k tokens. What a run cost was decided by
   how many pages the agent chose to read and how much of each, not by the verification rule.
+- **Reading each page by the claim it backs cut the cost, short of the 30% it aimed at.** In the
+  same harness on 2026-11-29, with each fetched page read only at the passages its claims need,
+  the two investigations ran three times in each of three rounds of skill wording. Their medians,
+  less the harness, were 46k, 50k and 54k for the first and 63k, 59k and 58k for the second, 18% to
+  30% and 8% to 17% below the earlier rule's runs; the rounds overlapped, so the wording between
+  them was not what moved the cost. The first task fetched a median of 9 pages against 14, and
+  what remained was reading forager's saved results: search answers, lists and page passages
+  made 38k of one run's 54k. The second still spent a median of 31k tokens a run stripping
+  navigation, image and link lines from Chinese community pages, whose lead is a navigation label
+  and whose outline misses the post body, and one of its runs overflowed a tool's output by
+  searching such pages, where a paragraph is one long line.
 - **The classifier decided for almost nobody.** Over the same 30 days, 159 of the 171 searches
   declared their capabilities and the classifier planned the other 12, at a median of 7.7 s
   (at most 11.6 s) before main search could start. Its callers are agents that the product skill
