@@ -43,6 +43,7 @@ pub const RETIRED: &[&str] = &[
     "output_error",
     "by_kind",
     "providers_truncated",
+    "bounded_attempt_summary",
 ];
 
 /// Paths where a retired identifier legitimately appears, each with its reason. A `*` matches
