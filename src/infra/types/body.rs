@@ -17,6 +17,14 @@ pub enum Body {
     Transcript(Transcript),
 }
 
+impl Body {
+    /// Whether the delivered file holds the item's own text, as a post's and a discussion's do.
+    #[must_use]
+    pub fn holds_item_text(&self) -> bool {
+        matches!(self, Self::Post(_) | Self::Thread(_))
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 /// The comments of a discussion in reading order, each reply after its parent.
 pub struct Thread {

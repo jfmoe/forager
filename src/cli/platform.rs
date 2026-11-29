@@ -656,7 +656,8 @@ fn fetch(
 }
 
 /// Delivers a fetched body, when the depth read one, to a file named after `stem` at
-/// `destination`. A write failure is Runtime and never falls back to inline output.
+/// `destination`; an item text the file holds whole stays inline only as a preview. A write
+/// failure is Runtime and never falls back to inline output.
 fn deliver(
     mut fetched: PlatformFetchResult,
     destination: &Destination,
@@ -669,6 +670,9 @@ fn deliver(
     match delivery::deliver(&markdown, stem, destination) {
         Ok(doc) => {
             content.doc = Some(doc);
+            if content.body.holds_item_text() {
+                fetched.item = fetched.item.beside_its_text();
+            }
             Ok(fetched)
         }
         Err(error) => Err(ProviderError {
@@ -682,11 +686,13 @@ fn deliver(
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
     use super::{deliver, parse_date};
     use crate::delivery::Destination;
     use crate::types::{
         AttemptErrorKind, Body, ContentDepth, HnItemData, HnItemType, Platform, PlatformContent,
-        PlatformFetchResult, PlatformItem, PlatformItemData, PlatformRef,
+        PlatformFetchResult, PlatformItem, PlatformItemData, PlatformRef, RedditItemData, Thread,
     };
 
     fn a_thread_with_its_full_text() -> PlatformFetchResult {
@@ -741,6 +747,80 @@ mod tests {
             (AttemptErrorKind::Runtime, true),
             "{}",
             error.message
+        );
+    }
+
+    #[test]
+    fn a_fetch_cuts_the_item_s_own_text_only_when_its_doc_holds_that_text() {
+        let text = format!("{}tail", "a".repeat(400));
+        let directory = tempfile::tempdir().expect("a directory");
+        let destination = Destination::out_dir(directory.path().to_path_buf()).expect("writable");
+        let fetched = |platform, reference, data, body| {
+            let mut fetched = a_thread_with_its_full_text();
+            fetched.platform = platform;
+            fetched.item.reference = PlatformRef::parse(platform, reference).expect("valid ref");
+            fetched.item.data = data;
+            fetched.content = Some(PlatformContent::native(body));
+            let delivered = deliver(fetched, &destination, reference).expect("delivered");
+            let item = serde_json::to_value(&delivered.item).expect("item JSON");
+            let doc = delivered
+                .content
+                .and_then(|content| content.doc)
+                .expect("a doc");
+            let file = std::fs::read_to_string(doc.path).expect("the doc");
+            (
+                item["text"].as_str().map(str::len),
+                item.get("text_chars").cloned(),
+                file.contains(&text),
+            )
+        };
+        let hn = || {
+            PlatformItemData::Hn(HnItemData {
+                text: Some(text.clone()),
+                ..match a_thread_with_its_full_text().item.data {
+                    PlatformItemData::Hn(data) => data,
+                    _ => unreachable!("the fixture is an hn item"),
+                }
+            })
+        };
+        let reddit = PlatformItemData::Reddit(RedditItemData {
+            post_type: Some("text".to_owned()),
+            text: Some(text.clone()),
+            ..RedditItemData::default()
+        });
+
+        let outcomes = [
+            fetched(
+                Platform::Hn,
+                "hn:8863",
+                hn(),
+                Body::Thread(Thread::default()),
+            ),
+            fetched(
+                Platform::Reddit,
+                "reddit:17snc7d",
+                reddit,
+                Body::Post(text.clone()),
+            ),
+            fetched(
+                Platform::Hn,
+                "hn:8864",
+                hn(),
+                Body::Markdown("# The linked page".to_owned()),
+            ),
+        ];
+
+        let cut = outcomes[0].0.expect("a text");
+        assert_eq!(
+            (cut < text.len(), outcomes),
+            (
+                true,
+                [
+                    (Some(cut), Some(json!(404)), true),
+                    (Some(cut), Some(json!(404)), true),
+                    (Some(404), None, false),
+                ]
+            )
         );
     }
 

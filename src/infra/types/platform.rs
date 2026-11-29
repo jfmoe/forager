@@ -418,7 +418,7 @@ impl PlatformItem {
     #[must_use]
     pub(crate) fn listed(mut self) -> Self {
         match &mut self.data {
-            PlatformItemData::Hn(data) => data.cut_for_list(),
+            PlatformItemData::Hn(data) => data.cut_text(),
             PlatformItemData::Youtube(data) => data.cut_for_list(),
             PlatformItemData::Reddit(data) => data.cut_for_list(),
             PlatformItemData::X(data) => data.cut_for_list(),
@@ -427,6 +427,27 @@ impl PlatformItem {
             | PlatformItemData::Scholar(_)
             | PlatformItemData::Xiaohongshu(_)
             | PlatformItemData::XiaohongshuNote(_)
+            | PlatformItemData::Polymarket(_) => {}
+        }
+        self
+    }
+}
+
+impl PlatformItem {
+    /// The item as a fetch carries it beside a doc that holds its own text whole: that text cut
+    /// as a list cuts it.
+    #[must_use]
+    pub(crate) fn beside_its_text(mut self) -> Self {
+        match &mut self.data {
+            PlatformItemData::Hn(data) => data.cut_text(),
+            PlatformItemData::Reddit(data) => data.cut_text(),
+            PlatformItemData::Arxiv(_)
+            | PlatformItemData::Ssrn(_)
+            | PlatformItemData::Scholar(_)
+            | PlatformItemData::Xiaohongshu(_)
+            | PlatformItemData::XiaohongshuNote(_)
+            | PlatformItemData::X(_)
+            | PlatformItemData::Youtube(_)
             | PlatformItemData::Polymarket(_) => {}
         }
         self

@@ -324,9 +324,13 @@ pub struct RedditItemData {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub snippet_chars: Option<usize>,
     pub snippet_source: Option<RedditSnippetSource>,
-    /// The post's own text as Markdown, without its comments or linked page.
+    /// The post's own text as Markdown, without its comments or linked page; cut when the
+    /// fetch's doc holds it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
+    /// The full length of `text` in characters, when it was cut.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text_chars: Option<usize>,
     /// How many comments the discussion file holds, at `thread` depth.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub comments_delivered: Option<usize>,
@@ -341,6 +345,10 @@ pub struct RedditItemData {
 impl RedditItemData {
     pub(super) fn cut_for_list(&mut self) {
         self.snippet_chars = self.snippet.as_mut().and_then(cut_listed);
+    }
+
+    pub(super) fn cut_text(&mut self) {
+        self.text_chars = self.text.as_mut().and_then(cut_listed);
     }
 }
 

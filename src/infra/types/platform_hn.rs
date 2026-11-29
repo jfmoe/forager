@@ -264,9 +264,10 @@ pub struct HnItemData {
     pub points: Option<u64>,
     /// The number of comments in the item's discussion.
     pub comments: Option<u64>,
-    /// The item's own body as Markdown, without its comments or linked page; a list cuts it.
+    /// The item's own body as Markdown, without its comments or linked page; a list cuts it, and
+    /// so does a fetch whose doc holds it.
     pub text: Option<String>,
-    /// The full length of `text` in characters, when a list cut it.
+    /// The full length of `text` in characters, when it was cut.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub text_chars: Option<usize>,
     /// The story a comment belongs to; `null` for other types.
@@ -283,7 +284,7 @@ pub struct HnItemData {
 }
 
 impl HnItemData {
-    pub(super) fn cut_for_list(&mut self) {
+    pub(super) fn cut_text(&mut self) {
         self.text_chars = self.text.as_mut().and_then(cut_listed);
     }
 }
