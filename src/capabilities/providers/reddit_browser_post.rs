@@ -405,6 +405,7 @@ fn post_item(
             snippet_chars: None,
             snippet_source: None,
             text: post.body.as_deref().and_then(markdown),
+            text_chars: None,
             comments_delivered: None,
             has_more_comments: None,
             order: None,

@@ -36,9 +36,9 @@ author and ref.
 
 - Search items: `depth` is `snippet` when Reddit showed an excerpt, else `metadata`. With
   `snippet_source: comment` the excerpt is from a comment, not the post's text.
-- A fetch adds `post_type` and `text`; at the default depth also `comments_delivered`,
-  `has_more_comments` and `order`, the comment order Reddit applied (`top` unless Reddit chose
-  another).
+- A fetch adds `post_type` and `text`, cut when its `doc` holds the text, so read the text there;
+  at the default depth also `comments_delivered`, `has_more_comments` and `order`, the comment
+  order Reddit applied (`top` unless Reddit chose another).
 - `comments` is the post's whole count. It can exceed `comments_delivered` even when
   `has_more_comments` is false, because Reddit does not render every removed comment. A deleted
   comment keeps its place as `*[deleted or removed]*`.

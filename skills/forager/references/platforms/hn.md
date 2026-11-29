@@ -35,8 +35,8 @@ author and ref.
 ## Result fields
 
 - `depth` is `snippet` for an item with its own text, else `metadata`. `text` is the item's own
-  body, never its comments. A comment has no `title`, and adds `story_ref`, `story_title` and
-  `parent_ref`.
+  body, never its comments; a fetch cuts it when its `doc` holds it, so read the body there. A
+  comment has no `title`, and adds `story_ref`, `story_title` and `parent_ref`.
 - Search and `stories` counts can lag the site by a few minutes; a fetch's counts are live.
 - `stories` items add `rank`, the position in the list. Deleted, dead and missing items are
   skipped, so ranks can have gaps; that is expected, not a defect. `has_more: true` means a larger
