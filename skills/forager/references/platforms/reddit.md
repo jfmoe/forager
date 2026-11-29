@@ -44,7 +44,7 @@ author and ref.
   `nsfw`, `spoiler`, `snippet` and `snippet_source`. With `snippet_source: comment` the excerpt
   is from a comment, not the post's text.
 - `next_cursor` is always `null`: a search cannot continue.
-- A fetch adds `post_type` and `text`; at the default depth also `content_path`,
+- A fetch adds `post_type` and `text`; at the default depth also `doc`,
   `comments_delivered`, `has_more_comments` and `order`, the comment order Reddit applied (`top`
   unless Reddit chose another).
 - `comments` is the post's whole count. It can exceed `comments_delivered` even when

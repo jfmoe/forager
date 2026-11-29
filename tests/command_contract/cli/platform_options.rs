@@ -14,7 +14,7 @@ const SHARED: &[&str] = &[
     "--verbose",
     "--help",
     "--depth",
-    "--content-dir",
+    "--out-dir",
 ];
 
 /// A non-default value of each route option, by platform command; an empty value is a flag.

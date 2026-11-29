@@ -48,7 +48,7 @@ mod live_check;
 #[path = "platform_catalog.rs"]
 mod platform_catalog;
 
-use live_check::LiveArgument::{ContentDir, Input, Text, Timeout};
+use live_check::LiveArgument::{Input, OutDir, Text, Timeout};
 pub(crate) use live_check::{
     BROWSER_LIMIT, Field, LiveArgument, LiveCheck, LiveCommand, LiveContract, LiveInput, LiveTier,
     MODEL_LIMIT, RoutePin, SampleRule, Shape, StopSignal,
@@ -256,10 +256,12 @@ const fn supplemental_search(id: &'static str, arguments: &'static [LiveArgument
     .time_limit(MODEL_LIMIT)
 }
 
-const KEYED_FETCH_CONTRACT: LiveContract = LiveContract::fields(&[Field::text("content")])
-    .with_sample(&[SampleRule::Credentials { anonymous: false }]);
-const ANONYMOUS_FETCH_CONTRACT: LiveContract = LiveContract::fields(&[Field::text("content")])
-    .with_sample(&[SampleRule::Credentials { anonymous: true }]);
+/// A delivered document: the runner also checks that its file holds `chars` characters.
+const DOC: [Field; 2] = [Field::text("doc.path"), Field::count("doc.chars", 1)];
+const KEYED_FETCH_CONTRACT: LiveContract =
+    LiveContract::fields(&DOC).with_sample(&[SampleRule::Credentials { anonymous: false }]);
+const ANONYMOUS_FETCH_CONTRACT: LiveContract =
+    LiveContract::fields(&DOC).with_sample(&[SampleRule::Credentials { anonymous: true }]);
 
 const fn web_fetch(id: &'static str, tier: LiveTier, routes: RoutePin) -> LiveCheck {
     LiveCheck::new(
@@ -269,6 +271,8 @@ const fn web_fetch(id: &'static str, tier: LiveTier, routes: RoutePin) -> LiveCh
             arguments: &[
                 Text("fetch"),
                 Text(FETCH_CANARY_URL),
+                Text("--out-dir"),
+                OutDir,
                 Text("--timeout"),
                 Timeout,
             ],
@@ -797,8 +801,8 @@ const XIAOHONGSHU_BROWSER_LIVE: &[LiveCheck] = &[
             Input(LiveInput::FirstItem("access_url")),
             Text("--depth"),
             Text("full_text"),
-            Text("--content-dir"),
-            ContentDir,
+            Text("--out-dir"),
+            OutDir,
             Text("--timeout"),
             Timeout,
         ],
@@ -808,7 +812,8 @@ const XIAOHONGSHU_BROWSER_LIVE: &[LiveCheck] = &[
             Field::list("authors", 1),
             Field::text("author_id"),
             Field::text("published"),
-            Field::count("content_len", 1),
+            Field::text("doc.path"),
+            Field::count("doc.chars", 1),
         ]),
         "a note of this week, so the page must open with the access token the search just \
          returned",
@@ -928,8 +933,8 @@ const HN_API_LIVE: &[LiveCheck] = &[
             Text("hn:8863"),
             Text("--depth"),
             Text("thread"),
-            Text("--content-dir"),
-            ContentDir,
+            Text("--out-dir"),
+            OutDir,
             Text("--timeout"),
             Timeout,
         ],
@@ -943,7 +948,8 @@ const HN_API_LIVE: &[LiveCheck] = &[
             Field::count("comments", 1),
             Field::count("comments_delivered", 2),
             Field::text("order"),
-            Field::count("content_len", 1),
+            Field::text("doc.path"),
+            Field::count("doc.chars", 1),
         ]),
         "a closed discussion of about 70 comments nested several levels deep, so the thread \
          must be read from the tree and ranked by the Firebase item",
@@ -1194,8 +1200,8 @@ const REDDIT_BROWSER_LIVE: &[LiveCheck] = &[
             Input(LiveInput::FirstSafeRef),
             Text("--depth"),
             Text("thread"),
-            Text("--content-dir"),
-            ContentDir,
+            Text("--out-dir"),
+            OutDir,
             Text("--timeout"),
             Timeout,
         ],
@@ -1208,7 +1214,8 @@ const REDDIT_BROWSER_LIVE: &[LiveCheck] = &[
             Field::count("comments_delivered", 0),
             Field::boolean("has_more_comments"),
             Field::text("order"),
-            Field::count("content_len", 1),
+            Field::text("doc.path"),
+            Field::count("doc.chars", 1),
         ]),
         "a post the search found today rather than a fixed one, so the thread page is whatever \
          Reddit serves now, with its comment tree",
@@ -1355,8 +1362,8 @@ const YOUTUBE_WEB_LIVE: &[LiveCheck] = &[platform_check(
         Text(YOUTUBE_CANARY_VIDEO),
         Text("--depth"),
         Text("full_text"),
-        Text("--content-dir"),
-        ContentDir,
+        Text("--out-dir"),
+        OutDir,
         Text("--timeout"),
         Timeout,
     ],
@@ -1372,7 +1379,8 @@ const YOUTUBE_WEB_LIVE: &[LiveCheck] = &[platform_check(
         Field::text("transcript.language"),
         Field::text("transcript.source"),
         Field::count("transcript.cues", 1),
-        Field::count("content_len", 1),
+        Field::text("doc.path"),
+        Field::count("doc.chars", 1),
     ]),
     "a video with only an automatic caption track, so the read must pick the speech \
      recognition track and decode its cues",
@@ -1417,8 +1425,8 @@ const GEMINI_API_LIVE: &[LiveCheck] = &[
             Text("youtube"),
             Text("transcribe"),
             Text(YOUTUBE_CANARY_VIDEO),
-            Text("--content-dir"),
-            ContentDir,
+            Text("--out-dir"),
+            OutDir,
             Text("--timeout"),
             Timeout,
         ],
@@ -1428,7 +1436,8 @@ const GEMINI_API_LIVE: &[LiveCheck] = &[
             Field::count("transcript.cues", 1),
             Field::text("model"),
             Field::count("usage.total_tokens", 1),
-            Field::count("content_len", 1),
+            Field::text("doc.path"),
+            Field::count("doc.chars", 1),
         ]),
         "the clip's only captions are automatic, so the model, not a caption track, supplies the \
          timed segments that must decode into cues",

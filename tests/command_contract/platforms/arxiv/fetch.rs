@@ -65,34 +65,36 @@ fn full_text_fetch_writes_the_body_to_a_file_and_reports_the_resolved_version() 
     ]);
     let provider = Fixture::start_sequence(vec![firecrawl(&body("HTML body"))]);
     let environment = RunEnvironment::new(&config(&arxiv.url, &[("firecrawl", &provider.url)]));
-    let content_dir = tempfile::tempdir().expect("content directory");
-    let content_dir_arg = content_dir.path().to_str().expect("UTF-8 path");
+    let out_dir = tempfile::tempdir().expect("out directory");
+    let out_dir_arg = out_dir.path().to_str().expect("UTF-8 path");
 
     let output = fetch(
         &environment,
-        &["arxiv:2401.01234", "--content-dir", content_dir_arg],
+        &["arxiv:2401.01234", "--out-dir", out_dir_arg],
     );
     arxiv.finish_all();
     provider.finish_all();
     let payload = payload(&output);
-    let path = payload["content_path"].as_str().expect("content path");
+    let path = Path::new(payload["doc"]["path"].as_str().expect("a delivered file"));
     let written = fs::read_to_string(path).expect("read content file");
 
     assert_eq!(
         (
             output.status.code(),
-            Path::new(path),
+            path.parent(),
+            path.file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name.starts_with("arxiv-2401.01234v2-")),
             written.as_str(),
-            &payload["content_len"],
-            payload.get("content").is_none(),
-            String::from_utf8_lossy(&output.stdout).contains("Paper body text"),
+            &payload["doc"]["chars"],
+            String::from_utf8_lossy(&output.stdout).contains(&written),
         ),
         (
             Some(0),
-            content_dir.path().join("arxiv-2401.01234v2.md").as_path(),
+            Some(out_dir.path()),
+            true,
             body("HTML body").as_str(),
             &json!(body("HTML body").chars().count()),
-            true,
             false,
         ),
         "stderr: {}",

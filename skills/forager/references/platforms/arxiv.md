@@ -12,7 +12,7 @@ shares, and Failures below after a non-zero exit.
   the task states or implies them. A search needs a query or one of `--category`, `--author`,
   `--title`.
 - **One paper**: `forager platform arxiv fetch 'REF_OR_URL'`. It writes the full text to a file
-  and prints metadata with `content_path`; read it as [`shared.md`](shared.md) says. Add
+  and prints metadata with `doc`; read it as [`shared.md`](shared.md) says. Add
   `--depth abstract` when the abstract answers the task: it reads no body and is faster.
 - **Evidence**: cite the versioned ref, such as `arxiv:2401.04088v1`. An abstract is not the full
   text; say which one a claim rests on. Make no claim about authors, affiliations or categories
@@ -36,8 +36,8 @@ The step is done when each paper the task needs is read at the depth the answer 
   lacks is `null`.
 - `next_cursor` continues the search: pass it alone with `--cursor`, without the query or options.
   It is `null` on the last page; an empty `items` with exit 0 means no paper matched.
-- A full-text fetch adds `content_path`, `content_len` and `content_url`, which says whether the
-  body came from the paper's HTML or its PDF.
+- A full-text fetch adds `doc` and `content_url`, which says whether the body came from the
+  paper's HTML or its PDF.
 
 ## Failures
 

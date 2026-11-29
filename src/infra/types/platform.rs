@@ -11,6 +11,7 @@ use thiserror::Error;
 
 use super::ProviderAttempt;
 use super::body::Body;
+use super::document::DeliveredDoc;
 use super::platform_arxiv::{ArxivItemData, ArxivRef, ArxivSearchOptions};
 use super::platform_hn::{HnItemData, HnRef, HnSearchOptions};
 use super::platform_polymarket::{PolymarketItemData, PolymarketRef, PolymarketSearchOptions};
@@ -671,36 +672,44 @@ pub struct PlatformFetchResult {
 }
 
 #[derive(Clone, Debug, Serialize)]
-/// The full text of a platform item; the body itself never serializes.
+/// The full text of a platform item; the body itself never serializes, only the document it
+/// was delivered as.
 pub struct PlatformContent {
-    /// The URL the body was read from; for a body read natively by the route, the item's
-    /// canonical URL, which names the source but may not open anonymously.
-    #[serde(rename = "content_url")]
-    pub url: String,
-    /// The provider that produced the Markdown: the Web Fetch provider, or the route itself for
-    /// a native body.
-    #[serde(rename = "content_provider")]
-    pub provider: &'static str,
-    /// The local Markdown file that holds the body, once written.
-    #[serde(rename = "content_path", skip_serializing_if = "Option::is_none")]
-    pub path: Option<String>,
-    /// The body length in characters, once written.
-    #[serde(rename = "content_len")]
-    pub len: usize,
+    /// The URL the body was read from, when it is not the item's URL.
+    #[serde(rename = "content_url", skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    /// The provider that produced the body, when it is not the route that read the item: the
+    /// Web Fetch provider that read its URL.
+    #[serde(rename = "content_provider", skip_serializing_if = "Option::is_none")]
+    pub provider: Option<&'static str>,
     #[serde(skip)]
     pub body: Body,
+    /// The file the body was delivered as, once written.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub doc: Option<DeliveredDoc>,
 }
 
 impl PlatformContent {
-    /// Wraps a body read from `url`; the path and length stay empty until the body is written.
+    /// Wraps a body the route read itself, from the item's own URL.
     #[must_use]
-    pub fn new(url: String, provider: &'static str, body: Body) -> Self {
+    pub fn native(body: Body) -> Self {
         Self {
-            url,
-            provider,
-            path: None,
-            len: 0,
+            url: None,
+            provider: None,
             body,
+            doc: None,
+        }
+    }
+
+    /// Wraps a body the Web Fetch provider `provider` read from `url`, for the item at
+    /// `item_url`; a URL that repeats the item's is left out.
+    #[must_use]
+    pub fn read(item_url: &str, url: String, provider: &'static str, body: Body) -> Self {
+        Self {
+            url: (url != item_url).then_some(url),
+            provider: Some(provider),
+            body,
+            doc: None,
         }
     }
 }

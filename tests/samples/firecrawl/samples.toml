@@ -31,3 +31,24 @@ shape = "scrape endpoint answer, HTTP 200, for a target whose domain does not re
 origin = "captured"
 observed = 2026-11-29
 obtained = "a scrape of https://nonexistent.invalid/ with forager's request profile and a real key; the job ID is zeroed"
+
+[[sample]]
+file = "scrape-rustdoc.json"
+shape = "scrape endpoint success for a rustdoc API page: under `data.markdown` the site navigation as link-only lines, then hundreds of headings across five levels whose in-page anchors are links, either a `§` before the title or the title's own text, with Markdown escapes in the titles"
+origin = "captured"
+observed = 2026-11-29
+obtained = "a scrape of https://doc.rust-lang.org/std/vec/struct.Vec.html with forager's request profile and a real key, trimmed to the first 130 lines of the Markdown, then each later heading of the first 1,700 lines with the first line after it, and to the metadata fields forager reads"
+
+[[sample]]
+file = "scrape-pdf.json"
+shape = "scrape endpoint success for a PDF: under `data.markdown` the paper converted with its numbered section headings and `<!-- page N -->` markers, and `data.metadata.title` null"
+origin = "captured"
+observed = 2026-11-29
+obtained = "a scrape of https://arxiv.org/pdf/1706.03762v7 with forager's request profile and a real key, trimmed to the first 100 lines of the Markdown, then each later page marker and heading with the first line after the heading, and to the metadata fields forager reads; the authors' email addresses are replaced"
+
+[[sample]]
+file = "scrape-community.json"
+shape = "scrape endpoint success for a Chinese community topic page: under `data.markdown` a leading link-only line, an advertisement, the topic and its replies as tables, and no heading"
+origin = "captured"
+observed = 2026-11-29
+obtained = "a scrape of https://www.v2ex.com/t/1000000 with forager's request profile and a real key, trimmed to the page's opening, its topic and three replies; the topic, the replies, the member names and their avatar hashes are replaced with invented ones of the same form"

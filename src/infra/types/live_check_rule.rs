@@ -19,6 +19,7 @@ pub enum LiveCheckRule {
     CommandSucceeds,
     TimeLimit,
     ValidJson,
+    DeliveredFile,
     CommandRuns,
 }
 
@@ -42,6 +43,7 @@ impl LiveCheckRule {
             Self::CommandSucceeds => "command_succeeds",
             Self::TimeLimit => "time_limit",
             Self::ValidJson => "valid_json",
+            Self::DeliveredFile => "delivered_file",
             Self::CommandRuns => "command_runs",
         }
     }

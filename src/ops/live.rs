@@ -938,7 +938,7 @@ fn attempt(
         .command
         .arguments
         .iter()
-        .any(|argument| matches!(argument, LiveArgument::ContentDir))
+        .any(|argument| matches!(argument, LiveArgument::OutDir))
         .then(tempfile::tempdir)
         .transpose()
         .map_err(|_| {
@@ -983,7 +983,9 @@ fn attempt(
             "the command printed invalid JSON",
         )
     })?;
-    match contract::violation(&check.contract, &payload) {
+    match contract::violation(&check.contract, &payload)
+        .or_else(|| contract::delivered_file(&payload))
+    {
         Some(detail) => Err(Failure {
             kind: FailureKind::Contract,
             error_kind: Cow::Borrowed("contract"),
@@ -1046,7 +1048,7 @@ fn prepare(check: &LiveCheck, input: Option<&str>, scratch: Option<&Path>) -> Pr
         .map(|argument| match argument {
             LiveArgument::Text(text) => (*text).to_owned(),
             LiveArgument::Timeout => check.time_limit.as_secs().to_string(),
-            LiveArgument::ContentDir => scratch.map_or_default(|path| path.display().to_string()),
+            LiveArgument::OutDir => scratch.map_or_default(|path| path.display().to_string()),
             LiveArgument::Input(_) => input.unwrap_or_default().to_owned(),
         })
         .collect::<Vec<_>>();

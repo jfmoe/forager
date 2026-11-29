@@ -20,11 +20,12 @@ Every item carries `depth`, the content it actually holds. State the depth behin
 ## Read a file result
 
 A `full_text` or `thread` fetch writes the body to a Markdown file; stdout carries the metadata
-with `content_path`, `content_len` and, for a page read from elsewhere, `content_url`.
+with `doc`: the file's `path`, `chars`, `lines`, a `lead` and an `outline` of its sections with
+their line ranges. A body read from elsewhere adds `content_url` and `content_provider`.
 
 1. Read the stdout metadata first.
-2. List the headings with `grep -n '^#' CONTENT_PATH`, then read only the line ranges you need.
-3. For several files, hand each `content_path` to a subagent that returns only conclusions and
+2. Read only the line ranges of the `outline` sections you need.
+3. For several files, hand each `doc.path` to a subagent that returns only conclusions and
    citations.
 
 ## Pages

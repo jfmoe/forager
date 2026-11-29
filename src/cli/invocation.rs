@@ -38,7 +38,7 @@ impl CommandOutput {
                 (
                     &outcome.attempts,
                     outcome.provider,
-                    ResultSignal::content(&outcome.content),
+                    ResultSignal::content_chars(outcome.doc.chars),
                 )
             })
             .with_host(host.clone()),
@@ -139,8 +139,9 @@ fn fetched(fetched: &PlatformFetchResult) -> (&[ProviderAttempt], &'static str, 
     let signal = fetched
         .content
         .as_ref()
-        .map_or_else(ResultSignal::default, |content| {
-            ResultSignal::content_chars(content.len)
+        .and_then(|content| content.doc.as_ref())
+        .map_or_else(ResultSignal::default, |doc| {
+            ResultSignal::content_chars(doc.chars)
         });
     (&fetched.attempts, fetched.provider, signal)
 }

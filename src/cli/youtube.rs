@@ -7,11 +7,11 @@ use chrono::NaiveDate;
 use clap::{Args, Subcommand, ValueEnum};
 
 use super::{
-    ContentInput, PageInput, PlatformCommonArgs, PlatformInput, ask, comments, content_file_stem,
-    deliver, fetch, parse_date, preflight_error, run_page, search,
+    ContentInput, PageInput, PlatformCommonArgs, PlatformInput, ask, comments, deliver, fetch,
+    parse_date, preflight_error, run_page, search,
 };
 use crate::app::dispatch::{
-    AppError, CommandOutput, NetworkDependencies, Presentation, provider_attempt_log,
+    AppError, CommandOutput, NetworkDependencies, Presentation, destination, provider_attempt_log,
 };
 use crate::platform_operation;
 use crate::types::{
@@ -97,10 +97,10 @@ pub(in crate::app) struct YoutubeFetchArgs {
     /// translations never count. Without it, the video's original language is read.
     #[arg(long = "lang", value_name = "LANG")]
     languages: Vec<String>,
-    /// Directory for the full-text Markdown file; defaults to a new directory under the system
-    /// temporary directory.
+    /// Directory for the full-text Markdown file, which forager never cleans; by
+    /// default a private cache directory whose files are removed after a week.
     #[arg(long, value_name = "DIR")]
-    content_dir: Option<PathBuf>,
+    out_dir: Option<PathBuf>,
     #[command(flatten)]
     common: PlatformCommonArgs,
 }
@@ -149,10 +149,10 @@ pub(in crate::app) struct YoutubeAskArgs {
 pub(in crate::app) struct YoutubeTranscribeArgs {
     /// A `youtube:<video_id>` ref or a YouTube video URL.
     reference: String,
-    /// Directory for the transcript Markdown file; defaults to a new directory under the system
-    /// temporary directory.
+    /// Directory for the transcript Markdown file, which forager never cleans; by
+    /// default a private cache directory whose files are removed after a week.
     #[arg(long, value_name = "DIR")]
-    content_dir: Option<PathBuf>,
+    out_dir: Option<PathBuf>,
     #[command(flatten)]
     common: ModelCommonArgs,
 }
@@ -324,10 +324,10 @@ fn youtube_search_input(
 fn youtube_fetch(arguments: YoutubeFetchArgs) -> Result<CommandOutput, AppError> {
     let ContentInput {
         request,
-        content_dir,
+        out_dir,
         common,
     } = youtube_fetch_input(arguments)?;
-    fetch(Platform::Youtube, request, content_dir, &common)
+    fetch(Platform::Youtube, request, out_dir, &common)
 }
 
 /// The fetch a YouTube fetch asks for, checked before any configuration is read.
@@ -338,7 +338,7 @@ fn youtube_fetch_input(
         reference,
         depth,
         languages,
-        content_dir,
+        out_dir,
         common,
     } = arguments;
     let video = parse_video(&reference, "fetch")?;
@@ -352,7 +352,7 @@ fn youtube_fetch_input(
     request.validate().map_err(AppError::Argument)?;
     Ok(ContentInput {
         request,
-        content_dir,
+        out_dir,
         common,
     })
 }
@@ -454,12 +454,13 @@ fn youtube_ask_input(
 fn youtube_transcribe(arguments: YoutubeTranscribeArgs) -> Result<CommandOutput, AppError> {
     let ContentInput {
         request,
-        content_dir,
+        out_dir,
         common,
     } = youtube_transcribe_input(arguments)?;
-    let file_name = format!(
-        "{}-transcribed.md",
-        content_file_stem(&PlatformRef::Youtube(request.video.clone()))
+    let destination = destination(out_dir)?;
+    let stem = format!(
+        "{}-transcribed",
+        PlatformRef::Youtube(request.video.clone())
     );
     let dependencies = NetworkDependencies::load()?;
     let plan = platform_operation::plan_transcribe(
@@ -482,7 +483,7 @@ fn youtube_transcribe(arguments: YoutubeTranscribeArgs) -> Result<CommandOutput,
                 model,
                 usage,
             } = transcribed;
-            deliver(fetched, content_dir, &file_name).map(|fetched| PlatformTranscribeResult {
+            deliver(fetched, &destination, &stem).map(|fetched| PlatformTranscribeResult {
                 fetched,
                 model,
                 usage,
@@ -505,13 +506,13 @@ fn youtube_transcribe_input(
 ) -> Result<ContentInput<YoutubeTranscribeRequest>, AppError> {
     let YoutubeTranscribeArgs {
         reference,
-        content_dir,
+        out_dir,
         common,
     } = arguments;
     let video = parse_video(&reference, "transcribe")?;
     Ok(ContentInput {
         request: YoutubeTranscribeRequest { video },
-        content_dir,
+        out_dir,
         common: common.into(),
     })
 }
@@ -890,7 +891,7 @@ mod gemini_api_tests {
             unreachable!("the arguments name youtube transcribe")
         };
         youtube_transcribe_input(parsed)
-            .map(|input| (input.request.video, input.content_dir, input.common.timeout))
+            .map(|input| (input.request.video, input.out_dir, input.common.timeout))
     }
 
     fn video() -> YoutubeRef {
@@ -909,8 +910,8 @@ mod gemini_api_tests {
     }
 
     #[test]
-    fn a_transcription_reads_its_video_and_content_directory_with_the_model_deadline() {
-        let transcribed = transcribe(&[&format!("youtube:{ZOO}"), "--content-dir", "transcripts"]);
+    fn a_transcription_reads_its_video_and_out_directory_with_the_model_deadline() {
+        let transcribed = transcribe(&[&format!("youtube:{ZOO}"), "--out-dir", "transcripts"]);
 
         assert_eq!(
             transcribed.ok(),

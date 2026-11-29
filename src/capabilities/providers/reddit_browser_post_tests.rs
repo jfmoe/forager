@@ -124,35 +124,35 @@ async fn main() {}
 
 The first batch of comments the post page loaded, in Reddit's best order: 6 of 94 comments.
 
-- **u/example_one** · 156 points · 2026-08-30T19:48:51Z · [t1_c1top01](https://www.reddit.com/r/rust/comments/1q2w3e4/comment/c1top01/)
+### [1] u/example_one · 156 points · 2026-08-30T19:48:51Z · [t1_c1top01](https://www.reddit.com/r/rust/comments/1q2w3e4/comment/c1top01/) · 2 replies
 
-  Did you try the [tutorial](https://example.org/tutorial)?
+Did you try the [tutorial](https://example.org/tutorial)?
 
-  - **u/example_two** · 89 points · 2026-08-31T01:55:59Z · [t1_c1rep02](https://www.reddit.com/r/rust/comments/1q2w3e4/comment/c1rep02/)
+- **u/example_two** · 89 points · 2026-08-31T01:55:59Z · [t1_c1rep02](https://www.reddit.com/r/rust/comments/1q2w3e4/comment/c1rep02/)
 
-    Seconding this, it *helped*.
+  Seconding this, it *helped*.
 
-    - **u/example_three** · 22 points · 2026-08-31T11:34:01Z · [t1_c1deep3](https://www.reddit.com/r/rust/comments/1q2w3e4/comment/c1deep3/)
+  - **u/example_three** · 22 points · 2026-08-31T11:34:01Z · [t1_c1deep3](https://www.reddit.com/r/rust/comments/1q2w3e4/comment/c1deep3/)
 
-      > helped
+    > helped
 
-      Same here.
+    Same here.
 
-- **u/example_four** · 70 points · 2026-08-30T18:54:04Z · [t1_c1top04](https://www.reddit.com/r/rust/comments/1q2w3e4/comment/c1top04/)
+### [2] u/example_four · 70 points · 2026-08-30T18:54:04Z · [t1_c1top04](https://www.reddit.com/r/rust/comments/1q2w3e4/comment/c1top04/) · 0 replies
 
-  Give it time.
+Give it time.
 
-- **[deleted]** · 2026-08-31T00:02:17Z · `t1_c1gone5`
+### [3] [deleted] · 2026-08-31T00:02:17Z · t1_c1gone5 · 1 reply
 
-  *[deleted or removed]*
+*[deleted or removed]*
 
-  - **u/example_six** · 2 points · 2026-08-31T14:01:27Z · [t1_c1orph6](https://www.reddit.com/r/rust/comments/1q2w3e4/comment/c1orph6/)
+- **u/example_six** · 2 points · 2026-08-31T14:01:27Z · [t1_c1orph6](https://www.reddit.com/r/rust/comments/1q2w3e4/comment/c1orph6/)
 
-    What did they say?
+  What did they say?
 ";
 
 #[test]
-fn thread_writes_the_post_and_the_page_comments_nested_by_depth_in_the_page_order() {
+fn thread_writes_the_post_and_each_top_level_comment_as_a_section_in_the_page_order() {
     let (item, source) = fetched(
         &observed(projection(POST_PAGE)),
         "1q2w3e4",

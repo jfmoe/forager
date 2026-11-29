@@ -5,8 +5,8 @@
 A platform fetch has two kinds of full-text source: a set of URLs that the shared Web Fetch chain
 reads in order, or a **Native** body that the route read and checked itself in the same attempt
 that produced the item's metadata. A Native body skips the Web Fetch chain and its thin-content
-gate and goes straight to the same delivery as any full text: written to a local file, with only
-its path on stdout (ADR-0015).
+gate and goes straight to the same delivery as any full text: written to a local file that the
+result describes, never inline (ADR-0040).
 
 - **Declared in the registration.** Each route declares whether its fetch reads the full text
   itself. The plan for a fetch uses that declaration to decide whether a Web Fetch provider may be

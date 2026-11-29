@@ -2,13 +2,33 @@
 //! reads. Pages pass through as they were extracted; discussions and transcripts are rendered
 //! here from the structured content their routes read.
 
+#[path = "document.rs"]
+mod document;
+#[path = "store.rs"]
+mod store;
 #[path = "thread.rs"]
 mod thread;
 #[path = "transcript.rs"]
 mod transcript;
 
-use crate::types::{Body, PlatformItem, PlatformItemData, PlatformRef};
+use crate::types::{Body, DeliveredDoc, PlatformItem, PlatformItemData, PlatformRef};
+pub(crate) use store::{DeliveryError, Destination};
 use transcript::TranscriptSubject;
+
+/// Writes `markdown` exactly as given to a new file named after `stem` at `destination`, and
+/// describes it: its length, its lead and the outline of its sections.
+///
+/// # Errors
+///
+/// The file cannot be written.
+pub(crate) fn deliver(
+    markdown: &str,
+    stem: &str,
+    destination: &Destination,
+) -> Result<DeliveredDoc, DeliveryError> {
+    let path = destination.write(stem, markdown)?;
+    Ok(document::describe(&path.display().to_string(), markdown))
+}
 
 /// Renders the body of `item` as Markdown.
 pub(crate) fn render(item: &PlatformItem, body: &Body) -> String {
@@ -33,3 +53,7 @@ pub(crate) fn render(item: &PlatformItem, body: &Body) -> String {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "delivery_tests.rs"]
+mod tests;

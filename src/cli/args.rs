@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use clap::{Parser, Subcommand, ValueEnum};
 
 use crate::catalog::{self, LiveTier, ProviderId};
@@ -96,6 +98,10 @@ pub(super) enum Command {
     Fetch {
         /// The page or document URL; quote it so the shell keeps `?` and `&`.
         url: String,
+        /// Directory for the page's Markdown file, which forager never cleans; by default a
+        /// private cache directory whose files are removed after a week.
+        #[arg(long, value_name = "DIR")]
+        out_dir: Option<PathBuf>,
         /// Whole-command deadline in seconds, fallback included.
         #[arg(long, value_parser = clap::value_parser!(u64).range(1..))]
         timeout: Option<u64>,

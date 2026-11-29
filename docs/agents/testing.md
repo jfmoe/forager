@@ -97,7 +97,7 @@ Only the real binary can prove these facts, and each is proven through the binar
 - The Search Result Journal being written when it is on and not written when it is off.
 - Invocation Telemetry written at the terminal state, with the command's exit code, and not written when it is turned off.
 - A reader that closes the pipe before the output ends, as `head` does: the command keeps its exit code, prints no panic and still writes its telemetry.
-- The file names and the default location of a content directory.
+- A delivered file: its default location, a caller's own directory, and the document the result reports.
 - Environment isolation: the spawned binary reads only the configuration and state the test gives it, and a route its configuration missed fails instead of reaching a site.
 - The exit codes of a live run (`doctor --live`): 0, 2, 3 and 4, and the run record it writes, marked scheduled only when the run is unattended.
 

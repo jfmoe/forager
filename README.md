@@ -2,7 +2,7 @@
 
 A search and retrieval CLI for AI agents. forager organises search, web page reading, site mapping, documentation lookup and platform retrieval by capability, and handles provider selection, credential rotation and same-capability fallback in one place.
 
-Output is JSON by default, for agents, scripts and CI; Markdown or plain content formats are available when a person reads the result.
+Every command prints one JSON object on stdout, for agents, scripts and CI; bodies an agent reads selectively, such as pages and discussions, are written to local files that the result describes.
 
 ## Installation
 
@@ -76,7 +76,7 @@ Read a known web page:
 forager fetch https://doc.rust-lang.org/cargo/
 ```
 
-`fetch` reads URLs and PDFs through the configured Web Fetch chain; the page body is provider-independent Markdown, and provider attempts are kept out of it.
+`fetch` reads URLs and PDFs through the configured Web Fetch chain and writes the page body, provider-independent Markdown, to a local file; the result reports the file with its length, a lead and an outline of its sections, and keeps provider attempts out of it.
 
 Every command prints one JSON object on stdout, so `jq` reads any of them. A success carries `"ok": true` and the command's fields; a failure carries `"ok": false` and an `error` with its `code`, `exit_code`, `message`, a `hint` when forager knows the next step, and the `causes` reported by each provider that failed. Only `--help` and `--version` print text.
 

@@ -1,6 +1,6 @@
 use std::io::{self, BufRead, IsTerminal, Read, Write};
 use std::path::PathBuf;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use serde_json::Value;
@@ -9,15 +9,16 @@ use thiserror::Error;
 use super::args::{Cli, Command, ConfigCommand, ExaCommand, Language};
 use super::doctor;
 use crate::config::{self, ConfigError, ConfigLocation, EditError};
+use crate::delivery::{self, Destination};
 use crate::net::{self, RetryPolicy};
 use crate::providers::{
     self, ExaSearchRequest, ExaSimilarRequest, FetchRequest, MapRequest, ProviderId,
 };
 use crate::types::{
-    CapabilitySet, Deadline, ErrorKind, ErrorReport, FallbackPolicy, FetchOutcome, HnStoriesResult,
-    JournalOutcome, MapOutcome, OptInRefusal, PlatformAskResult, PlatformCommentsPage,
-    PlatformFetchResult, PlatformSearchPage, PlatformTranscribeResult, PolymarketHistoryResult,
-    ProviderAttempt, SearchOutcome,
+    AttemptErrorKind, CapabilitySet, Deadline, ErrorKind, ErrorReport, FallbackPolicy,
+    FetchOutcome, FetchResult, HnStoriesResult, JournalOutcome, MapOutcome, OptInRefusal,
+    PlatformAskResult, PlatformCommentsPage, PlatformFetchResult, PlatformSearchPage,
+    PlatformTranscribeResult, PolymarketHistoryResult, ProviderAttempt, SearchOutcome,
 };
 
 pub use crate::search_fanout::SearchFailure;
@@ -62,8 +63,8 @@ pub enum CommandOutput {
     },
     /// Typed Web Fetch terminal state.
     Fetch {
-        /// Fetch result.
-        result: Result<FetchOutcome, ProviderError>,
+        /// Fetch result; the page is already written.
+        result: Result<FetchResult, ProviderError>,
         /// The host of the requested URL, without its userinfo or port.
         host: Option<String>,
         /// How the result is presented.
@@ -484,14 +485,17 @@ pub fn run(cli: Cli) -> Result<CommandOutput, AppError> {
         }
         Command::Fetch {
             url,
+            out_dir,
             timeout,
             verbose,
         } => {
             check_web_url(&url)?;
+            let destination = destination(out_dir)?;
             let host = reqwest::Url::parse(&url)
                 .ok()
                 .and_then(|url| url.host_str().map(str::to_owned));
             let (result, attempt_log) = FetchContext::load(timeout)?.fetch(FetchRequest { url });
+            let result = result.and_then(|outcome| deliver_page(outcome, &destination));
             Ok(CommandOutput::Fetch {
                 result,
                 host,
@@ -698,14 +702,39 @@ fn run_supplemental_web_search(
     }
 }
 
-pub(super) fn invocation_temp_dir(name: &str) -> PathBuf {
-    let timestamp = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_nanos();
-    std::env::temp_dir()
-        .join(name)
-        .join(format!("{}-{timestamp}", std::process::id()))
+/// Delivers a fetched page exactly as its provider extracted it, to a file named after its URL.
+/// A write failure is Runtime and never falls back to inline output.
+fn deliver_page(
+    outcome: FetchOutcome,
+    destination: &Destination,
+) -> Result<FetchResult, ProviderError> {
+    let stem = outcome
+        .url
+        .split_once("://")
+        .map_or(outcome.url.as_str(), |(_, rest)| rest)
+        .to_owned();
+    match delivery::deliver(&outcome.content, &stem, destination) {
+        Ok(doc) => Ok(outcome.delivered(doc)),
+        Err(error) => Err(ProviderError {
+            kind: AttemptErrorKind::Runtime,
+            message: error.to_string(),
+            attempts: outcome.attempts,
+            diagnostic: outcome.diagnostic,
+        }),
+    }
+}
+
+/// Where a command that writes a body delivers it: the caller's `--out-dir`, checked before any
+/// request so a directory that cannot be written is a configuration error, or the default
+/// location.
+pub(super) fn destination(out_dir: Option<PathBuf>) -> Result<Destination, AppError> {
+    out_dir.map_or_else(
+        || Ok(Destination::default_location()),
+        |path| {
+            Destination::out_dir(path)
+                .map_err(|error| AppError::Config(ConfigError::Message(error.to_string())))
+        },
+    )
 }
 
 pub(super) fn provider_attempt_log<'a, T>(
