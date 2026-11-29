@@ -473,23 +473,11 @@ fn a_doctor_report_that_failed_keeps_its_fields_beside_the_standard_error() {
     );
 }
 
-fn source(title: &str, url: &str) -> Source {
-    Source {
-        title: title.into(),
-        url: url.into(),
-        published_date: None,
-        author: None,
-        text: None,
-        highlights: Vec::new(),
-        id: None,
-    }
-}
-
 fn answered() -> SearchOutcome {
     SearchOutcome {
         provider: "xai",
         answer: "answer".into(),
-        sources: vec![source("Primary", "https://example.test/source")],
+        sources: vec![Source::new("Primary", "https://example.test/source")],
         extra_sources: Vec::new(),
         capabilities: Vec::new(),
         capability_gaps: Vec::new(),
@@ -549,7 +537,7 @@ fn candidate(title: &str, url: &str, summary: Option<&str>) -> SearchCandidate {
     SearchCandidate::from_source(
         Source {
             text: summary.map(Into::into),
-            ..source(title, url)
+            ..Source::new(title, url)
         },
         "tavily",
         Capability::WebSearch,

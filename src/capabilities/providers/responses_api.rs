@@ -348,15 +348,7 @@ fn reply_text<'a>(
                     .filter(|title| !title.is_empty())
                     .unwrap_or_default()
                     .to_owned();
-                sources.push(Source {
-                    title,
-                    url: url.to_owned(),
-                    published_date: None,
-                    author: None,
-                    text: None,
-                    highlights: Vec::new(),
-                    id: None,
-                });
+                sources.push(Source::new(title, url));
             }
         }
     }

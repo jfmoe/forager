@@ -15,6 +15,22 @@ pub struct Source {
     pub id: Option<String>,
 }
 
+impl Source {
+    /// A source with only a title and a URL.
+    #[must_use]
+    pub fn new(title: impl Into<String>, url: impl Into<String>) -> Self {
+        Self {
+            title: title.into(),
+            url: url.into(),
+            published_date: None,
+            author: None,
+            text: None,
+            highlights: Vec::new(),
+            id: None,
+        }
+    }
+}
+
 impl Serialize for Source {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         #[derive(Serialize)]
@@ -241,18 +257,6 @@ mod tests {
     use super::{SearchCandidate, SearchOutcome, Source};
     use crate::types::Capability;
 
-    fn source(title: &str, url: &str) -> Source {
-        Source {
-            title: title.into(),
-            url: url.into(),
-            published_date: None,
-            author: None,
-            text: None,
-            highlights: Vec::new(),
-            id: None,
-        }
-    }
-
     fn json_of(value: impl serde::Serialize) -> Value {
         serde_json::to_value(value).expect("serializes")
     }
@@ -261,13 +265,13 @@ mod tests {
     fn a_title_that_only_repeats_the_url_is_left_out() {
         let url = "https://www.rust-lang.org/";
         let candidate =
-            SearchCandidate::from_source(source(url, url), "tavily", Capability::WebSearch)
+            SearchCandidate::from_source(Source::new(url, url), "tavily", Capability::WebSearch)
                 .expect("an HTTP candidate");
 
         assert_eq!(
             (
-                json_of(source(url, url)),
-                json_of(source("Rust", url)),
+                json_of(Source::new(url, url)),
+                json_of(Source::new("Rust", url)),
                 json_of(candidate).get("title").cloned(),
             ),
             (
@@ -281,11 +285,11 @@ mod tests {
     #[test]
     fn an_extra_source_without_provider_data_carries_none() {
         let url = "https://doc.rust-lang.org/";
-        let mut exa = source("Docs", url);
+        let mut exa = Source::new("Docs", url);
         exa.id = Some(url.into());
         let candidates = [
-            SearchCandidate::from_source(source("Docs", url), "tavily", Capability::WebSearch),
-            SearchCandidate::from_exa_source(source("Docs", url)),
+            SearchCandidate::from_source(Source::new("Docs", url), "tavily", Capability::WebSearch),
+            SearchCandidate::from_exa_source(Source::new("Docs", url)),
             SearchCandidate::from_exa_source(exa),
         ]
         .map(|candidate| {

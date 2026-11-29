@@ -521,7 +521,6 @@ fn a_failed_main_search_keeps_the_capability_candidates_and_gaps() {
                 "title": "Supplemental",
                 "url": "https://example.test/extra",
                 "summary": "Provider-native summary of the page."
-
             }]),
             json!([{
                 "capability": "docs_search",
@@ -603,7 +602,6 @@ fn web_search_candidates_join_the_extra_sources_unless_main_search_cited_them() 
                 "title": "Supplemental",
                 "url": "https://example.test/extra",
                 "summary": "Provider-native summary of the page."
-
             }]),
             json!([]),
         )
@@ -635,7 +633,6 @@ fn an_untitled_web_search_result_becomes_a_candidate_with_a_null_title() {
             "title": null,
             "url": "https://example.test/untitled",
             "summary": "Firecrawl summary"
-
         }])
     );
 }

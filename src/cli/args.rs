@@ -804,7 +804,7 @@ mod list_limit_tests {
     }
 
     #[test]
-    fn a_list_defaults_to_a_short_page_unless_its_upstream_answers_a_fixed_page() {
+    fn each_list_command_defaults_to_its_page_size() {
         let lists = [
             ["arxiv", "search"],
             ["ssrn", "search"],
