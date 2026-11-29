@@ -8,6 +8,7 @@ use thiserror::Error;
 
 use super::args::{Cli, Command, ConfigCommand, ExaCommand, Language};
 use super::doctor;
+use crate::catalog::{self, Credentials, ProviderTransport};
 use crate::config::{self, ConfigError, ConfigLocation, EditError};
 use crate::delivery::{self, Destination};
 use crate::net::{self, RetryPolicy};
@@ -1096,9 +1097,7 @@ pub fn provider_failure(error: &ProviderError) -> ErrorReport {
         .find(|cause| cause.code == code)
         .map(|cause| cause.provider);
     let hint = match code {
-        ErrorKind::Auth | ErrorKind::QuotaExhausted => provider.map(|provider| {
-            format!("run `forager doctor --provider {provider}` to check its keys")
-        }),
+        ErrorKind::Auth | ErrorKind::QuotaExhausted => provider.and_then(access_repair),
         ErrorKind::RateLimited => Some("wait before retrying, or add another key".to_owned()),
         ErrorKind::Timeout => Some("retry with a longer `--timeout`".to_owned()),
         ErrorKind::Network => Some("check the network and the URL, then retry".to_owned()),
@@ -1111,13 +1110,75 @@ pub fn provider_failure(error: &ProviderError) -> ErrorReport {
     }
 }
 
+/// The repair of a provider that refused access, by how it is reached: a browser route's
+/// login is the user's, a keyed provider's keys are checked by doctor, and a provider that
+/// sends no key has nothing forager can repair.
+fn access_repair(provider: &str) -> Option<String> {
+    let id = ProviderId::parse(provider)?;
+    let registration = catalog::registration(id);
+    match (registration.transport, registration.credentials) {
+        (ProviderTransport::Browser(_), _) => Some(format!(
+            "ask the user to run `forager browser login {}` and finish what the site asks",
+            catalog::route_platform(id)
+        )),
+        (ProviderTransport::Http, Credentials::Unused) => None,
+        (ProviderTransport::Http, Credentials::Required | Credentials::Optional) => Some(format!(
+            "run `forager doctor --provider {provider}` to check its keys"
+        )),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::cell::Cell;
     use std::io::Cursor;
 
-    use super::{read_secret, search_plan};
+    use serde_json::json;
+
+    use super::{provider_failure, read_secret, search_plan};
     use crate::journal::PlanSource;
+    use crate::types::{
+        AttemptDisposition, AttemptErrorKind, AttemptTarget, ProviderAttempt, ProviderError,
+    };
+
+    #[test]
+    fn an_auth_failure_hints_at_the_repair_its_route_kind_allows() {
+        let hints = ["serpapi", "reddit_browser", "youtube_web"].map(|provider| {
+            let error = ProviderError {
+                kind: AttemptErrorKind::Auth,
+                message: "refused".into(),
+                attempts: vec![ProviderAttempt {
+                    provider,
+                    target: AttemptTarget::platform("any", "search"),
+                    disposition: AttemptDisposition::Failed,
+                    error_kind: Some(AttemptErrorKind::Auth),
+                    http_status: Some(403),
+                    duration_ms: 0,
+                    credential_index: 0,
+                    retry_count: 0,
+                    rotation_count: 0,
+                    anonymous: false,
+                    message: "refused".into(),
+                    model: None,
+                    transport: None,
+                    endpoint_host: None,
+                }],
+                diagnostic: None,
+            };
+            serde_json::to_value(provider_failure(&error)).expect("report JSON")["hint"].clone()
+        });
+
+        assert_eq!(
+            hints,
+            [
+                json!("run `forager doctor --provider serpapi` to check its keys"),
+                json!(
+                    "ask the user to run `forager browser login reddit` and finish what the site asks"
+                ),
+                serde_json::Value::Null,
+            ]
+        );
+    }
 
     #[test]
     fn a_search_runs_the_declared_capabilities_or_else_main_search_alone() {
