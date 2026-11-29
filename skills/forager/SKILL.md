@@ -56,8 +56,8 @@ search's `sources` unfetched, marked unverified. Quote only fetched text, take n
 
 ## Read the output
 
-A command is done only when it exits: wait on a runner's handle, and give a search a minute or
-more without lowering `--timeout`. Every command prints one JSON object on stdout; read it, not
+A command is done only when it exits, and a search can take over a minute: wait on its runner's
+handle, without lowering `--timeout`. Every command prints one JSON object on stdout; read it, not
 stderr.
 
 - **Success**: `ok: true`; any `warnings` say what the result lacks.
@@ -66,12 +66,12 @@ stderr.
   exit 3 to diagnostics below; exit 2 means fix the input; exit 4 or 5, follow `hint`, `causes`
   and the Failures of the file you read.
 - **A `doc`** is a file forager wrote, with a `lead` and an `outline` of ranges and anchors. Open it
-  by its `path` (`jq -r .doc.path` on its saved stdout), never by a filename pattern, which can
-  match other runs' files. Check `title`, `warnings` and `lead` show what you wanted. In a search
-  branch, read only the passage each claim needs, found by outline titles and `grep -n` for the
-  claim's terms; read a page whole only when the task wants that page. A command reads at most about
-  15,000 characters (5,000 of Chinese) in all. Write no cleaner, filter or splitter: when the `lead`
-  is site navigation, find the body's start by `grep -n` for title words.
+  at the `path` in its saved stdout, never by a filename pattern, which matched another run's file.
+  Read it as written, not a rewritten copy: its outline points into it.
+- **Read what the task needs**: all you read stays in context. Check `title`, `warnings` and `lead`
+  show what you wanted, then read the passages your claims need, found by outline or `grep -n`;
+  for a page's whole structure, such as comparing designs or tracing an argument, read it all, in
+  parts. Keep each command's output to about 15,000 characters: more overflowed the tool output.
 - **Cite** by ref and URL; for a section, add `#` and its `anchor`.
 
 ## Configure, diagnose or report
