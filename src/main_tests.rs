@@ -260,6 +260,44 @@ fn every_refused_command_line_is_the_argument_failure_with_a_hint() {
 }
 
 #[test]
+fn an_argument_failure_says_what_is_wrong_and_names_the_help_of_the_command_it_reached() {
+    let failures = [
+        &["fetch"][..],
+        &[
+            "platform",
+            "youtube",
+            "fetch",
+            "youtube:x",
+            "--depth",
+            "nope",
+        ],
+    ]
+    .map(|arguments| {
+        let (_, payload) = parsed(arguments);
+        (
+            payload["error"]["message"].clone(),
+            payload["error"]["hint"].clone(),
+        )
+    });
+
+    assert_eq!(
+        failures,
+        [
+            (
+                json!("the following required arguments were not provided: <URL>"),
+                json!("run `forager fetch --help` for its arguments"),
+            ),
+            (
+                json!(
+                    "invalid value 'nope' for '--depth <DEPTH>' [possible values: metadata, abstract, full_text]"
+                ),
+                json!("run `forager platform youtube fetch --help` for its arguments"),
+            ),
+        ]
+    );
+}
+
+#[test]
 fn a_missing_subcommand_is_the_argument_failure_whose_hint_names_help() {
     let failures = [&[][..], &["platform"], &["platform", "youtube"]].map(|arguments| {
         let (kind, payload) = parsed(arguments);

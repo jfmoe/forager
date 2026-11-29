@@ -2,8 +2,8 @@ use std::ffi::OsString;
 use std::io;
 use std::process::ExitCode;
 
-use clap::Parser;
 use clap::error::ErrorKind as ParseErrorKind;
+use clap::{CommandFactory, Parser};
 use forager::app::{
     self, Cli, CommandKind, CommandOutput, Invocation, Presentation, ProviderError, SearchFailure,
     provider_failure,
@@ -57,22 +57,22 @@ where
     I: IntoIterator<Item = T>,
     T: Into<OsString> + Clone,
 {
-    match Cli::try_parse_from(arguments) {
+    let arguments = arguments.into_iter().map(Into::into).collect::<Vec<_>>();
+    match Cli::try_parse_from(&arguments) {
         Ok(cli) => Parsed::Run(cli),
         Err(error) => match error.kind() {
             ParseErrorKind::DisplayHelp | ParseErrorKind::DisplayVersion => {
                 Parsed::Text(error.to_string())
             }
-            _ => Parsed::Failure(argument_failure(&error)),
+            _ => Parsed::Failure(argument_failure(&error, &reached_command(&arguments))),
         },
     }
 }
 
-/// The argument failure of a command line the parser refused. Its message is the parser's
-/// first line and its hint the parser's suggestion, or the help of the command it reached.
-fn argument_failure(error: &clap::Error) -> ErrorReport {
-    let rendered = error.to_string();
-    let command = usage_command(&rendered);
+/// The argument failure of a command line the parser refused in `command`. Its message is the
+/// parser's error without its usage and tips, and its hint the parser's suggestion of a similar
+/// name, or the help of `command`.
+fn argument_failure(error: &clap::Error, command: &str) -> ErrorReport {
     if matches!(
         error.kind(),
         ParseErrorKind::DisplayHelpOnMissingArgumentOrSubcommand
@@ -84,17 +84,21 @@ fn argument_failure(error: &clap::Error) -> ErrorReport {
         )
         .with_hint(format!("run `{command} --help` to list its subcommands"));
     }
-    let message = rendered
-        .lines()
-        .find(|line| !line.trim().is_empty())
-        .unwrap_or_default();
-    let message = message.strip_prefix("error: ").unwrap_or(message);
+    let rendered = error.to_string();
+    let lines = rendered.lines().map(str::trim).take_while(|line| {
+        !line.starts_with("Usage:") && !line.starts_with("For more information")
+    });
+    let message = lines
+        .clone()
+        .filter(|line| !line.is_empty() && !line.starts_with("tip: "))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let message = message.strip_prefix("error: ").unwrap_or(&message);
     // The parser's tip helps only when it names a similar argument or value; its other tips
     // are about shell quoting.
-    let hint = rendered
-        .lines()
-        .find_map(|line| line.trim().strip_prefix("tip: "))
-        .filter(|tip| tip.contains("similar"))
+    let hint = lines
+        .filter_map(|line| line.strip_prefix("tip: "))
+        .find(|tip| tip.contains("similar"))
         .map_or_else(
             || format!("run `{command} --help` for its arguments"),
             str::to_owned,
@@ -102,20 +106,22 @@ fn argument_failure(error: &clap::Error) -> ErrorReport {
     ErrorReport::new(ErrorKind::Argument, message).with_hint(hint)
 }
 
-/// The command a parser message is about, from its usage line, or `forager` when it has none.
-fn usage_command(rendered: &str) -> String {
-    rendered
-        .lines()
-        .find_map(|line| line.trim().strip_prefix("Usage: "))
-        .map(|usage| {
-            usage
-                .split_whitespace()
-                .take_while(|word| !word.starts_with(['[', '<', '-']))
-                .collect::<Vec<_>>()
-                .join(" ")
-        })
-        .filter(|command| !command.is_empty())
-        .unwrap_or_else(|| "forager".to_owned())
+/// The deepest command `arguments` name, such as `forager platform youtube`: the program and
+/// each leading word that names a subcommand of the one before it, skipping options.
+fn reached_command(arguments: &[OsString]) -> String {
+    let mut command = Cli::command();
+    let mut path = vec![command.get_name().to_owned()];
+    for word in arguments.iter().skip(1).filter_map(|word| word.to_str()) {
+        if word.starts_with('-') {
+            continue;
+        }
+        let Some(subcommand) = command.find_subcommand(word).cloned() else {
+            break;
+        };
+        path.push(subcommand.get_name().to_owned());
+        command = subcommand;
+    }
+    path.join(" ")
 }
 
 /// The terminal function: every command passes through it once its exit code is settled. Its
