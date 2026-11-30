@@ -1,0 +1,42 @@
+event: response.output_item.added
+data: {"type": "response.output_item.added", "output_index": 0, "item": {"id": "msg_05e5ed9a-734f-9585-8c02-f303f1148c98", "type": "message", "role": "assistant", "status": "in_progress", "content": []}}
+
+event: response.output_text.delta
+data: {"type": "response.output_text.delta", "item_id": "msg_05e5ed9a-734f-9585-8c02-f303f1148c98", "output_index": 0, "content_index": 0, "delta": "I'll look up the latest Rust release news and point you to the official documentation."}
+
+event: response.output_item.added
+data: {"type": "response.output_item.added", "output_index": 1, "item": {"id": "ws_05e5ed9a-734f-9585-8c02-f303f1148c98_call-eab54d46-7c6e-45f8-b7b1-3d8b7ca966af-0", "type": "web_search_call", "status": "in_progress", "action": {"type": "search", "query": ""}}}
+
+event: response.output_item.added
+data: {"type": "response.output_item.added", "output_index": 2, "item": {"id": "ws_05e5ed9a-734f-9585-8c02-f303f1148c98_call-eab54d46-7c6e-45f8-b7b1-3d8b7ca966af-1", "type": "web_search_call", "status": "in_progress", "action": {"type": "search", "query": ""}}}
+
+event: response.output_item.added
+data: {"type": "response.output_item.added", "output_index": 3, "item": {"id": "ws_05e5ed9a-734f-9585-8c02-f303f1148c98_call-eab54d46-7c6e-45f8-b7b1-3d8b7ca966af-2", "type": "web_search_call", "status": "in_progress", "action": {"type": "search", "query": ""}}}
+
+event: response.output_text.delta
+data: {"type": "response.output_text.delta", "item_id": "msg_05e5ed9a-734f-9585-8c02-f303f1148c98", "output_index": 0, "content_index": 0, "delta": "Fetching official release announcements and documentation links."}
+
+event: response.output_item.added
+data: {"type": "response.output_item.added", "output_index": 4, "item": {"id": "ws_05e5ed9a-734f-9585-8c02-f303f1148c98_call-eab54d46-7c6e-45f8-b7b1-3d8b7ca966af-3", "type": "web_search_call", "status": "in_progress", "action": {"type": "search", "query": ""}}}
+
+event: response.output_item.added
+data: {"type": "response.output_item.added", "output_index": 5, "item": {"id": "ws_05e5ed9a-734f-9585-8c02-f303f1148c98_call-eab54d46-7c6e-45f8-b7b1-3d8b7ca966af-4", "type": "web_search_call", "status": "in_progress", "action": {"type": "search", "query": ""}}}
+
+event: response.output_item.added
+data: {"type": "response.output_item.added", "output_index": 6, "item": {"id": "ws_05e5ed9a-734f-9585-8c02-f303f1148c98_call-eab54d46-7c6e-45f8-b7b1-3d8b7ca966af-5", "type": "web_search_call", "status": "in_progress", "action": {"type": "search", "query": ""}}}
+
+event: response.output_item.added
+data: {"type": "response.output_item.added", "output_index": 7, "item": {"id": "ws_05e5ed9a-734f-9585-8c02-f303f1148c98_call-eab54d46-7c6e-45f8-b7b1-3d8b7ca966af-6", "type": "web_search_call", "status": "in_progress", "action": {"type": "search", "query": ""}}}
+
+event: response.output_item.added
+data: {"type": "response.output_item.added", "output_index": 8, "item": {"id": "ws_05e5ed9a-734f-9585-8c02-f303f1148c98_call-eab54d46-7c6e-45f8-b7b1-3d8b7ca966af-7", "type": "web_search_call", "status": "in_progress", "action": {"type": "search", "query": ""}}}
+
+event: response.output_item.added
+data: {"type": "response.output_item.added", "output_index": 9, "item": {"id": "ws_05e5ed9a-734f-9585-8c02-f303f1148c98_call-eab54d46-7c6e-45f8-b7b1-3d8b7ca966af-8", "type": "web_search_call", "status": "in_progress", "action": {"type": "search", "query": ""}}}
+
+event: response.output_text.delta
+data: {"type": "response.output_text.delta", "item_id": "msg_05e5ed9a-734f-9585-8c02-f303f1148c98", "output_index": 0, "content_index": 0, "delta": "## Current Rust Release\n\n**Latest stable: Rust 1.100.1** (released 27 November 2026)."}
+
+event: response.completed
+data: {"type": "response.completed", "response": {"id": "00000000", "object": "response", "model": "grok-4.5", "status": "completed", "output": [{"id": "msg_05e5ed9a-734f-9585-8c02-f303f1148c98", "type": "message", "role": "assistant", "status": "completed", "content": [{"type": "output_text", "text": "I'll look up the latest Rust release news and point you to the official documentation.Fetching official release announcements and documentation links.## Current Rust Release\n\n**Latest stable: Rust 1.100.1** (released 27 November 2026).", "annotations": [{"type": "url_citation", "start_index": 0, "end_index": 0, "title": "https://wisevoter.com/world/2026/11/25/rust-1-100-0-stabilizes-never-type", "url": "https://wisevoter.com/world/2026/11/25/rust-1-100-0-stabilizes-never-type"}, {"type": "url_citation", "start_index": 0, "end_index": 0, "title": "https://rust-game.info/news/", "url": "https://rust-game.info/news/"}, {"type": "url_citation", "start_index": 0, "end_index": 0, "title": "https://blog.rust-lang.org/2026/11/12/Rust-1.100.0/", "url": "https://blog.rust-lang.org/2026/11/12/Rust-1.100.0/"}, {"type": "url_citation", "start_index": 0, "end_index": 0, "title": "https://www.rust-lang.org/", "url": "https://www.rust-lang.org/"}, {"type": "url_citation", "start_index": 0, "end_index": 0, "title": "https://www.rust-lang.org/learn", "url": "https://www.rust-lang.org/learn"}, {"type": "url_citation", "start_index": 0, "end_index": 0, "title": "https://blog.rust-lang.org/2026/11/27/Rust-1.100.1/", "url": "https://blog.rust-lang.org/2026/11/27/Rust-1.100.1/"}, {"type": "url_citation", "start_index": 0, "end_index": 0, "title": "https://doc.rust-lang.org/releases.html", "url": "https://doc.rust-lang.org/releases.html"}]}]}, {"id": "ws_05e5ed9a-734f-9585-8c02-f303f1148c98_call-eab54d46-7c6e-45f8-b7b1-3d8b7ca966af-0", "type": "web_search_call", "status": "completed", "action": {"type": "search", "query": "Rust programming language latest release news"}}, {"id": "ws_05e5ed9a-734f-9585-8c02-f303f1148c98_call-eab54d46-7c6e-45f8-b7b1-3d8b7ca966af-1", "type": "web_search_call", "status": "completed", "action": {"type": "search", "query": "Rust official documentation site:rust-lang.org"}}, {"id": "ws_05e5ed9a-734f-9585-8c02-f303f1148c98_call-eab54d46-7c6e-45f8-b7b1-3d8b7ca966af-2", "type": "web_search_call", "status": "completed", "action": {"type": "search", "query": "current Rust stable version 2026"}}, {"id": "ws_05e5ed9a-734f-9585-8c02-f303f1148c98_call-eab54d46-7c6e-45f8-b7b1-3d8b7ca966af-3", "type": "web_search_call", "status": "completed", "action": {"type": "open_page", "url": "https://blog.rust-lang.org/2026/11/27/Rust-1.100.1/"}}, {"id": "ws_05e5ed9a-734f-9585-8c02-f303f1148c98_call-eab54d46-7c6e-45f8-b7b1-3d8b7ca966af-4", "type": "web_search_call", "status": "completed", "action": {"type": "search", "query": "Announcing Rust 1.100.0 site:blog.rust-lang.org"}}, {"id": "ws_05e5ed9a-734f-9585-8c02-f303f1148c98_call-eab54d46-7c6e-45f8-b7b1-3d8b7ca966af-5", "type": "web_search_call", "status": "completed", "action": {"type": "open_page", "url": "https://doc.rust-lang.org/releases.html"}}, {"id": "ws_05e5ed9a-734f-9585-8c02-f303f1148c98_call-eab54d46-7c6e-45f8-b7b1-3d8b7ca966af-6", "type": "web_search_call", "status": "completed", "action": {"type": "open_page", "url": "https://www.rust-lang.org/"}}, {"id": "ws_05e5ed9a-734f-9585-8c02-f303f1148c98_call-eab54d46-7c6e-45f8-b7b1-3d8b7ca966af-7", "type": "web_search_call", "status": "completed", "action": {"type": "open_page", "url": "https://blog.rust-lang.org/2026/11/12/Rust-1.100.0/"}}, {"id": "ws_05e5ed9a-734f-9585-8c02-f303f1148c98_call-eab54d46-7c6e-45f8-b7b1-3d8b7ca966af-8", "type": "web_search_call", "status": "completed", "action": {"type": "open_page", "url": "https://www.rust-lang.org/learn"}}]}}
+

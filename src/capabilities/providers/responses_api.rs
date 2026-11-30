@@ -17,7 +17,7 @@ use crate::net::{
 };
 use crate::providers::execution::ExecutionSettings;
 use crate::providers::shared::redacted_urls_message;
-use crate::redact::Secret;
+use crate::redact::{Secret, redact_url};
 use crate::types::{AttemptErrorKind, AttemptTarget, Deadline, Source};
 
 /// One streamed Responses API request.
@@ -248,22 +248,50 @@ fn part_index(event: &Value) -> Option<(u64, u64)> {
 }
 
 /// Returns the final reply of a completed response, the output text streamed after its last
-/// non-message item opened, and the sources its `url_citation` annotations name on that text.
-/// The earlier turns' text is the model narrating its searches, which no caller should relay.
+/// non-message item opened, and the sources it cites. The earlier turns' text is the model
+/// narrating its searches, which no caller should relay, so a part left with no reply text
+/// cites nothing.
+///
+/// xAI streams every turn into one part and indexes its citations against the last turn alone,
+/// so of a part that held earlier turns, only a citation whose URL the reply names belongs to
+/// the reply. A reply that keeps no such citation cites those that span no text: xAI attaches
+/// one for each page its searches returned when the reply cites none inline. Of those, only the
+/// pages the response opened are its sources, in the order it opened them; when it opened none
+/// of them, every one is.
 pub(super) fn final_reply(
     service: &str,
     completed: &Completed,
 ) -> Result<(String, Vec<Source>), AttemptFailure> {
-    reply_text(service, &completed.response, |part, text| {
-        match completed
+    let opened = opened_pages(&completed.response);
+    let mut replies = Vec::new();
+    let mut sources = Vec::new();
+    for part in text_parts(&completed.response) {
+        let after_earlier_turns = completed
             .earlier_turns
-            .get(&part)
-            .and_then(|earlier| text.strip_prefix(earlier.as_str()))
-        {
-            Some(kept) if kept.len() < text.len() => Kept::Rest(kept),
-            Some(_) | None => Kept::Whole,
+            .get(&part.index)
+            .and_then(|earlier| part.text.strip_prefix(earlier.as_str()))
+            .filter(|rest| rest.len() < part.text.len());
+        let reply = after_earlier_turns.unwrap_or(part.text).trim();
+        if reply.is_empty() {
+            continue;
         }
-    })
+        replies.push(reply);
+        let (spanning_no_text, spanning_text): (Vec<_>, Vec<_>) = part
+            .citations
+            .into_iter()
+            .partition(|citation| citation.spans_no_text);
+        let cited: Vec<_> = spanning_text
+            .into_iter()
+            .filter(|citation| after_earlier_turns.is_none() || reply.contains(citation.url))
+            .collect();
+        let cited = if cited.is_empty() {
+            opened_or_all(spanning_no_text, &opened)
+        } else {
+            cited
+        };
+        sources.extend(cited.iter().map(Citation::source));
+    }
+    Ok((answer(service, &replies)?, sources))
 }
 
 /// Returns the output text of a completed response and the sources its `url_citation`
@@ -272,87 +300,139 @@ pub(super) fn output_text(
     service: &str,
     response: &Value,
 ) -> Result<(String, Vec<Source>), AttemptFailure> {
-    reply_text(service, response, |_, _| Kept::Whole)
-}
-
-/// What a reply keeps of one output part's text.
-#[derive(Clone, Copy)]
-enum Kept<'a> {
-    Whole,
-    /// The text after the earlier turns. xAI streams every turn into one part and indexes its
-    /// annotations against the last turn alone, so only a citation whose URL the kept text
-    /// names belongs to it.
-    Rest(&'a str),
-}
-
-fn reply_text<'a>(
-    service: &str,
-    response: &'a Value,
-    keep: impl Fn((u64, u64), &'a str) -> Kept<'a>,
-) -> Result<(String, Vec<Source>), AttemptFailure> {
-    let mut text_parts = Vec::new();
+    let mut texts = Vec::new();
     let mut sources = Vec::new();
-    let items = response
+    for part in text_parts(response) {
+        texts.push(part.text.trim());
+        sources.extend(part.citations.iter().map(Citation::source));
+    }
+    Ok((answer(service, &texts)?, sources))
+}
+
+/// One `output_text` part of a completed response.
+struct TextPart<'a> {
+    /// The part's output and content index.
+    index: (u64, u64),
+    text: &'a str,
+    citations: Vec<Citation<'a>>,
+}
+
+/// A `url_citation` annotation with a web URL.
+#[derive(Clone, Copy)]
+struct Citation<'a> {
+    url: &'a str,
+    /// Empty when the annotation has none or repeats the URL.
+    title: &'a str,
+    /// Whether both indices are present and equal, so the citation marks no text.
+    spans_no_text: bool,
+}
+
+impl Citation<'_> {
+    fn source(&self) -> Source {
+        Source::new(self.title, self.url)
+    }
+}
+
+fn output_items(response: &Value) -> impl Iterator<Item = &Value> {
+    response
         .get("output")
         .and_then(Value::as_array)
         .into_iter()
-        .flatten();
-    for (output_index, item) in (0_u64..).zip(items) {
-        let parts = item
+        .flatten()
+}
+
+fn text_parts(response: &Value) -> Vec<TextPart<'_>> {
+    let mut parts = Vec::new();
+    for (output_index, item) in (0_u64..).zip(output_items(response)) {
+        let contents = item
             .get("content")
             .and_then(Value::as_array)
             .into_iter()
             .flatten();
-        for (content_index, content) in (0_u64..).zip(parts) {
+        for (content_index, content) in (0_u64..).zip(contents) {
             if content.get("type").and_then(Value::as_str) != Some("output_text") {
                 continue;
             }
-            let text = content
-                .get("text")
-                .and_then(Value::as_str)
-                .unwrap_or_default();
-            let kept = keep((output_index, content_index), text);
-            let kept_text = match kept {
-                Kept::Whole => text,
-                Kept::Rest(rest) => rest,
-            };
-            let kept_text = kept_text.trim();
-            if !kept_text.is_empty() {
-                text_parts.push(kept_text.to_owned());
-            }
-            let cited = |url: &str| match kept {
-                Kept::Whole => true,
-                Kept::Rest(rest) => rest.contains(url),
-            };
-            for annotation in content
-                .get("annotations")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-                .filter(|annotation| {
-                    annotation.get("type").and_then(Value::as_str) == Some("url_citation")
-                })
-            {
-                let Some(url) = annotation
-                    .get("url")
+            parts.push(TextPart {
+                index: (output_index, content_index),
+                text: content
+                    .get("text")
                     .and_then(Value::as_str)
-                    .filter(|url| url.starts_with("http://") || url.starts_with("https://"))
-                    .filter(|url| cited(url))
-                else {
-                    continue;
-                };
-                let title = annotation
-                    .get("title")
-                    .and_then(Value::as_str)
-                    .map(str::trim)
-                    .filter(|title| !title.is_empty())
-                    .unwrap_or_default()
-                    .to_owned();
-                sources.push(Source::new(title, url));
-            }
+                    .unwrap_or_default(),
+                citations: content
+                    .get("annotations")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(citation)
+                    .collect(),
+            });
         }
     }
-    let answer = text_parts.join("\n\n");
+    parts
+}
+
+fn citation(annotation: &Value) -> Option<Citation<'_>> {
+    if annotation.get("type").and_then(Value::as_str) != Some("url_citation") {
+        return None;
+    }
+    let url = annotation
+        .get("url")
+        .and_then(Value::as_str)
+        .filter(|url| url.starts_with("http://") || url.starts_with("https://"))?;
+    let index = |field| annotation.get(field).and_then(Value::as_u64);
+    Some(Citation {
+        url,
+        title: annotation
+            .get("title")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|title| *title != url)
+            .unwrap_or_default(),
+        spans_no_text: index("start_index").is_some_and(|start| index("end_index") == Some(start)),
+    })
+}
+
+/// The URLs of the pages a response's web searches opened, in the order of their items in the
+/// completed output, which is the order the model opened them in.
+fn opened_pages(response: &Value) -> Vec<&str> {
+    output_items(response)
+        .filter(|item| item.get("type").and_then(Value::as_str) == Some("web_search_call"))
+        .filter_map(|item| item.get("action"))
+        .filter(|action| action.get("type").and_then(Value::as_str) == Some("open_page"))
+        .filter_map(|action| action.get("url").and_then(Value::as_str))
+        .collect()
+}
+
+/// The `citations` of the pages in `opened`, in its order; all of them when it holds none. A
+/// citation and an opened page are one page when their URLs match as source deduplication
+/// compares them.
+fn opened_or_all<'a>(citations: Vec<Citation<'a>>, opened: &[&str]) -> Vec<Citation<'a>> {
+    let of_opened: Vec<_> = opened
+        .iter()
+        .map(|url| redact_url(url))
+        .filter_map(|url| {
+            citations
+                .iter()
+                .find(|citation| redact_url(citation.url) == url)
+        })
+        .copied()
+        .collect();
+    if of_opened.is_empty() {
+        citations
+    } else {
+        of_opened
+    }
+}
+
+/// Joins the non-empty `texts` into an answer; none at all fails the attempt.
+fn answer(service: &str, texts: &[&str]) -> Result<String, AttemptFailure> {
+    let answer = texts
+        .iter()
+        .filter(|text| !text.is_empty())
+        .copied()
+        .collect::<Vec<_>>()
+        .join("\n\n");
     if answer.is_empty() {
         return Err(AttemptFailure {
             kind: AttemptErrorKind::Runtime,
@@ -360,7 +440,7 @@ fn reply_text<'a>(
             message: format!("{service} response.completed contained no output_text"),
         });
     }
-    Ok((answer, sources))
+    Ok(answer)
 }
 
 fn terminal_message(service: &str, event: &Value) -> String {
