@@ -43,7 +43,7 @@ $reachability = @($doctor.providers | Where-Object { $null -ne $_.PSObject.Prope
 if ($doctorExitCode -ne 0 -or -not $doctor.ok -or $doctor.mode -ne "offline" -or $reachability.Count -ne 0) {
   throw "doctor did not report a passing offline check"
 }
-if ($doctor.config.providers.exa.keys.source -ne "file") {
+if (@($doctor.providers | Where-Object { $_.provider -eq "exa" -and $_.source -eq "file" }).Count -ne 1) {
   throw "doctor did not load the configuration file"
 }
 if (@($doctor.permission_warnings).Count -ne 0) {

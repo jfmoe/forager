@@ -27,6 +27,6 @@ jq -e '
   .ok == true
   and .mode == "offline"
   and all(.providers[]; has("reachable") | not)
-  and .config.providers.exa.keys.source == "file"
+  and any(.providers[]; .provider == "exa" and .source == "file")
   and (.permission_warnings | length) == 0
 ' <<< "$doctor"
