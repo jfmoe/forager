@@ -7,6 +7,60 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.24.0](https://github.com/jfmoe/forager/compare/v0.23.2...v0.24.0) - 2026-11-30
+
+### Added
+
+- [**breaking**] drop echoes and empty fields from secondary results
+- *(platform)* [**breaking**] slim list pages and resume them compactly
+- [**breaking**] deliver bodies by file with an outline
+- *(youtube)* [**breaking**] drop the transcript paragraph count
+- *(cli)* [**breaking**] print one JSON object for every command and outcome
+- [**breaking**] attribute failures by error code and keep only the final reply
+
+### Fixed
+
+- *(release)* read the key source from doctor's provider entries
+- *(doctor)* give every unanswered provider and directory its hint
+- *(platform)* [**breaking**] keep only a preview of a text the doc holds whole
+- *(delivery)* keep a post's heading lines out of its outline
+- *(live)* rerun an upstream rejection before confirming it
+- *(youtube)* name the Cloud project risk in the captions refusal
+- *(cli)* hint at the repair an access failure's route allows
+- *(polymarket)* point the history refusal at warnings, not stderr
+- *(delivery)* keep a video description's heading lines as text
+- *(telemetry)* record opt-in and browser refusals by their own code
+- *(cli)* say what an argument failure is about and where to look
+
+### Other
+
+- scope HN's top-down read and record t10's over-bound part
+- *(skill)* read only each claim's passage unless the answer needs the page
+- *(skill)* teach reading as one principle with its reasons
+- read doctor's failures from status, not from hints
+- prove each shared rule once and share the stdout helpers
+- align the skill and comments with where output goes
+- open a doc by its printed path and record the reading trial
+- *(skill)* read a fetched page by what the claim needs
+- align the skill procedure and ADR-0038 with what changed
+- prove the access hint where a caller reads it
+- *(adr)* record what graded verification changed in the trial
+- *(skill)* bound what an investigation and a long page cost to read
+- *(skill)* teach one output protocol and graded verification
+- give the list Live Check outputs the shape lists now print
+- build title-and-URL sources through one constructor
+- *(skill)* read a long page through its delivered file and outline
+- prove route bodies and their rendering at their own layers
+- *(delivery)* move the transcript tests beside their module
+- render discussions and transcripts in a body delivery group
+- say what else reaches stderr and retire the attempt summary name
+- prove config list's filtering in the crate
+- *(cli)* build operator reports through shared constructors
+- render error codes from ErrorKind
+- drop the code the output envelope left unused
+- name the error codes in comments and the Web Fetch ADR
+- prove the final reply's citations and drop duplicated proofs
+
 ## [0.23.2](https://github.com/jfmoe/forager/compare/v0.23.1...v0.23.2) - 2026-11-29
 
 ### Fixed
