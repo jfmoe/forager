@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.24.1](https://github.com/jfmoe/forager/compare/v0.24.0...v0.24.1) - 2026-11-30
+
+### Fixed
+
+- *(search)* cite the opened pages when xAI's reply cites nothing inline
+
 ## [0.24.0](https://github.com/jfmoe/forager/compare/v0.23.2...v0.24.0) - 2026-11-30
 
 ### Added
