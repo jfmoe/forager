@@ -72,3 +72,11 @@ shape = "xAI Responses `POST /responses` stream for main search with the `web_se
 origin = "captured"
 observed = 2026-11-29
 obtained = "a main search for the latest stable Rust release through the SuperGrok gateway with grok-4.5 and a real key, trimmed to the item openings, the text deltas merged per turn, and the completed response's output; the response ID is zeroed and each tool call keeps only its action's type, query and URL"
+
+[[sample]]
+file = "search-uncited.sse"
+shape = "the narrated main-search stream with a final reply that carries no inline citation, so the `response.completed` event's `url_citation` annotations have no position (`start_index` equal to `end_index`) and the URL as their title, one for each page the response's searches returned, while its `web_search_call` items name the pages it opened"
+variant_of = "search-narrated.sse"
+origin = "captured"
+observed = 2026-11-30
+obtained = "a main search for current Rust release news and official documentation through the SuperGrok gateway with grok-4.5 and a real key, trimmed like `search-narrated.sse` and to 7 of the 29 annotations, the 5 pages the response opened and 2 it did not; the response ID is zeroed"

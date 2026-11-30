@@ -345,34 +345,53 @@ fn a_complete_stream_of_exactly_four_mibibytes_is_accepted() {
     );
 }
 
-/// The stored narrated xAI stream with one more citation on its message, of `url`, which the
-/// final reply does not name.
-fn narrated_with_citation_of(url: &str) -> String {
+/// The stored stream at `path` with `edit` applied to its completed response.
+fn with_completed(path: &str, edit: impl FnOnce(&mut Value)) -> String {
+    let mut edit = Some(edit);
     let mut stream = String::new();
-    for block in sample("xai/search-narrated.sse")
+    for block in sample(path)
         .split("\n\n")
         .filter(|block| !block.trim().is_empty())
     {
         let (event, data) = block.split_once("\ndata: ").expect("an SSE event");
         let mut data: Value = serde_json::from_str(data).expect("event JSON");
-        if data["type"] == "response.completed" {
-            let annotations = data["response"]["output"][0]["content"][0]["annotations"]
-                .as_array_mut()
-                .expect("stored annotations");
-            let mut citation = annotations[0].clone();
-            citation["url"] = json!(url);
-            annotations.push(citation);
+        if data["type"] == "response.completed"
+            && let Some(edit) = edit.take()
+        {
+            edit(&mut data["response"]);
         }
         let _ = write!(stream, "{event}\ndata: {data}\n\n");
     }
     stream
 }
 
+/// The stored narrated xAI stream with one more citation on its message: a copy of its first
+/// citation with `edit` applied.
+fn narrated_with_citation(edit: impl FnOnce(&mut Value)) -> String {
+    with_completed("xai/search-narrated.sse", |response| {
+        let annotations = response["output"][0]["content"][0]["annotations"]
+            .as_array_mut()
+            .expect("stored annotations");
+        let mut citation = annotations[0].clone();
+        edit(&mut citation);
+        annotations.push(citation);
+    })
+}
+
+/// The final reply's source URLs of the SSE `body`.
+fn reply_urls(body: &str) -> Vec<String> {
+    let completed = streamed(body).expect("the stream completes");
+    let (_, sources) = final_reply(SERVICE, &completed).expect("the reply decodes");
+    sources.into_iter().map(|source| source.url).collect()
+}
+
 #[test]
 fn a_final_reply_cites_only_the_pages_its_own_text_names() {
     let narrated_only = "https://example.test/read-while-narrating";
-    let completed =
-        streamed(&narrated_with_citation_of(narrated_only)).expect("the stream completes");
+    let completed = streamed(&narrated_with_citation(|citation| {
+        citation["url"] = json!(narrated_only);
+    }))
+    .expect("the stream completes");
     let cites =
         |sources: &[crate::types::Source]| sources.iter().any(|source| source.url == narrated_only);
 
@@ -395,5 +414,84 @@ fn a_final_reply_cites_only_the_pages_its_own_text_names() {
             false,
             true,
         )
+    );
+}
+
+#[test]
+fn a_citation_spanning_no_text_of_a_narration_turn_stays_out_of_the_reply() {
+    let narrated = with_completed("openai/search-narrated.sse", |response| {
+        let citation = &mut response["output"][0]["content"][0]["annotations"][0];
+        citation["start_index"] = json!(0);
+        citation["end_index"] = json!(0);
+    });
+
+    assert_eq!(
+        reply_urls(&narrated),
+        reply_urls(&sample("openai/search-narrated.sse"))
+    );
+}
+
+/// The stored uncited xAI stream with every page it opened replaced by one its searches did not
+/// return, and `edit` applied to its completed response.
+fn uncited_opening_none_of_its_pool(edit: impl FnOnce(&mut Value)) -> String {
+    with_completed("xai/search-uncited.sse", |response| {
+        for item in response["output"].as_array_mut().expect("stored output") {
+            if item["action"]["type"] == "open_page" {
+                item["action"]["url"] = json!("https://example.test/opened-elsewhere");
+            }
+        }
+        edit(response);
+    })
+}
+
+const UNCITED_POOL: [&str; 7] = [
+    "https://wisevoter.com/world/2026/11/25/rust-1-100-0-stabilizes-never-type",
+    "https://rust-game.info/news/",
+    "https://blog.rust-lang.org/2026/11/12/Rust-1.100.0/",
+    "https://www.rust-lang.org/",
+    "https://www.rust-lang.org/learn",
+    "https://blog.rust-lang.org/2026/11/27/Rust-1.100.1/",
+    "https://doc.rust-lang.org/releases.html",
+];
+
+#[test]
+fn a_reply_without_citations_cites_every_page_its_searches_returned_when_it_opened_none_of_them() {
+    assert_eq!(
+        reply_urls(&uncited_opening_none_of_its_pool(|_| {})),
+        UNCITED_POOL
+    );
+}
+
+#[test]
+fn a_citation_without_indices_belongs_to_the_reply_only_when_the_reply_names_it() {
+    let with_unindexed = uncited_opening_none_of_its_pool(|response| {
+        let annotations = response["output"][0]["content"][0]["annotations"]
+            .as_array_mut()
+            .expect("stored annotations");
+        let mut citation = annotations[0].clone();
+        citation["url"] = json!("https://example.test/cited-without-indices");
+        let fields = citation.as_object_mut().expect("a citation object");
+        fields.remove("start_index");
+        fields.remove("end_index");
+        annotations.push(citation);
+    });
+
+    assert_eq!(reply_urls(&with_unindexed), UNCITED_POOL);
+}
+
+#[test]
+fn an_opened_page_matches_its_citation_as_source_deduplication_compares_urls() {
+    let opened_at_a_fragment = with_completed("xai/search-uncited.sse", |response| {
+        for item in response["output"].as_array_mut().expect("stored output") {
+            if item["action"]["type"] == "open_page" {
+                let url = item["action"]["url"].as_str().expect("an opened URL");
+                item["action"]["url"] = json!(format!("{url}#section"));
+            }
+        }
+    });
+
+    assert_eq!(
+        reply_urls(&opened_at_a_fragment),
+        reply_urls(&sample("xai/search-uncited.sse"))
     );
 }

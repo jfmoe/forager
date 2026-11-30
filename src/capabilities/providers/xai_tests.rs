@@ -380,3 +380,34 @@ fn a_narrated_search_answers_with_the_final_reply_and_the_sources_it_cites() {
         outcome.answer
     );
 }
+
+#[test]
+fn a_final_reply_without_inline_citations_cites_the_pages_the_search_opened() {
+    let (outcome, _) = search(
+        &[KEY],
+        1,
+        vec![Response::sse(200, &sample("xai/search-uncited.sse"))],
+    );
+    let outcome = outcome.expect("the search answers");
+
+    assert_eq!(
+        (
+            outcome.answer.as_str(),
+            outcome
+                .sources
+                .iter()
+                .map(|source| (source.title.as_str(), source.url.as_str()))
+                .collect::<Vec<_>>(),
+        ),
+        (
+            "## Current Rust Release\n\n**Latest stable: Rust 1.100.1** (released 27 November 2026).",
+            vec![
+                ("", "https://blog.rust-lang.org/2026/11/27/Rust-1.100.1/"),
+                ("", "https://doc.rust-lang.org/releases.html"),
+                ("", "https://www.rust-lang.org/"),
+                ("", "https://blog.rust-lang.org/2026/11/12/Rust-1.100.0/"),
+                ("", "https://www.rust-lang.org/learn"),
+            ],
+        )
+    );
+}
