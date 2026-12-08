@@ -324,24 +324,37 @@ fn an_argument_failure_says_what_is_wrong_and_names_the_help_of_the_command_it_r
 fn an_unknown_topic_is_the_argument_failure_that_lists_every_topic() {
     let (kind, payload) = parsed(&["skill", "show", "platforms/hn", "invented"]);
     let message = payload["error"]["message"].as_str().unwrap_or_default();
+    let listed = message
+        .split_once("expected one of: ")
+        .map(|(_, topics)| topics.split(", ").collect::<Vec<_>>());
 
     assert_eq!(
         (
             kind,
             payload["error"]["code"].clone(),
             message.contains("`invented`"),
-            [
+            listed,
+        ),
+        (
+            "failure",
+            json!("argument"),
+            true,
+            Some(vec![
                 "direct-retrieval",
                 "ordinary-search",
                 "diagnostics",
                 "feedback",
                 "platforms/arxiv",
+                "platforms/ssrn",
+                "platforms/scholar",
                 "platforms/xiaohongshu",
+                "platforms/x",
+                "platforms/hn",
+                "platforms/youtube",
+                "platforms/polymarket",
                 "platforms/reddit",
-            ]
-            .map(|topic| message.contains(topic)),
+            ]),
         ),
-        ("failure", json!("argument"), true, [true; 7]),
         "{payload}"
     );
 }

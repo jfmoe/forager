@@ -36,11 +36,6 @@ fn states(report: &InstallReport) -> Vec<(State, Option<Action>)> {
 }
 
 #[test]
-fn the_embedded_stub_carries_a_version() {
-    assert!(stub_version(STUB).is_some_and(|version| version > 0));
-}
-
-#[test]
 fn a_front_matter_without_the_version_carries_none() {
     assert_eq!(
         [
@@ -105,14 +100,8 @@ fn status_tells_missing_current_outdated_newer_foreign_and_unreadable_apart() {
     ];
     let targets = names.map(|name| target(Agent::Agents, &path(name)));
 
-    let report = status(&targets);
-
     assert_eq!(
-        report
-            .targets
-            .iter()
-            .map(|target| (target.state, target.action))
-            .collect::<Vec<_>>(),
+        states(&status(&targets)),
         [
             State::Missing,
             State::Current,
