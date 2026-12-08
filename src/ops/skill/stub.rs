@@ -237,18 +237,24 @@ pub(crate) fn remove(targets: &[Target]) -> InstallReport {
 
 /// Runs `act` once per directory the targets resolve to, in target order, and reports its
 /// outcome for every target that resolves there. Every target is resolved before any acts, so
-/// one target's change cannot move where another resolves to.
+/// one target's change cannot move where another resolves to. A target link that points at
+/// nothing resolves to where it leads when that is another target's own directory, so writing
+/// there once serves both; any other such link stands for a directory of its own.
 fn each_directory(
     targets: &[Target],
     mut act: impl FnMut(&Directory, State) -> Decision,
 ) -> InstallReport {
-    let resolved = targets
-        .iter()
-        .map(|target| resolve(&target.path))
-        .collect::<Vec<_>>();
     let own = targets
         .iter()
         .map(|target| own_directory(&target.path))
+        .collect::<Vec<_>>();
+    let resolved = targets
+        .iter()
+        .map(|target| {
+            dangling_destination(&target.path)
+                .filter(|destination| own.contains(destination))
+                .unwrap_or_else(|| resolve(&target.path))
+        })
         .collect::<Vec<_>>();
     let mut reports: Vec<(TargetReport, Option<String>)> = Vec::new();
     for (index, (target, directory)) in targets.iter().zip(&resolved).enumerate() {
@@ -332,6 +338,16 @@ fn resolve(path: &Path) -> PathBuf {
             _ => return path.to_owned(),
         }
     }
+}
+
+/// Where `path` leads when it is a link that points at nothing, resolved as a path that does not
+/// exist.
+fn dangling_destination(path: &Path) -> Option<PathBuf> {
+    if !is_dangling_link(path) {
+        return None;
+    }
+    let destination = fs::read_link(path).ok()?;
+    Some(resolve(&path.parent()?.join(destination)))
 }
 
 /// What `directory` holds, with the version of a stub found there.
