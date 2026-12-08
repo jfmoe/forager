@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.25.0](https://github.com/jfmoe/forager/compare/v0.24.2...v0.25.0) - 2026-12-08
+
+### Added
+
+- *(skill)* serve the guide from the binary and install a stub
+
+### Fixed
+
+- *(skill)* call the page cap's owner a platform topic
+- *(skill)* warn once about a directory two targets share
+- *(skill)* keep a target link whose other target directory is gone
+- *(skill)* tell agents that one skill show takes several topics
+- *(skill)* resolve every target before changing any
+
+### Other
+
+- call platform topics by their name and match comments to code
+- *(skill)* prove only the outer path of the stub commands
+- *(skill)* decide the notice where a target is left
+- *(adr)* state ADR-0041's trial evidence as conditions, not history
+- *(adr)* record the trial of the stub in ADR-0041
+- *(skill)* keep migration notes and new review points out
+- *(skill)* check topic names against the contract and trim proofs
+- *(skill)* move the guide's tests to a sibling file
+- *(cli)* type the binary's stdout as JSON or text
+
 ## [0.24.2](https://github.com/jfmoe/forager/compare/v0.24.1...v0.24.2) - 2026-12-08
 
 ### Fixed
