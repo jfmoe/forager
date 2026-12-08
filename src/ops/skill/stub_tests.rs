@@ -438,3 +438,35 @@ fn setup_replaces_a_target_link_to_nothing_outside_the_skill_directories_with_th
         )
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn two_targets_linked_to_one_foreign_skill_get_one_warning_and_an_entry_each() {
+    let home = tempfile::tempdir().expect("a home");
+    let checkout = home.path().join("checkout/forager");
+    holding(&checkout, "# the full skill\n");
+    let targets = ["claude", "agents"].map(|name| {
+        let linked = home.path().join(name).join("skills/forager");
+        fs::create_dir_all(linked.parent().expect("a parent")).expect("create a skills directory");
+        std::os::unix::fs::symlink(&checkout, &linked).expect("link the skill to the checkout");
+        target(Agent::Agents, &linked)
+    });
+
+    let set_up = setup(&targets, false);
+    let removed = remove(&targets);
+
+    assert_eq!(
+        (
+            states(&set_up),
+            set_up.warnings.len(),
+            states(&removed),
+            removed.warnings.len(),
+        ),
+        (
+            vec![(State::Foreign, Some(Action::Left)); 2],
+            1,
+            vec![(State::Foreign, Some(Action::Left)); 2],
+            1,
+        )
+    );
+}
