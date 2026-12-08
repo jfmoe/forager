@@ -20,10 +20,7 @@ const FAILURE_PAYLOAD_TARGET_BYTES: usize = 4096;
 fn main() -> ExitCode {
     let cli = match parse(std::env::args_os()) {
         Parsed::Run(cli) => cli,
-        Parsed::Text(text) => {
-            write_line(io::stdout().lock(), text.trim_end());
-            return ExitCode::SUCCESS;
-        }
+        Parsed::Text(text) => return ExitCode::from(Rendered::text(text).emit()),
         Parsed::Failure(report) => {
             return ExitCode::from(Rendered::failure(&report, Map::new(), Vec::new()).emit());
         }
@@ -134,19 +131,35 @@ fn finish(command: CommandKind, invocation: Invocation, exit_code: u8) -> ExitCo
     ExitCode::from(exit_code)
 }
 
-/// What a command prints: one JSON object on stdout, the attempt log on stderr when
-/// `log.level` asks for it, and the exit code.
+/// What a command prints: its stdout, the attempt log on stderr when `log.level` asks for it, and
+/// the exit code.
 #[derive(Debug)]
 struct Rendered {
-    stdout: Value,
+    stdout: Stdout,
     stderr: Option<String>,
     exit_code: u8,
 }
 
+/// What a command prints on stdout: one JSON object, or the text of help, version and the other
+/// commands whose output is text.
+#[derive(Debug)]
+enum Stdout {
+    Json(Value),
+    Text(String),
+}
+
 impl Rendered {
+    fn text(text: String) -> Self {
+        Self {
+            stdout: Stdout::Text(text),
+            stderr: None,
+            exit_code: 0,
+        }
+    }
+
     fn success(fields: Value, warnings: Vec<String>) -> Self {
         Self {
-            stdout: envelope(fields, None, warnings),
+            stdout: Stdout::Json(envelope(fields, None, warnings)),
             stderr: None,
             exit_code: 0,
         }
@@ -154,7 +167,7 @@ impl Rendered {
 
     fn failure(report: &ErrorReport, fields: Map<String, Value>, warnings: Vec<String>) -> Self {
         Self {
-            stdout: envelope(Value::Object(fields), Some(report), warnings),
+            stdout: Stdout::Json(envelope(Value::Object(fields), Some(report), warnings)),
             stderr: None,
             exit_code: report.exit_code(),
         }
@@ -180,7 +193,10 @@ impl Rendered {
     }
 
     fn emit(self) -> u8 {
-        write_line(io::stdout().lock(), &self.stdout.to_string());
+        match &self.stdout {
+            Stdout::Json(object) => write_line(io::stdout().lock(), &object.to_string()),
+            Stdout::Text(text) => write_line(io::stdout().lock(), text.trim_end()),
+        }
         if let Some(log) = self.stderr {
             write_line(io::stderr().lock(), &log);
         }
