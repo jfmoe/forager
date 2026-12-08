@@ -94,7 +94,7 @@ The CLI does the retrieval; its guide teaches an agent to choose commands, decla
 forager skill setup
 ```
 
-It writes the stub into Claude Code's personal skill directory (`~/.claude/skills`, or `$CLAUDE_CONFIG_DIR/skills` when that variable is set) and into `~/.agents/skills`, which Codex and other agents read. Running it again is safe; run it after an upgrade, because a new platform needs the stub's new description to trigger. `forager skill status` reports whether each directory holds the current stub, and `forager skill remove` removes it. A `forager` skill that setup did not install, such as the full copy an earlier `npx skills add` installed, is reported and left alone; `forager skill setup --force` replaces it.
+It writes the stub into Claude Code's personal skill directory (`~/.claude/skills`, or `$CLAUDE_CONFIG_DIR/skills` when that variable is set) and into `~/.agents/skills`, which Codex and other agents read. Running it again is safe; run it after an upgrade, because a new platform needs the stub's new description to trigger. `forager skill status` reports whether each directory holds the current stub, and `forager skill remove` removes it. A `forager` skill that setup did not install is reported and left alone; `forager skill setup --force` replaces it.
 
 For agents that read neither directory, `npx skills add jfmoe/forager` installs the same stub; it installs into the current project unless given `-g`. An agent without skill support can be told in its instructions: "Before using forager, run `forager skill show` and follow the guide it prints."
 

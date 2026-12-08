@@ -14,7 +14,7 @@ The product skill is what an end user's agent reads to use forager. Its guide, t
 | No topic: `platforms/shared.md` | What holds for every platform: refs, content depth, list fields, pages, shared recovery. `forager skill show` prints it once, before the first platform topic of its output |
 | `diagnostics` | Configuration, keys, `setup`, `browser` and `doctor` |
 | `feedback` | Telling a defect from configuration, an upstream outage or expected behaviour, and reporting a defect |
-| The stub, `skills/forager/SKILL.md` | The name, the trigger description naming every built-in platform, the instruction to run `forager skill show`, and the fallback for a binary without it. Nothing else, because it is the only part that can be older than the binary |
+| The stub, `skills/forager/SKILL.md` | The name, the trigger description naming every built-in platform, the instruction to run `forager skill show`, and the fallback for a binary without it. Nothing else, because it is the only part that can be older than the binary. A change to its text raises its version in the same commit, because `forager skill status` and `setup` compare versions, not bytes |
 
 Within a topic, the rules that decide the outcome come first, inside the first forty lines, because agents often read the start of an output and stop; each step ends with its completion criterion. A fact that only some tasks need moves out of the entry into the topic those tasks print.
 

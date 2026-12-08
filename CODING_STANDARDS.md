@@ -48,11 +48,6 @@ says where each fact goes and when a change needs a fresh-agent trial.
   pointer's condition alone: "run `forager skill show X`" with no condition is followed by every
   task or by none, and trials found agents loading thousands of characters a task did not need
   from conditions that were too broad.
-- **The stub names nothing the binary may lack.** The skill stub is the only part that can be
-  older than the binary, so beyond its trigger description it names only `forager skill show` and
-  the fallback for a binary without it; every other command belongs to the guide. A change to the
-  stub's text raises its version in the same commit, because `forager skill status` and `setup`
-  compare versions, not bytes.
 
 ## Rules with another owner that reviews keep catching
 

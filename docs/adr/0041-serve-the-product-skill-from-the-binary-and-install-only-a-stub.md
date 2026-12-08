@@ -25,15 +25,19 @@ other agent.
   hand after each release. A guide printed by the binary always describes that binary.
 - Installing the skill needed Node, which nothing else in forager needs, and an agent with the
   binary but without the skill had only `--help`, which gives syntax but none of the judgement.
-  The top-level help now points at the guide, so that agent reaches it too.
+  The top-level help points at the guide, so that agent reaches it too.
 - The load of each task stays within its target. Counted from the stub's body, the entry and the
   topics printed, a known-URL fetch loads 7,342 characters and an ordinary search 8,386, against
   9,000; the heaviest single-platform task, Xiaohongshu, loads 11,639 against 12,000, where it
-  loaded 12,000 before. The entry lost its front matter, its version fallback and every pointer
-  to the shared platform text, which the stub and the bundling now carry.
+  loaded 12,000 with the skill installed whole. The entry carries no front matter, no fallback for
+  a missing command and no pointer to the shared platform text: the stub and the bundling of the
+  shared text carry them.
 - Reading a topic is a command rather than a file read. Bundling the shared platform text and
   naming several topics in one command keep the number of steps close to what file reads took,
   and the stub's pre-approval keeps an agent that honours it from asking for approval per topic.
+  In Claude Code 2.1.332 the topics then ran without a prompt, while a copy of the stub without
+  the field had its first `forager skill show` refused; Claude Code asks once instead, to run a
+  skill that pre-approves a tool.
 - The trade-off: the trigger description stays outside the binary, because an agent decides
   whether to use forager before it runs anything. It names every built-in platform, so a release
   that adds a platform changes the stub, and a user who has not run `forager skill setup` again
