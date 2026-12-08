@@ -1,7 +1,8 @@
 # forager
 
 Run the local `forager` CLI for every retrieval below. `forager <command> --help` gives every
-option.
+option. `forager skill show` takes several topics: name every topic a step needs in one command,
+so the text all platforms share prints once.
 
 ## Choose the branch
 
