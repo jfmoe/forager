@@ -1,8 +1,7 @@
 # Xiaohongshu 小红书
 
 Xiaohongshu (RED) holds Chinese consumer reviews and lifestyle, travel and shopping experience,
-written as personal notes. Read [`shared.md`](shared.md) for what every platform shares, and
-Failures below after a non-zero exit.
+written as personal notes. Read Failures below after a non-zero exit.
 
 - **Opt-in**: its only route, `xiaohongshu_browser`, is off until the user enables it, as the
   entry's opt-in rule says. It runs in a headless browser that forager drives, logged into the

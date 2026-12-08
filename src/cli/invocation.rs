@@ -17,7 +17,7 @@ impl CommandOutput {
     #[must_use]
     pub fn invocation(&self) -> Invocation {
         match self {
-            Self::Report { .. } => Invocation::default(),
+            Self::Report { .. } | Self::Text(_) => Invocation::default(),
             Self::SearchPreflight { error, .. } => error.invocation(),
             Self::Search { result, .. } => match result {
                 Ok(outcome) => Invocation::succeeded(

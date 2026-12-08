@@ -419,9 +419,8 @@ fn every_relative_link_in_the_scanned_documents_resolves() {
 }
 
 #[test]
-fn repository_exposes_only_the_named_installable_skill() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let skill_dirs = fs::read_dir(root.join("skills"))
+fn repository_exposes_only_the_named_installable_skill_and_it_holds_only_the_stub() {
+    let skill_dirs = fs::read_dir(root().join("skills"))
         .expect("read skills directory")
         .map(|entry| {
             entry
@@ -431,10 +430,12 @@ fn repository_exposes_only_the_named_installable_skill() {
                 .into_owned()
         })
         .collect::<HashSet<_>>();
-    assert_eq!(skill_dirs, HashSet::from(["forager".to_owned()]));
+    let skill_files = all_files(&root().join("skills/forager"))
+        .iter()
+        .map(|path| relative(path))
+        .collect::<Vec<_>>();
 
-    let source =
-        fs::read_to_string(root.join("skills/forager/SKILL.md")).expect("read installable skill");
+    let source = read(&root().join("skills/forager/SKILL.md"));
     let frontmatter = source
         .strip_prefix("---\n")
         .and_then(|source| source.split_once("\n---\n").map(|(yaml, _)| yaml))
@@ -442,40 +443,60 @@ fn repository_exposes_only_the_named_installable_skill() {
     let metadata: serde_yaml_ng::Value =
         serde_yaml_ng::from_str(frontmatter).expect("parse skill YAML frontmatter");
 
-    assert_eq!(metadata["name"].as_str(), Some("forager"));
-}
-
-#[test]
-fn the_product_skill_stays_within_its_size_budgets() {
-    let found = skill::budget_violations(&skill_files());
-
-    assert!(
-        found.is_empty(),
-        "an agent reads the entry and one or two files per task, often only their first lines, so \
-         each file and the whole skill keep a budget; remove or split before you add, and change a \
-         budget only in a commit that says what the room is for: {found:#?}"
+    assert_eq!(
+        (
+            skill_dirs,
+            skill_files,
+            metadata["name"].as_str(),
+            metadata["metadata"]["forager-stub-version"]
+                .as_str()
+                .is_some_and(|version| version.parse::<u32>().is_ok()),
+            metadata["allowed-tools"].as_str(),
+        ),
+        (
+            HashSet::from(["forager".to_owned()]),
+            vec!["skills/forager/SKILL.md".to_owned()],
+            Some("forager"),
+            true,
+            Some("Bash(forager skill show:*)"),
+        ),
+        "the repository installs one skill, the stub forager setup also writes: a name, a \
+         description, the pre-approval of `forager skill show`, and a version under `metadata` \
+         that marks it; the guide lives in src/ops/skill/guide"
     );
 }
 
 #[test]
-fn a_skill_file_or_the_whole_skill_over_its_budget_is_reported() {
+fn the_product_skill_stays_within_its_size_budgets() {
+    let found = skill::budget_violations(&guide_files());
+
+    assert!(
+        found.is_empty(),
+        "an agent reads the entry and one or two topics per task, often only their first lines, so \
+         each source file and the whole guide keep a budget; remove or split before you add, and \
+         change a budget only in a commit that says what the room is for: {found:#?}"
+    );
+}
+
+#[test]
+fn a_guide_file_or_the_whole_guide_over_its_budget_is_reported() {
     let file = |path: &str, characters: usize| skill::File {
         path: path.to_owned(),
         text: "é".repeat(characters),
     };
     let within = [
-        file("SKILL.md", 6_000),
-        file("references/ordinary-search.md", 4_000),
-        file("references/platforms/invented.md", 6_000),
+        file("entry.md", 6_000),
+        file("ordinary-search.md", 4_000),
+        file("platforms/invented.md", 6_000),
     ];
     let over = [
-        file("SKILL.md", 6_001),
-        file("references/platforms/shared.md", 4_001),
-        file("references/platforms/invented.md", 6_001),
-        file("references/invented.md", 4_001),
+        file("entry.md", 6_001),
+        file("platforms/shared.md", 4_001),
+        file("platforms/invented.md", 6_001),
+        file("invented.md", 4_001),
     ];
     let whole = (0..12)
-        .map(|index| file(&format!("references/platforms/p{index}.md"), 6_000))
+        .map(|index| file(&format!("platforms/p{index}.md"), 6_000))
         .collect::<Vec<_>>();
 
     assert_eq!(
@@ -487,68 +508,26 @@ fn a_skill_file_or_the_whole_skill_over_its_budget_is_reported() {
         (
             Vec::<String>::new(),
             vec![
-                "SKILL.md: 6001 characters, budget 6000".to_owned(),
-                "references/platforms/shared.md: 4001 characters, budget 4000".to_owned(),
-                "references/platforms/invented.md: 6001 characters, budget 6000".to_owned(),
-                "references/invented.md: 4001 characters, budget 4000".to_owned(),
+                "entry.md: 6001 characters, budget 6000".to_owned(),
+                "platforms/shared.md: 4001 characters, budget 4000".to_owned(),
+                "platforms/invented.md: 6001 characters, budget 6000".to_owned(),
+                "invented.md: 4001 characters, budget 4000".to_owned(),
             ],
-            vec!["the whole skill: 72000 characters, budget 70000".to_owned()],
+            vec!["the whole guide: 72000 characters, budget 70000".to_owned()],
         )
     );
 }
 
-#[test]
-fn every_skill_link_resolves_and_every_skill_file_is_reachable_from_the_entry() {
-    let found = skill::link_violations(&skill_files());
-
-    assert!(
-        found.is_empty(),
-        "the skill ships alone, so a link must land on one of its own files, and an agent finds a \
-         file only through links from SKILL.md; fix the link or link the file from where an agent \
-         needs it: {found:#?}"
-    );
-}
-
-#[test]
-fn a_broken_skill_link_and_an_unreachable_skill_file_are_reported() {
-    let file = |path: &str, text: &str| skill::File {
-        path: path.to_owned(),
-        text: text.to_owned(),
-    };
-    let files = [
-        file(
-            "SKILL.md",
-            "Read [a](references/a.md#part), [gone](references/gone.md) and \
-             [web](https://example.com/x.md).\n",
-        ),
-        file(
-            "references/a.md",
-            "See [b](platforms/b.md), [out](../../README.md) and `[c](c.md)`.\n",
-        ),
-        file("references/platforms/b.md", "Back to [a](../a.md).\n"),
-        file("references/orphan.md", "Links to [a](a.md).\n"),
-    ];
-
-    assert_eq!(
-        skill::link_violations(&files),
-        [
-            "SKILL.md -> references/gone.md: no such file in the skill",
-            "references/a.md -> ../../README.md: no such file in the skill",
-            "references/orphan.md: no link from SKILL.md reaches it",
-        ]
-    );
-}
-
-/// Every file of the installable skill.
-fn skill_files() -> Vec<skill::File> {
-    let skill_root = root().join("skills/forager");
-    all_files(&skill_root)
+/// Every source file of the guide.
+fn guide_files() -> Vec<skill::File> {
+    let guide = "src/ops/skill/guide/";
+    all_files(&root().join(guide))
         .into_iter()
         .filter(|path| !file_name(path).starts_with('.'))
         .map(|path| skill::File {
             path: relative(&path)
-                .strip_prefix("skills/forager/")
-                .expect("a path under the skill")
+                .strip_prefix(guide)
+                .expect("a path under the guide")
                 .to_owned(),
             text: read(&path),
         })

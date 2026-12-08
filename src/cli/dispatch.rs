@@ -39,6 +39,8 @@ pub enum CommandOutput {
         /// Why the command failed, or `None` when it succeeded.
         failure: Option<ErrorReport>,
     },
+    /// The text of a command whose output is text, printed as it is.
+    Text(String),
     /// A Default Search Invocation that failed after journal configuration was available.
     SearchPreflight {
         /// Stable preflight error.
@@ -578,6 +580,7 @@ pub fn run(cli: Cli) -> Result<CommandOutput, AppError> {
         }
         Command::Platform { command } => super::platform::run(command),
         Command::Browser { command } => super::browser::run(command),
+        Command::Skill { command } => super::skill::run(command),
         Command::Config {
             command: ConfigCommand::Path,
         } => CommandOutput::report(serde_json::json!({
@@ -1034,6 +1037,9 @@ pub enum AppError {
     /// A browser route cannot run: the browser is missing or its profile never logged in.
     #[error("{0}")]
     BrowserNotReady(String),
+    /// The agent skill directories cannot be found.
+    #[error("{0}")]
+    SkillDirectories(String),
     /// Standard input could not be read.
     #[error("cannot read standard input: {0}")]
     Stdin(io::Error),
@@ -1048,9 +1054,10 @@ impl AppError {
     pub fn code(&self) -> ErrorKind {
         match self {
             Self::Argument(_) | Self::Edit(EditError::Argument(_)) => ErrorKind::Argument,
-            Self::Config(_) | Self::Edit(EditError::Config(_)) | Self::Stdin(_) => {
-                ErrorKind::Config
-            }
+            Self::Config(_)
+            | Self::Edit(EditError::Config(_))
+            | Self::SkillDirectories(_)
+            | Self::Stdin(_) => ErrorKind::Config,
             Self::OptIn { .. } => ErrorKind::OptInDisabled,
             Self::BrowserNotReady(_) => ErrorKind::BrowserNotReady,
             Self::Runtime(_) => ErrorKind::Runtime,
@@ -1079,6 +1086,7 @@ impl AppError {
             Self::Argument(_)
             | Self::Edit(EditError::Argument(_))
             | Self::BrowserNotReady(_)
+            | Self::SkillDirectories(_)
             | Self::Stdin(_)
             | Self::Runtime(_) => report,
         }

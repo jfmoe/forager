@@ -118,6 +118,52 @@ mod windows {
         assert!(acl_is_owner_only(&directory) && acl_is_owner_only(&record));
     }
 
+    #[test]
+    fn skill_setup_status_and_remove_reach_the_skill_directories_under_the_windows_profile() {
+        let profile = tempfile::tempdir().expect("create a profile directory");
+        let run = |arguments: &[&str]| {
+            let mut command = super::isolation::command_with_empty_environment(
+                env!("CARGO_BIN_EXE_forager"),
+                super::process::CLOSED_PROXY,
+            );
+            command.env("USERPROFILE", profile.path()).args(arguments);
+            super::process::run_command(&mut command, None)
+        };
+        let stubs = [".claude", ".agents"]
+            .map(|agent| profile.path().join(agent).join("skills\\forager\\SKILL.md"));
+
+        let setup = run(&["skill", "setup"]);
+        let installed = stubs.each_ref().map(|stub| stub.is_file());
+        let status = run(&["skill", "status"]);
+        let remove = run(&["skill", "remove"]);
+        let states = serde_json::from_slice::<serde_json::Value>(&status.stdout)
+            .ok()
+            .and_then(|report| {
+                report["targets"].as_array().map(|targets| {
+                    targets
+                        .iter()
+                        .map(|target| target["state"].as_str().unwrap_or_default().to_owned())
+                        .collect::<Vec<_>>()
+                })
+            });
+
+        assert_eq!(
+            (
+                [&setup, &status, &remove].map(|output| output.status.code()),
+                installed,
+                states,
+                stubs.each_ref().map(|stub| stub.exists()),
+            ),
+            (
+                [Some(0); 3],
+                [true; 2],
+                Some(vec!["current".to_owned(); 2]),
+                [false; 2],
+            ),
+            "setup: {setup:?}"
+        );
+    }
+
     // `doctor` reads the configuration through this check.
     #[test]
     fn configuration_access_granted_beyond_the_windows_owner_is_rejected() {

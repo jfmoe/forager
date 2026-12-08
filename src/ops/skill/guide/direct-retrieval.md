@@ -6,7 +6,7 @@ Single-quote every URL so the shell passes `?` and `&` through unchanged.
   length; read it as the entry says. `final_url` appears when the page moved. Pass `--out-dir
   DIR` when the user wants to keep the file.
 - **A site's structure**: `forager map 'URL' --instructions "GOAL"`.
-- **A URL of a platform in the entry's table**: read that platform's file and use its fetch.
+- **A URL of a platform in the entry's table**: print that platform's topic and use its fetch.
 - **A JSON API endpoint** such as `api.github.com`: `fetch` extracts readable page text, so call
   the API with `gh api` or `curl`.
 - **A page that needs the user's login**: forager cannot read it; use an authenticated client

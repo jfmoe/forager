@@ -1,8 +1,7 @@
 # Hacker News
 
 Hacker News is where practitioners discuss software, startups and technical ideas; its comments are
-first-hand opinions and experience. It needs no key. Read [`shared.md`](shared.md) for what every
-platform shares, and Failures below after a non-zero exit.
+first-hand opinions and experience. It needs no key. Read Failures below after a non-zero exit.
 
 - **What HN says about a topic**: `forager platform hn search 'QUERY'`. `"double quotes"` match a
   phrase and `-word` excludes a word. `--type`, `--author`, `--from`/`--to`, `--min-points` and
@@ -56,5 +55,5 @@ author and ref.
 - Exit 4 `rate_limited`: the search service allows 10,000 requests an hour from one address; wait
   rather than retry.
 - Exit 3 at `full_text`: no Web Fetch provider is configured; see
-  [`diagnostics.md`](../diagnostics.md).
+  `forager skill show diagnostics`.
 - Exit 5 `empty_content`: the post has neither a title nor text.

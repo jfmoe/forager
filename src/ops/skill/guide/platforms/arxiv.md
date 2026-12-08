@@ -1,8 +1,7 @@
 # arXiv
 
 arXiv holds preprints in physics, mathematics, computer science, quantitative finance and nearby
-fields, with full text. It needs no key. Read [`shared.md`](shared.md) for what every platform
-shares, and Failures below after a non-zero exit.
+fields, with full text. It needs no key. Read Failures below after a non-zero exit.
 
 - **Papers on a topic**: `forager platform arxiv search 'QUERY'`. arXiv matches literal words,
   not meaning, and every term must match: use a few distinctive keywords and quote multi-word
@@ -41,7 +40,7 @@ The step is done when each paper the task needs is read at the depth the answer 
 - Exit 2: forager refused the input before sending it; the message names the problem, such as a
   short link, a reversed date range, or a search without a query or filter. Fix it and rerun.
 - Exit 3 at `full_text`: no Web Fetch provider is configured. Fetch with `--depth abstract`, or go
-  to [`diagnostics.md`](../diagnostics.md).
+  to `forager skill show diagnostics`.
 - Exit 4 `upstream_rejected`: arXiv has no such paper, or rejected the query; its message is
   passed on. Check the ref rather than retrying.
 - Exit 4 `rate_limited`: arXiv refused the pace. Wait before the next request; do not retry in a

@@ -2,7 +2,7 @@
 
 A search and retrieval CLI for AI agents. forager organises search, web page reading, site mapping, documentation lookup and platform retrieval by capability, and handles provider selection, credential rotation and same-capability fallback in one place.
 
-Every command prints one JSON object on stdout, for agents, scripts and CI; bodies an agent reads selectively, such as pages and discussions, are written to local files that the result describes.
+Every command but `skill show`, which prints the guide for agents, prints one JSON object on stdout, for agents, scripts and CI; bodies an agent reads selectively, such as pages and discussions, are written to local files that the result describes.
 
 ## Installation
 
@@ -78,7 +78,7 @@ forager fetch https://doc.rust-lang.org/cargo/
 
 `fetch` reads URLs and PDFs through the configured Web Fetch chain and writes the page body, provider-independent Markdown, to a local file; the result reports the file with its length, a lead and an outline of its sections, and keeps provider attempts out of it.
 
-Every command prints one JSON object on stdout, so `jq` reads any of them. A success carries `"ok": true` and the command's fields; a failure carries `"ok": false` and an `error` with its `code`, `exit_code`, `message`, a `hint` when forager knows the next step, and the `causes` reported by each provider that failed. Only `--help` and `--version` print text.
+Every command but `skill show` prints one JSON object on stdout, so `jq` reads any of them. A success carries `"ok": true` and the command's fields; a failure carries `"ok": false` and an `error` with its `code`, `exit_code`, `message`, a `hint` when forager knows the next step, and the `causes` reported by each provider that failed. Only `--help`, `--version` and `skill show` print text.
 
 See every command:
 
@@ -88,13 +88,15 @@ forager --help
 
 ## Installing the Agent Skill
 
-The CLI does the retrieval; the repository's `forager` skill teaches an agent to choose commands, declare capabilities and run a multi-source investigation from `search`, `fetch` and the platform commands. After installing the binary and configuring it, install the skill for the current project:
+The CLI does the retrieval; its guide teaches an agent to choose commands, declare capabilities and run a multi-source investigation from `search`, `fetch` and the platform commands. The guide is built into the binary and printed by `forager skill show`, so it always describes the forager you run. An agent finds it through a small skill, the stub, which says when forager applies and tells the agent to run that command. After installing the binary, install the stub:
 
 ```sh
-npx skills add jfmoe/forager
+forager skill setup
 ```
 
-When the skill names a command or option the installed forager lacks, upgrade forager.
+It writes the stub into Claude Code's personal skill directory (`~/.claude/skills`, or `$CLAUDE_CONFIG_DIR/skills` when that variable is set) and into `~/.agents/skills`, which Codex and other agents read. Running it again is safe; run it after an upgrade, because a new platform needs the stub's new description to trigger. `forager skill status` reports whether each directory holds the current stub, and `forager skill remove` removes it. A `forager` skill that setup did not install, such as the full copy an earlier `npx skills add` installed, is reported and left alone; `forager skill setup --force` replaces it.
+
+For agents that read neither directory, `npx skills add jfmoe/forager` installs the same stub; it installs into the current project unless given `-g`. An agent without skill support can be told in its instructions: "Before using forager, run `forager skill show` and follow the guide it prints."
 
 ## Design boundaries
 

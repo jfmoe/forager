@@ -17,7 +17,9 @@ use crate::types::{Capability, CapabilitySet, FallbackPolicy, Platform};
     after_help = "Take the cheapest command that finishes the task: `fetch` for a known URL or PDF, \
                   `search` for one live search with the supplemental capabilities it declares \
                   (`forager search --help`), and `platform` beside either when a built-in \
-                  platform answers the task (`forager platform --help`)."
+                  platform answers the task (`forager platform --help`).\n\n\
+                  `forager skill show` prints the guide to using forager well: which command fits \
+                  a task, how to read its result and how to recover."
 )]
 pub struct Cli {
     #[command(subcommand)]
@@ -47,6 +49,7 @@ impl Cli {
             Command::Config { .. } => CommandKind::Config,
             Command::Setup { .. } => CommandKind::Setup,
             Command::Doctor { .. } => CommandKind::Doctor,
+            Command::Skill { .. } => CommandKind::Skill,
         }
     }
 }
@@ -64,6 +67,8 @@ pub enum CommandKind {
     Setup,
     /// `browser`.
     Browser,
+    /// `skill`.
+    Skill,
 }
 
 #[derive(Debug, Subcommand)]
@@ -202,6 +207,11 @@ pub(super) enum Command {
         supplemental_web_search: Option<ProviderId>,
         #[arg(long, hide = true, requires = "supplemental_web_search")]
         query: Option<String>,
+    },
+    /// Print the guide to using forager, or install the skill that points agents at it.
+    Skill {
+        #[command(subcommand)]
+        command: super::skill::SkillCommand,
     },
 }
 

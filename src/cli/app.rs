@@ -6,6 +6,7 @@ mod dispatch;
 mod doctor;
 mod invocation;
 mod platform;
+mod skill;
 
 pub use crate::telemetry::Invocation;
 pub use args::{Cli, CommandKind};

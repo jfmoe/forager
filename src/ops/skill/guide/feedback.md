@@ -5,15 +5,15 @@ File an issue only for a forager defect, and only after the user has seen the dr
 ## 1. Classify
 
 - **Configuration**: exit 3, a missing or rejected key, a spent quota. Repair it with
-  [`diagnostics.md`](diagnostics.md); nothing to file.
+  `forager skill show diagnostics`; nothing to file.
 - **Upstream outage or block**: `network`, `timeout`, `rate_limited`, a server error, a
   verification page, or a site restricting the account or network address, while forager behaves
-  as its files describe. Tell the user what failed and that it lies outside forager; nothing to
+  as its topics describe. Tell the user what failed and that it lies outside forager; nothing to
   file.
-- **Expected behaviour**: first check whether the platform's file or the branch file lists what
+- **Expected behaviour**: first check whether the platform's topic or the branch topic lists what
   you saw as expected, such as rank gaps, lagging counts, an absent field, an empty result or a
   cut-off list. If it does, explain it to the user; nothing to file.
-- **forager defect**: forager contradicts its skill files or `--help` (a missing or mistyped
+- **forager defect**: forager contradicts its guide or `--help` (a missing or mistyped
   field, a wrong exit code, a ref it returned and then refuses), crashes (exit 101), or fails the
   same way again when the upstream answers normally elsewhere, such as in a browser.
 
@@ -44,7 +44,7 @@ with what is new.
 ## 4. Draft, show, file
 
 Draft a title that names the command and the symptom, and a body with: what you ran, what you
-expected and why (cite the skill file or `--help`), what happened, and the evidence above. Show
+expected and why (cite the guide topic or `--help`), what happened, and the evidence above. Show
 the user the whole draft and say it will be public. File only when the user agrees:
 `gh issue create --repo jfmoe/forager --title 'TITLE' --body-file FILE`, or `gh issue comment` on
 the matching issue. Without `gh`, give the user the text and

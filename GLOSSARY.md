@@ -358,6 +358,21 @@ SSRN search asks for. Every Platform Route applies them in full, and a condition
 name but a different meaning never stands in for another.
 _Avoid_: raw provider parameters, best-effort filters
 
+**Product Skill**:
+What an end user's agent reads to finish a task with forager, however it is delivered: the guide,
+an entry and topics organised by task, which the binary prints with `forager skill show`. It holds
+judgement across commands, the result fields that decide the next step, costs and recovery; option
+syntax belongs to `--help`, and the next step for one failure to that failure's hint.
+_Avoid_: skill files, references, CLI docs
+
+**Skill Stub**:
+The one file installed into an agent's skill directory, by `forager skill setup` or by
+`npx skills add`, with the same bytes either way. It says when forager applies and tells the agent
+to run `forager skill show`, with a fallback for a binary that lacks the command, and carries a
+version that marks it as forager's. It is the only part of the Product Skill that can be older than
+the binary.
+_Avoid_: installed skill, skill copy
+
 **Spec**:
 The description of one change, kept in a GitHub issue and closed when the change ships. An issue
 is never the source of a current fact: on delivery, what an end user's agent needs goes into the

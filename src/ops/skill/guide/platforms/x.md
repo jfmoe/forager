@@ -2,8 +2,7 @@
 
 X (Twitter) is where accounts post news, announcements and reactions as they happen. forager reads
 it through a model that searches X with the xAI key of main search, so no other setup is needed.
-Read [`shared.md`](shared.md) for what every platform shares, and Failures below after a non-zero
-exit.
+Read Failures below after a non-zero exit.
 
 - **Every X text is relayed**: the model reports what it read, and xAI never returns the posts
   themselves, so `text`, `author_handle` and an `ask` answer may be reworded, translated or cut.
@@ -53,7 +52,7 @@ checked or marked as relayed.
 
 ## Failures
 
-- Exit 3 naming `providers.xai.keys`: no xAI key; see [`diagnostics.md`](../diagnostics.md).
+- Exit 3 naming `providers.xai.keys`: no xAI key; see `forager skill show diagnostics`.
 - Exit 3 naming `platforms.x.order`: the user turned X off. Leave it off; use `forager search`.
 - Exit 4 `runtime` saying no post could be verified, or the posts are not the requested JSON:
   retry once; when it fails again, use `ask` or `forager search` and say so.
