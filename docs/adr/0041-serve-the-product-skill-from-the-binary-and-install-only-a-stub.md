@@ -22,7 +22,7 @@ other agent.
   `main` comes from a different place than a released binary, so it can name a command the
   binary lacks or miss one it has, and it needs a workaround wherever it is read or installed:
   a version report and an upgrade request in the entry, and a reinstall by hand after each
-  release. The stub names no command but `forager skill show`, so only its description can lag.
+  release. The stub holds nothing a release changes but its description, so only that can lag.
 - `forager skill setup` installs the stub without Node, which nothing else in forager needs.
   An agent with the binary but no skill installed still reaches the judgement `--help` lacks,
   because the top-level help points at the guide.
@@ -32,12 +32,6 @@ other agent.
   with the skill installed whole. The entry carries no front matter, no fallback for a missing
   command and no pointer to the shared platform text: the stub and the bundling of the shared
   text carry them.
-- Reading a topic is a command rather than a file read. Bundling the shared platform text and
-  naming several topics in one command keep the number of steps close to what file reads took,
-  and the stub's pre-approval keeps an agent that honours it from asking for approval per topic.
-  In Claude Code 2.1.332 the topics then ran without a prompt, while a copy of the stub without
-  the field had its first `forager skill show` refused; Claude Code asks once instead, to run a
-  skill that pre-approves a tool.
 - Agents route as well through the stub as through the whole skill. In the fresh-agent trial of
   2026-12-08, the ten standard tasks ran once with the whole skill of 0.24.2 and again with the
   stub and this binary, in the same harness. Every answer was right both times. With the stub,
@@ -59,18 +53,22 @@ other agent.
   | PostgreSQL isolation levels | 7,643 / 7,476 | 6 / 6 | 15,653 / 15,658 |
 
   The stub adds a step before the entry, so four of the six single-topic tasks took one turn
-  more; the context they added changed by -2,986 to +1,615 tokens, while repeated runs of one
-  task with the stub differed by up to 1,876. The two investigations vary most between runs: a
-  first run with the stub took 20 and 19 turns and added 50,461 and 46,543 tokens, so the pages
-  an agent chose to read, not the guide, set their cost. The YouTube task printed the
-  platform's topic, which a missing key does not call for, as the whole skill's run read its
-  file; the shared platform text that comes with the topic makes that miss dearer.
-- The entry tells an agent to name every topic a step needs in one command. In a first run of
-  the stub without that line, agents printed one topic per command: the SQLite task printed the
-  shared platform text twice and loaded 19,658 characters, and the rank-gap report printed the
-  feedback topic in one run of four, where the whole skill's run read the feedback file beside
-  the platform's. With the line, every task that needed several topics named them in one
-  command, and all four rank-gap runs printed the feedback topic.
+  more, while the context they added changed by -2,986 to +1,615 tokens, 556 fewer on average.
+  The two investigations cost what the pages an agent chooses to read cost: two runs of each
+  with the stub added 50,461 and 68,841 tokens for the SQLite task and 46,543 and 63,621 for the
+  Xiaohongshu task, on either side of the whole skill's 60,187 and 50,651. The per-topic command
+  thus costs a turn, not context.
+- Reading a topic is a command rather than a file read, so the entry tells an agent to name
+  every topic a step needs in one command, which also prints the shared platform text once.
+  With an entry lacking that instruction, the trial's agents printed one topic per command: the
+  SQLite task printed the shared text twice and loaded 19,658 characters, and the rank-gap
+  report printed the feedback topic in one run of four, where the whole skill's run read the
+  feedback file beside the platform's in one step. With it, every task that needed several
+  topics named them in one command, and all four rank-gap runs printed the feedback topic. The
+  stub's pre-approval keeps an agent that honours it from asking for approval per topic. In
+  Claude Code 2.1.332 the topics then ran without a prompt, while a copy of the stub without
+  the field had its first `forager skill show` refused; Claude Code asks once instead, to run a
+  skill that pre-approves a tool.
 - The trade-off: the trigger description stays outside the binary, because an agent decides
   whether to use forager before it runs anything. It names every built-in platform, so a release
   that adds a platform changes the stub, and a user who has not run `forager skill setup` again
