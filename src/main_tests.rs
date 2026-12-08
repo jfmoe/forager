@@ -7,7 +7,7 @@ use forager::types::{
 use serde_json::{Value, json};
 
 use super::{
-    FAILURE_PAYLOAD_TARGET_BYTES, Parsed, Rendered, fit_failure_candidates, parse, render,
+    FAILURE_PAYLOAD_TARGET_BYTES, Parsed, Rendered, Stdout, fit_failure_candidates, parse, render,
 };
 
 fn presentation(verbose: bool) -> Presentation {
@@ -77,7 +77,7 @@ fn a_success_is_ok_with_the_command_fields_and_exits_zero() {
     let rendered = fetch(Ok(fetched(None)), false);
 
     assert_eq!(
-        (rendered.exit_code, rendered.stdout),
+        (rendered.exit_code, rendered.json().clone()),
         (
             0,
             json!({
@@ -100,7 +100,7 @@ fn a_failure_is_one_error_object_with_its_code_exit_code_hint_and_causes() {
     let rendered = fetch(Err(fetch_failure(AttemptErrorKind::Timeout)), false);
 
     assert_eq!(
-        (rendered.exit_code, rendered.stdout),
+        (rendered.exit_code, rendered.json().clone()),
         (
             4,
             json!({
@@ -130,7 +130,7 @@ fn every_attempt_is_listed_on_a_success_or_a_failure_only_when_verbose() {
             fetch(Err(fetch_failure(AttemptErrorKind::Network)), verbose),
         ]
         .map(|rendered| {
-            rendered.stdout["provider_attempts"]
+            rendered.json()["provider_attempts"]
                 .as_array()
                 .map(Vec::len)
         })
@@ -149,7 +149,7 @@ fn a_failure_exits_with_the_exit_code_its_error_reports() {
 
     assert_eq!(
         (
-            rendered.stdout["error"]["exit_code"].clone(),
+            rendered.json()["error"]["exit_code"].clone(),
             rendered.exit_code
         ),
         (json!(3), 3)
@@ -161,8 +161,8 @@ fn a_provider_failure_takes_its_code_and_exit_code_from_its_kind() {
     let codes = [AttemptErrorKind::NotFound, AttemptErrorKind::ThinContent].map(|kind| {
         let rendered = fetch(Err(fetch_failure(kind)), false);
         (
-            rendered.stdout["error"]["code"].clone(),
-            rendered.stdout["error"]["causes"][0]["code"].clone(),
+            rendered.json()["error"]["code"].clone(),
+            rendered.json()["error"]["causes"][0]["code"].clone(),
             rendered.exit_code,
         )
     });
@@ -185,7 +185,7 @@ fn an_auth_failure_hints_at_the_repair_its_route_kind_allows() {
             attempts: vec![attempt(provider, AttemptErrorKind::Auth)],
             diagnostic: None,
         };
-        fetch(Err(failure), false).stdout["error"]["hint"].clone()
+        fetch(Err(failure), false).json()["error"]["hint"].clone()
     });
 
     assert_eq!(
@@ -214,7 +214,7 @@ fn an_absent_value_is_left_out_at_every_depth_while_empty_collections_and_false_
     });
 
     assert_eq!(
-        rendered.stdout,
+        rendered.json().clone(),
         json!({
             "ok": true,
             "providers": [{"provider": "exa", "configured": false}],
@@ -225,13 +225,25 @@ fn an_absent_value_is_left_out_at_every_depth_while_empty_collections_and_false_
 }
 
 /// What parsing `arguments` printed, as the parse outcome's kind and its JSON or text.
+impl Rendered {
+    /// The JSON object this output prints; a text output fails the test.
+    fn json(&self) -> &Value {
+        match &self.stdout {
+            Stdout::Json(object) => object,
+            Stdout::Text(text) => panic!("the output is text, not JSON: {text}"),
+        }
+    }
+}
+
 fn parsed(arguments: &[&str]) -> (&'static str, Value) {
     match parse(std::iter::once("forager").chain(arguments.iter().copied())) {
         Parsed::Run(_) => ("run", Value::Null),
         Parsed::Text(text) => ("text", Value::String(text)),
         Parsed::Failure(report) => (
             "failure",
-            Rendered::failure(&report, serde_json::Map::new(), Vec::new()).stdout,
+            Rendered::failure(&report, serde_json::Map::new(), Vec::new())
+                .json()
+                .clone(),
         ),
     }
 }
@@ -370,8 +382,8 @@ fn a_degradation_notice_is_a_warning_and_no_warnings_field_appears_without_one()
 
     assert_eq!(
         (
-            warned.stdout["warnings"].clone(),
-            clean.stdout.get("warnings"),
+            warned.json()["warnings"].clone(),
+            clean.json().get("warnings"),
             warned.stderr,
         ),
         (
@@ -394,7 +406,7 @@ fn the_attempt_log_alone_goes_to_standard_error() {
     });
 
     assert_eq!(
-        (rendered.stderr.as_deref(), &rendered.stdout["warnings"]),
+        (rendered.stderr.as_deref(), &rendered.json()["warnings"]),
         (Some("forager attempts: {}"), &json!(["notice"]))
     );
 }
@@ -414,7 +426,7 @@ fn an_opt_in_refusal_names_its_route_steps_and_risk_and_exits_three() {
     };
 
     let rendered = Rendered::failure(&error.report(), serde_json::Map::new(), Vec::new());
-    let mut reported = rendered.stdout["error"].clone();
+    let mut reported = rendered.json()["error"].clone();
     let hint = reported
         .as_object_mut()
         .and_then(|error| error.remove("hint"));
@@ -453,7 +465,7 @@ fn a_doctor_report_that_failed_keeps_its_fields_beside_the_standard_error() {
     });
 
     assert_eq!(
-        (rendered.exit_code, rendered.stdout),
+        (rendered.exit_code, rendered.json().clone()),
         (
             4,
             json!({
@@ -513,7 +525,7 @@ fn a_search_keeps_its_journal_reference_and_names_the_journal_status_only_when_i
     );
 
     assert_eq!(
-        (written.stdout, failed.stdout),
+        (written.json().clone(), failed.json().clone()),
         (
             json!({
                 "ok": true,
@@ -575,13 +587,13 @@ fn a_failed_search_keeps_its_gaps_candidates_and_journal_reference_beside_the_er
     assert_eq!(
         (
             rendered.exit_code,
-            &rendered.stdout["error"]["code"],
-            &rendered.stdout["error"]["hint"],
-            &rendered.stdout["capability_gaps"][0]["capability"],
-            &rendered.stdout["extra_sources"][0]["url"],
-            rendered.stdout["extra_sources"][0].get("summary"),
-            &rendered.stdout["extra_sources_truncated"],
-            &rendered.stdout["journal_ref"],
+            &rendered.json()["error"]["code"],
+            &rendered.json()["error"]["hint"],
+            &rendered.json()["capability_gaps"][0]["capability"],
+            &rendered.json()["extra_sources"][0]["url"],
+            rendered.json()["extra_sources"][0].get("summary"),
+            &rendered.json()["extra_sources_truncated"],
+            &rendered.json()["journal_ref"],
         ),
         (
             4,
@@ -612,14 +624,14 @@ fn a_failed_search_cuts_its_candidates_to_the_payload_target() {
         Err(Box::new(failed_search(candidates))),
         &journal("written", Some("/journal/1.json"), None),
     );
-    let kept = rendered.stdout["extra_sources"]
+    let kept = rendered.json()["extra_sources"]
         .as_array()
         .map_or(0, Vec::len);
 
     assert_eq!(
         (
-            &rendered.stdout["extra_sources_truncated"],
-            rendered.stdout.to_string().len() <= FAILURE_PAYLOAD_TARGET_BYTES,
+            &rendered.json()["extra_sources_truncated"],
+            rendered.json().to_string().len() <= FAILURE_PAYLOAD_TARGET_BYTES,
             (1..20).contains(&kept),
         ),
         (&json!(true), true, true),
@@ -664,8 +676,8 @@ fn a_default_failure_stays_within_the_payload_target_with_every_provider_failing
     );
 
     assert!(
-        rendered.stdout.to_string().len() <= FAILURE_PAYLOAD_TARGET_BYTES,
+        rendered.json().to_string().len() <= FAILURE_PAYLOAD_TARGET_BYTES,
         "{}",
-        rendered.stdout.to_string().len()
+        rendered.json().to_string().len()
     );
 }
