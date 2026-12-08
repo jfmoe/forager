@@ -378,3 +378,63 @@ fn remove_keeps_a_target_link_that_pointed_at_nothing_before_it_ran() {
         (vec![(State::Missing, Some(Action::Absent))], true)
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn setup_writes_once_through_a_target_link_to_another_target_directory_that_is_gone() {
+    let home = tempfile::tempdir().expect("a home");
+    let shared = home.path().join("agents/skills/forager");
+    let linked = home.path().join("claude/skills/forager");
+    fs::create_dir_all(linked.parent().expect("a parent")).expect("create the skills directory");
+    std::os::unix::fs::symlink(&shared, &linked).expect("link to the shared directory");
+    let targets = [
+        target(Agent::ClaudeCode, &linked),
+        target(Agent::Agents, &shared),
+    ];
+
+    let report = setup(&targets, false);
+
+    assert_eq!(
+        (
+            states(&report),
+            fs::symlink_metadata(&linked)
+                .map(|metadata| metadata.file_type().is_symlink())
+                .ok(),
+            fs::read_to_string(shared.join(STUB_FILE)).ok(),
+        ),
+        (
+            vec![(State::Missing, Some(Action::Installed)); 2],
+            Some(true),
+            Some(STUB.to_owned()),
+        )
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn setup_replaces_a_target_link_to_nothing_outside_the_skill_directories_with_the_stub() {
+    let home = tempfile::tempdir().expect("a home");
+    let gone = home.path().join("checkout/forager");
+    let linked = home.path().join("claude/skills/forager");
+    fs::create_dir_all(linked.parent().expect("a parent")).expect("create the skills directory");
+    std::os::unix::fs::symlink(&gone, &linked).expect("link to nothing");
+
+    let report = setup(&[target(Agent::ClaudeCode, &linked)], false);
+
+    assert_eq!(
+        (
+            states(&report),
+            fs::symlink_metadata(&linked)
+                .map(|metadata| metadata.file_type().is_dir())
+                .ok(),
+            fs::read_to_string(linked.join(STUB_FILE)).ok(),
+            gone.exists(),
+        ),
+        (
+            vec![(State::Missing, Some(Action::Installed))],
+            Some(true),
+            Some(STUB.to_owned()),
+            false,
+        )
+    );
+}
