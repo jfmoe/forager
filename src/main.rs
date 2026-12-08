@@ -126,7 +126,11 @@ fn reached_command(arguments: &[OsString]) -> String {
 fn finish(command: CommandKind, invocation: Invocation, exit_code: u8) -> ExitCode {
     match command {
         CommandKind::Retrieval(command) => app::record_invocation(command, invocation, exit_code),
-        CommandKind::Config | CommandKind::Doctor | CommandKind::Setup | CommandKind::Browser => {}
+        CommandKind::Config
+        | CommandKind::Doctor
+        | CommandKind::Setup
+        | CommandKind::Browser
+        | CommandKind::Skill => {}
     }
     ExitCode::from(exit_code)
 }
@@ -255,6 +259,7 @@ fn warnings(diagnostic: Option<&str>) -> Vec<String> {
 #[expect(clippy::too_many_lines)]
 fn render(output: CommandOutput) -> Rendered {
     match output {
+        CommandOutput::Text(text) => Rendered::text(text),
         CommandOutput::Report {
             fields,
             warnings,

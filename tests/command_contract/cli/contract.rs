@@ -30,6 +30,7 @@ fn command_tree_aliases_and_exact_subcommands_match_the_contract() {
             ("config", vec![]),
             ("setup", vec![]),
             ("doctor", vec![]),
+            ("skill", vec![]),
         ]
     );
     let config = command

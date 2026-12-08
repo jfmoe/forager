@@ -321,6 +321,32 @@ fn an_argument_failure_says_what_is_wrong_and_names_the_help_of_the_command_it_r
 }
 
 #[test]
+fn an_unknown_topic_is_the_argument_failure_that_lists_every_topic() {
+    let (kind, payload) = parsed(&["skill", "show", "platforms/hn", "invented"]);
+    let message = payload["error"]["message"].as_str().unwrap_or_default();
+
+    assert_eq!(
+        (
+            kind,
+            payload["error"]["code"].clone(),
+            message.contains("`invented`"),
+            [
+                "direct-retrieval",
+                "ordinary-search",
+                "diagnostics",
+                "feedback",
+                "platforms/arxiv",
+                "platforms/xiaohongshu",
+                "platforms/reddit",
+            ]
+            .map(|topic| message.contains(topic)),
+        ),
+        ("failure", json!("argument"), true, [true; 7]),
+        "{payload}"
+    );
+}
+
+#[test]
 fn a_missing_subcommand_is_the_argument_failure_whose_hint_names_help() {
     let failures = [&[][..], &["platform"], &["platform", "youtube"]].map(|arguments| {
         let (kind, payload) = parsed(arguments);

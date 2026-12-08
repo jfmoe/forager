@@ -36,6 +36,8 @@ pub const RETIRED: &[&str] = &[
     "capability-vocabulary.json",
     "references/cli.md",
     "references/platforms.md",
+    "skills/forager/references",
+    "references/platforms/",
     "--format",
     "--output",
     "--receipt",

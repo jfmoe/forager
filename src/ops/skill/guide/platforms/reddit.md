@@ -1,8 +1,7 @@
 # Reddit
 
 Reddit holds community discussion: user experience, recommendations and troubleshooting, ranked by
-votes. Read [`shared.md`](shared.md) for what every platform shares, and Failures below after a
-non-zero exit.
+votes. Read Failures below after a non-zero exit.
 
 - **Opt-in**: Reddit's only route, `reddit_browser`, is off until the user enables it, as the
   entry's opt-in rule says. It reads Reddit in forager's headless browser, logged into the user's

@@ -27,7 +27,8 @@ Each fact has one owner. When something changes, update the owner and nothing el
 | Kind of fact | Owner |
 | --- | --- |
 | How it works: constants, limits, algorithms, message text, what a module does | The code |
-| What an end user's agent needs to finish a task with forager: when to use each command and platform, the result fields it acts on, how to recover | The product skill, `skills/forager/` |
+| Whether forager fits a task: the name and the trigger description, which names every built-in platform | The skill stub, `skills/forager/SKILL.md` |
+| What an end user's agent needs to finish a task with forager: when to use each command and platform, the result fields it acts on, how to recover | The product skill's guide, `src/ops/skill/guide/`, which `forager skill show` prints |
 | Option syntax, values and defaults | The command definition, which `--help` prints |
 | Observable detail only a maintainer uses, such as how Live Checks select, rerun and report | The procedure in `docs/agents/` that uses it |
 | Why it is this way, and which paths were tried and rejected | An ADR in `docs/adr/` |
@@ -38,7 +39,7 @@ Each fact has one owner. When something changes, update the owner and nothing el
 | A constraint with none of these homes | A test named after the rule, or a type that makes the violation unwritable |
 | Research, live-test records, design drafts, captured source material | `.local/`, untracked |
 
-- **The product skill** ships alone to end users' agents, so it is self-contained and links only to its own files. Repository rules hold each file to a size budget and to links from the entry, and the platform checklist requires a file for every built-in platform; no test reads its wording. Change it by `docs/agents/product-skill.md`, which says where a fact goes and when a change needs a fresh-agent trial.
+- **The product skill** reaches end users' agents in two parts: the skill stub they install, which only triggers forager and tells the agent to run `forager skill show`, and the guide embedded in the binary, so the guide always describes the binary that prints it. The guide holds the judgement across commands; `--help` holds syntax, and a failure's `hint` the next step for that failure alone; none repeats another. Repository rules hold each guide file to a size budget, an in-crate test requires every topic a guide command names to exist and every topic to be reachable from the entry, and the platform checklist requires a topic for every built-in platform and its name in the stub's description; no test reads the wording. Change it by `docs/agents/product-skill.md`, which says where a fact goes and when a change needs a fresh-agent trial.
 - **`docs/architecture.md`** stops at module groups and names no file, constant or type. A change that adds or removes a module group, or changes a group's job or the dependency direction, updates it in the same commit; review is the only check.
 - **`GLOSSARY.md`** holds meanings and boundaries, not module names or values. "Spec" means only the per-change spec in a GitHub issue. An issue is never the source of a current fact: when it ships, each fact it settled lands with its owner above.
 - **ADRs** contain only decisions in force:

@@ -16,7 +16,7 @@
 - `snippet`: an excerpt the search showed, never the abstract or the body.
 - `abstract`: the abstract or description the publisher wrote.
 - `full_text`: the body, as a `doc`.
-- `thread`: a post with its discussion; the platform's file says whether it is a `doc` or inline.
+- `thread`: a post with its discussion; the platform's topic says whether it is a `doc` or inline.
 
 A body read from elsewhere than the item's `url` adds `content_url` and `content_provider`.
 
@@ -24,7 +24,7 @@ A body read from elsewhere than the item's `url` adds `content_url` and `content
 
 `next_cursor` continues a search: pass it alone with `--cursor`, without the query, options or
 `--limit`; it restores the whole request. Without it no page follows, up to a cap the platform
-file names. A search that cannot continue gives `has_more` instead; its file says what to do.
+file names. A search that cannot continue gives `has_more` instead; its topic says what to do.
 
 ## Recover
 

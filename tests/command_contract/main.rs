@@ -12,5 +12,6 @@ mod config;
 mod doctor;
 mod environment;
 mod platforms;
+mod skill;
 mod telemetry;
 mod web;

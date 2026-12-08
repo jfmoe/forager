@@ -8,7 +8,7 @@ When design goals conflict, they rank in this order: distribution and startup ex
 
 ## Shape
 
-The project is one crate with a binary and a library. The library exposes exactly three facade modules, `app`, `config` and `types`; every other module is private to the crate. The binary parses arguments, renders output and maps errors to exit codes. Every command, on every path, prints one JSON object on stdout, with one shape for success and one for failure; only help and version print text. stderr carries only the attempt log and what a command shows a person while it runs: prompts, progress and notices. Output formatting stays on the binary side, and only the CLI layer, the binary and `cli/`, writes to stdout and stderr; a repository rule enforces it.
+The project is one crate with a binary and a library. The library exposes exactly three facade modules, `app`, `config` and `types`; every other module is private to the crate. The binary parses arguments, renders output and maps errors to exit codes. Every command, on every path, prints one JSON object on stdout, with one shape for success and one for failure; only help, version and `skill show`, which prints the guide, print text. stderr carries only the attempt log and what a command shows a person while it runs: prompts, progress and notices. Output formatting stays on the binary side, and only the CLI layer, the binary and `cli/`, writes to stdout and stderr; a repository rule enforces it.
 
 Every command ends on the binary side once its exit code is settled, and only there does a retrieval command write its Invocation Telemetry record; an operator command writes none.
 
@@ -20,7 +20,7 @@ Every command ends on the binary side once its exit code is settled, and only th
 - **`delivery/`**: the delivery of bodies: it turns the body a route or Web Fetch hands over into the document a caller reads. Pages pass through as they were extracted; discussions and transcripts arrive as structured content and are rendered here.
 - **`evidence/`**: what an invocation leaves behind: the Search Result Journal, the stderr attempt log and Invocation Telemetry, each a view of the one attempt chain that orchestration returns.
 - **`infra/`**: shared foundations: configuration, the shared types, redaction, secure file writing and cross-process state files.
-- **`ops/`**: operator commands outside a search: doctor, the Live Check runner behind `doctor --live` with the run records it keeps in the state directory, the health summary that doctor reads from Invocation Telemetry, those run records and the record of the GitHub scheduled workflows, and browser install and login.
+- **`ops/`**: operator commands outside a search: doctor, the Live Check runner behind `doctor --live` with the run records it keeps in the state directory, the health summary that doctor reads from Invocation Telemetry, those run records and the record of the GitHub scheduled workflows, browser install and login, and the product skill: the guide embedded at build time with its topics, the skill stub, and installing, checking and removing the stub in the agents' skill directories. `cli/` parses the skill commands' arguments and prints their output.
 
 ## Dependency direction
 

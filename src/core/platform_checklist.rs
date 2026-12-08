@@ -3,7 +3,7 @@
 //! The compiler names every dispatch site a new route must handle, but not whether facts declared
 //! in separate places agree: the platform catalog, the provider registration, the route
 //! declaration and the route built from it, and the configuration schema, nor whether a platform
-//! and its routes have the samples, tests, Live Checks and product skill file they need. Each
+//! and its routes have the samples, tests, Live Checks and product skill topic they need. Each
 //! [`Rule`] states one such fact and what to add when it breaks.
 
 use crate::catalog::{
@@ -30,7 +30,7 @@ enum Rule {
     SampleRefs,
     AccessWindowTest,
     ContractLayout,
-    SkillFile,
+    SkillTopic,
 }
 
 impl Rule {
@@ -77,9 +77,9 @@ impl Rule {
                 "the command contract tests of a platform with more than one route are grouped by route: every test is in a module `platforms::<platform>::<route>` of the command contract tests, named by one of its routes' provider IDs",
                 "move the platform's command modules into a module per route, named by the route's provider ID",
             ),
-            Self::SkillFile => (
-                "the product skill has a file for every built-in platform, so an agent learns of the platform in the release that adds it",
-                "write `skills/forager/references/platforms/<platform>.md` and the platform's row in the entry's table, as `docs/agents/product-skill.md` says",
+            Self::SkillTopic => (
+                "the product skill has a topic for every built-in platform and the skill stub's description names it, so an agent is triggered for the platform and learns of it in the release that adds it",
+                "write the topic `src/ops/skill/guide/platforms/<platform>.md`, the platform's row in the entry's table and its name in the description of `skills/forager/SKILL.md`, as `docs/agents/product-skill.md` says",
             ),
         }
     }
@@ -150,8 +150,10 @@ struct Registry<'a> {
     /// The command contract modules that hold the platform's tests, as paths such as
     /// `platforms::youtube::youtube_web`.
     contract_modules: &'a dyn Fn(Platform) -> Vec<String>,
-    /// Whether the product skill has the platform's file.
-    has_skill_file: &'a dyn Fn(Platform) -> bool,
+    /// Whether the product skill has the platform's topic.
+    has_skill_topic: &'a dyn Fn(Platform) -> bool,
+    /// The skill stub's description.
+    stub_description: &'a str,
 }
 
 fn violation(platform: Platform, rule: Rule, detail: &str) -> Violation {
@@ -230,11 +232,19 @@ fn violations(platform: Platform, registry: &Registry<'_>) -> Vec<Violation> {
         catalog.routes(PlatformOperation::Fetch),
         &mut found,
     );
-    if !(registry.has_skill_file)(platform) {
+    if !(registry.has_skill_topic)(platform) {
         found.push(violation(
             platform,
-            Rule::SkillFile,
-            "the product skill has no file for it",
+            Rule::SkillTopic,
+            "the product skill has no topic for it",
+        ));
+    }
+    let name = skill_name(platform);
+    if !names_word(registry.stub_description, name) {
+        found.push(violation(
+            platform,
+            Rule::SkillTopic,
+            &format!("the skill stub's description does not name `{name}`"),
         ));
     }
     found
@@ -520,11 +530,48 @@ fn contract_modules(platform: Platform) -> Vec<String> {
     modules
 }
 
-fn has_skill_file(platform: Platform) -> bool {
+fn has_skill_topic(platform: Platform) -> bool {
     std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("skills/forager/references/platforms")
+        .join("src/ops/skill/guide/platforms")
         .join(format!("{}.md", platform.as_str()))
         .is_file()
+}
+
+/// The name the skill stub's description gives the platform by, which an agent matches a task to.
+fn skill_name(platform: Platform) -> &'static str {
+    match platform {
+        Platform::Arxiv => "arXiv",
+        Platform::Ssrn => "SSRN",
+        Platform::Scholar => "Google Scholar",
+        Platform::Xiaohongshu => "Xiaohongshu",
+        Platform::X => "X",
+        Platform::Hn => "Hacker News",
+        Platform::Youtube => "YouTube",
+        Platform::Polymarket => "Polymarket",
+        Platform::Reddit => "Reddit",
+    }
+}
+
+/// Whether `text` holds `name` as a whole word, so `X` is not found inside another word.
+fn names_word(text: &str, name: &str) -> bool {
+    text.match_indices(name).any(|(start, _)| {
+        let before = text[..start].chars().next_back();
+        let after = text[start + name.len()..].chars().next();
+        [before, after]
+            .iter()
+            .all(|side| side.is_none_or(|character| !character.is_alphanumeric()))
+    })
+}
+
+/// The `description` line of the skill stub's front matter.
+fn stub_description() -> &'static str {
+    include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/skills/forager/SKILL.md"
+    ))
+    .lines()
+    .find_map(|line| line.strip_prefix("description:"))
+    .unwrap_or_default()
 }
 
 fn baseline() -> Registry<'static> {
@@ -545,7 +592,8 @@ fn baseline() -> Registry<'static> {
         sample_refs: &sample_refs,
         has_window_test: &has_window_test,
         contract_modules: &contract_modules,
-        has_skill_file: &has_skill_file,
+        has_skill_topic: &has_skill_topic,
+        stub_description: stub_description(),
     }
 }
 
@@ -854,21 +902,45 @@ fn a_multi_route_platform_with_tests_outside_its_route_modules_breaks_the_layout
 }
 
 #[test]
-fn a_platform_without_a_skill_file_breaks_the_skill_file_rule() {
+fn a_platform_without_a_topic_or_a_name_in_the_stub_breaks_the_skill_topic_rule() {
+    let description = stub_description().replace("Hacker News", "HN");
     let registry = Registry {
-        has_skill_file: &|platform| platform != Platform::Polymarket,
+        has_skill_topic: &|platform| platform != Platform::Polymarket,
+        stub_description: &description,
         ..baseline()
     };
 
-    let rules = |platform| {
+    let details = |platform| {
         violations(platform, &registry)
             .into_iter()
-            .map(|violation| violation.rule)
+            .map(|violation| (violation.rule, violation.detail))
             .collect::<Vec<_>>()
     };
 
     assert_eq!(
-        (rules(Platform::Polymarket), rules(Platform::Hn)),
-        (vec![Rule::SkillFile], Vec::new())
+        (
+            details(Platform::Polymarket),
+            details(Platform::Hn),
+            details(Platform::X)
+        ),
+        (
+            vec![(
+                Rule::SkillTopic,
+                "the product skill has no topic for it".to_owned()
+            )],
+            vec![(
+                Rule::SkillTopic,
+                "the skill stub's description does not name `Hacker News`".to_owned()
+            )],
+            Vec::new()
+        )
+    );
+}
+
+#[test]
+fn a_name_counts_only_as_a_whole_word() {
+    assert_eq!(
+        ["X", "Xiaohongshu", "Reddit"].map(|name| names_word("(Xiaohongshu, Reddit)", name)),
+        [false, true, true]
     );
 }

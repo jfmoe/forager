@@ -1,7 +1,6 @@
 # YouTube
 
-YouTube holds talks, lectures, tutorials and reviews. Read [`shared.md`](shared.md) for what every
-platform shares, and Failures below after a non-zero exit. Three evidence layers never stand in for
+YouTube holds talks, lectures, tutorials and reviews. Read Failures below after a non-zero exit. Three evidence layers never stand in for
 each other:
 
 - **What the publisher wrote** (title, description, chapters): `forager platform youtube fetch

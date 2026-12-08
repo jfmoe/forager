@@ -83,6 +83,8 @@ mod samples;
 mod search_fanout;
 #[path = "infra/secure_fs.rs"]
 mod secure_fs;
+#[path = "ops/skill/mod.rs"]
+mod skill;
 #[cfg(test)]
 #[path = "capabilities/ssrn_crossref_samples.rs"]
 mod ssrn_crossref_samples;

@@ -2,8 +2,7 @@
 
 Google Scholar finds papers across publishers, counts citations, and lists the papers that cite a
 given paper, which arXiv and SSRN cannot. It holds no paper body. It runs on the user's own SerpApi
-key. Read [`shared.md`](shared.md) for what every platform shares, and Failures below after a
-non-zero exit.
+key. Read Failures below after a non-zero exit.
 
 - **Cost**: every search page, fetch and cited-by page spends one search of the key's monthly
   quota (250 on SerpApi's free plan), including an empty page and a ref that does not exist. The

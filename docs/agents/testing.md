@@ -91,7 +91,7 @@ The sample store is `tests/samples/<provider>/`. Every upstream body a test repl
 Only the real binary can prove these facts, and each is proven through the binary once for the whole binary, not once per command, because the mechanism that each item names is shared by every command. What one command does within such a mechanism, such as how it renders its failure or which exit code its error maps to, is a binary unit test of that command. Before moving or retiring a command contract test, make sure every item it proves keeps another test.
 
 - Each exit code: 0, 2, 3, 4 and 5.
-- One JSON object on stdout, and nothing else there, for a success, an argument failure (an unknown option and a missing subcommand), a configuration failure and an upstream failure; help and version as text.
+- One JSON object on stdout, and nothing else there, for a success, an argument failure (an unknown option and a missing subcommand), a configuration failure and an upstream failure; help, version and `skill show` as text.
 - Environment variable overrides of configuration.
 - The preflight output of a configuration error.
 - The Search Result Journal being written when it is on and not written when it is off.
