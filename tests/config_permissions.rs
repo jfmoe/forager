@@ -118,6 +118,8 @@ mod windows {
         assert!(acl_is_owner_only(&directory) && acl_is_owner_only(&record));
     }
 
+    // The skill directories hang off the profile directory only on Windows, and this is the one
+    // test binary the Windows job runs.
     #[test]
     fn skill_setup_status_and_remove_reach_the_skill_directories_under_the_windows_profile() {
         let profile = tempfile::tempdir().expect("create a profile directory");

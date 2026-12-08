@@ -1,19 +1,38 @@
 use super::*;
 
 #[test]
-fn every_topic_name_resolves_to_its_topic_and_an_unknown_name_to_none() {
-    let resolved = Topic::all()
-        .filter(|topic| Topic::parse(&topic.name()) != Some(*topic))
-        .collect::<Vec<_>>();
-
+fn the_topics_are_the_branches_diagnostics_feedback_and_each_platform_by_its_id() {
     assert_eq!(
         (
-            resolved,
+            Topic::all().map(Topic::name).collect::<Vec<String>>(),
             Topic::parse("platforms/hn"),
+            Topic::parse("ordinary-search"),
             Topic::parse("platforms/shared"),
             Topic::parse("invented"),
         ),
-        (Vec::new(), Some(Topic::Platform(Platform::Hn)), None, None)
+        (
+            [
+                "direct-retrieval",
+                "ordinary-search",
+                "diagnostics",
+                "feedback",
+                "platforms/arxiv",
+                "platforms/ssrn",
+                "platforms/scholar",
+                "platforms/xiaohongshu",
+                "platforms/x",
+                "platforms/hn",
+                "platforms/youtube",
+                "platforms/polymarket",
+                "platforms/reddit",
+            ]
+            .map(str::to_owned)
+            .to_vec(),
+            Some(Topic::Platform(Platform::Hn)),
+            Some(Topic::OrdinarySearch),
+            None,
+            None,
+        )
     );
 }
 

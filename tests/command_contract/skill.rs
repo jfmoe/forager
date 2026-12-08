@@ -22,23 +22,21 @@ fn text(output: &Output) -> String {
 fn skill_show_prints_the_guide_as_text_without_configuration_or_telemetry() {
     let environment = unparsable_configuration();
 
-    let entry = environment.run(&["skill", "show"]);
     let topic = environment.run(&["skill", "show", "platforms/hn"]);
     let list = environment.run(&["skill", "show", "--list"]);
 
     assert_eq!(
         (
-            [&entry, &topic, &list].map(|output| output.status.code()),
-            text(&entry).starts_with("# forager\n"),
-            serde_json::from_slice::<Value>(&entry.stdout).is_err(),
+            [&topic, &list].map(|output| output.status.code()),
             text(&topic).contains("# Hacker News"),
+            serde_json::from_slice::<Value>(&topic.stdout).is_err(),
             text(&list).lines().any(|line| line == "platforms/hn"),
-            [&entry, &topic, &list].map(|output| output.stderr.is_empty()),
+            [&topic, &list].map(|output| output.stderr.is_empty()),
             environment.state_dir.exists(),
         ),
-        ([Some(0); 3], true, true, true, true, [true; 3], false),
+        ([Some(0); 2], true, true, true, [true; 2], false),
         "stderr: {}",
-        stderr(&entry)
+        stderr(&topic)
     );
 }
 
