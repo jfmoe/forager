@@ -224,7 +224,6 @@ fn an_absent_value_is_left_out_at_every_depth_while_empty_collections_and_false_
     );
 }
 
-/// What parsing `arguments` printed, as the parse outcome's kind and its JSON or text.
 impl Rendered {
     /// The JSON object this output prints; a text output fails the test.
     fn json(&self) -> &Value {
@@ -235,6 +234,7 @@ impl Rendered {
     }
 }
 
+/// What parsing `arguments` printed, as the parse outcome's kind and its JSON or text.
 fn parsed(arguments: &[&str]) -> (&'static str, Value) {
     match parse(std::iter::once("forager").chain(arguments.iter().copied())) {
         Parsed::Run(_) => ("run", Value::Null),
