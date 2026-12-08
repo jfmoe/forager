@@ -119,6 +119,9 @@ pub(crate) struct InstallReport {
     /// The version of the stub this binary carries.
     pub(crate) stub_version: u32,
     pub(crate) targets: Vec<TargetReport>,
+    /// One notice per target the command left alone, saying what to do about it.
+    #[serde(skip)]
+    pub(crate) warnings: Vec<String>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -144,24 +147,19 @@ impl InstallReport {
             .count()
     }
 
-    /// One notice per target a command left alone, saying what to do about it.
-    pub(crate) fn warnings(&self) -> Vec<String> {
+    /// The targets the command left alone.
+    fn left(&self) -> impl Iterator<Item = &TargetReport> {
         self.targets
             .iter()
             .filter(|target| target.action == Some(Action::Left))
-            .map(|target| match target.state {
-                State::Newer => format!(
-                    "{} holds a later stub than this forager carries; upgrade forager",
-                    target.path.display()
-                ),
-                _ => format!(
-                    "{} holds a skill forager did not install; run `forager skill setup --force` \
-                     to replace it",
-                    target.path.display()
-                ),
-            })
-            .collect()
     }
+}
+
+/// A directory the targets resolve to, and whether it is one of the targets' own directories
+/// rather than one only a link leads to.
+struct Directory<'a> {
+    path: &'a Path,
+    managed: bool,
 }
 
 /// Reports what each target holds.
@@ -170,84 +168,141 @@ pub(crate) fn status(targets: &[Target]) -> InstallReport {
 }
 
 /// Writes the stub to each target that is missing or outdated, and, with `force`, to each that
-/// holds a skill forager did not write or a newer stub.
+/// holds a skill forager did not write or a newer stub. A directory that only a link leads to is
+/// never cleared, because forager cannot tell what else it belongs to.
 pub(crate) fn setup(targets: &[Target], force: bool) -> InstallReport {
-    each_directory(targets, |directory, state| {
-        let outcome = match state {
-            State::Current => return Some((Action::Unchanged, None)),
-            State::Missing => write_stub(directory).map(|()| Action::Installed),
-            State::Outdated => write_stub(directory).map(|()| Action::Updated),
-            State::Newer | State::Foreign | State::Unreadable if force => clear(directory)
-                .and_then(|()| write_stub(directory))
-                .map(|()| Action::Replaced),
+    let mut report = each_directory(targets, |directory, state| {
+        let path = directory.path;
+        Some(match state {
+            State::Current => Ok(Action::Unchanged),
+            State::Missing => write_stub(path).map(|()| Action::Installed),
+            State::Outdated => write_stub(path).map(|()| Action::Updated),
+            State::Newer | State::Foreign | State::Unreadable if force && directory.managed => {
+                clear(path)
+                    .and_then(|()| write_stub(path))
+                    .map(|()| Action::Replaced)
+            }
             State::Newer | State::Foreign | State::Unreadable => Ok(Action::Left),
-        };
-        Some(settled(outcome))
-    })
+        })
+    });
+    report.warnings = report
+        .left()
+        .map(|target| {
+            let path = target.path.display();
+            match target.state {
+                _ if force => format!(
+                    "{path} is a link to a directory outside the skill directories, which forager \
+                     does not replace; remove the link and run `forager skill setup` again"
+                ),
+                State::Newer => {
+                    format!("{path} holds a later stub than this forager carries; upgrade forager")
+                }
+                State::Unreadable => format!(
+                    "{path} holds a skill file forager cannot read; run `forager skill setup \
+                     --force` to replace it"
+                ),
+                _ => format!(
+                    "{path} holds a skill forager did not install; run `forager skill setup \
+                     --force` to replace it"
+                ),
+            }
+        })
+        .collect();
+    report
 }
 
-/// Deletes each stub forager wrote, then each target link the deletion left pointing at nothing.
+/// Deletes each stub forager wrote, then each target link that the deletion left pointing at
+/// nothing.
 pub(crate) fn remove(targets: &[Target]) -> InstallReport {
-    let report = each_directory(targets, |directory, state| {
-        let outcome = match state {
+    let mut report = each_directory(targets, |directory, state| {
+        Some(match state {
             State::Missing => Ok(Action::Absent),
             State::Foreign | State::Unreadable => Ok(Action::Left),
             State::Current | State::Outdated | State::Newer => {
-                delete_stub(directory).map(|()| Action::Removed)
+                delete_stub(directory.path).map(|()| Action::Removed)
             }
-        };
-        Some(settled(outcome))
+        })
     });
-    for target in targets {
-        if is_dangling_link(&target.path) {
+    for (target, reported) in targets.iter().zip(&report.targets) {
+        if reported.action == Some(Action::Removed) && is_dangling_link(&target.path) {
             // A link that fails to go stays harmless: it points at nothing.
             let _ = remove_link(&target.path);
         }
     }
+    report.warnings = report
+        .left()
+        .map(|target| {
+            format!(
+                "{} holds a skill forager did not install or cannot read, so it was left in place",
+                target.path.display()
+            )
+        })
+        .collect();
     report
 }
 
-fn settled(outcome: io::Result<Action>) -> (Action, Option<String>) {
-    match outcome {
-        Ok(action) => (action, None),
-        Err(error) => (Action::Failed, Some(error.to_string())),
-    }
-}
-
 /// Runs `act` once per directory the targets resolve to, in target order, and reports its
-/// outcome for every target that resolves there.
+/// outcome for every target that resolves there. Every target is resolved before any acts, so
+/// one target's change cannot move where another resolves to.
 fn each_directory(
     targets: &[Target],
-    mut act: impl FnMut(&Path, State) -> Option<(Action, Option<String>)>,
+    mut act: impl FnMut(&Directory, State) -> Option<io::Result<Action>>,
 ) -> InstallReport {
-    let mut resolved = Vec::new();
+    let resolved = targets
+        .iter()
+        .map(|target| resolve(&target.path))
+        .collect::<Vec<_>>();
+    let own = targets
+        .iter()
+        .map(|target| own_directory(&target.path))
+        .collect::<Vec<_>>();
     let mut reports: Vec<TargetReport> = Vec::new();
-    for target in targets {
-        let directory = resolve(&target.path);
-        let report = if let Some(earlier) = resolved.iter().position(|seen| *seen == directory) {
-            TargetReport {
-                agent: target.agent,
-                path: target.path.clone(),
-                ..reports[earlier].clone()
-            }
-        } else {
-            let (state, version) = inspect(&directory);
-            let (action, error) = act(&directory, state).unzip();
-            TargetReport {
-                agent: target.agent,
-                path: target.path.clone(),
-                state,
-                version,
-                action,
-                error: error.flatten(),
-            }
-        };
-        resolved.push(directory);
+    for (index, (target, directory)) in targets.iter().zip(&resolved).enumerate() {
+        let report =
+            if let Some(earlier) = resolved[..index].iter().position(|seen| seen == directory) {
+                TargetReport {
+                    agent: target.agent,
+                    path: target.path.clone(),
+                    ..reports[earlier].clone()
+                }
+            } else {
+                let (state, version) = inspect(directory);
+                let outcome = act(
+                    &Directory {
+                        path: directory,
+                        managed: own.contains(directory),
+                    },
+                    state,
+                );
+                let (action, error) = match outcome {
+                    None => (None, None),
+                    Some(Ok(action)) => (Some(action), None),
+                    Some(Err(error)) => (Some(Action::Failed), Some(error.to_string())),
+                };
+                TargetReport {
+                    agent: target.agent,
+                    path: target.path.clone(),
+                    state,
+                    version,
+                    action,
+                    error,
+                }
+            };
         reports.push(report);
     }
     InstallReport {
         stub_version: carried_version(),
         targets: reports,
+        warnings: Vec::new(),
+    }
+}
+
+/// Where `path` is once the links leading to its parent are followed, without following `path`
+/// itself when it is a link.
+fn own_directory(path: &Path) -> PathBuf {
+    match (path.parent(), path.file_name()) {
+        (Some(parent), Some(name)) => resolve(parent).join(name),
+        _ => path.to_owned(),
     }
 }
 

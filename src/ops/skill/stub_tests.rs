@@ -141,7 +141,7 @@ fn setup_updates_an_outdated_stub_and_leaves_a_newer_stub_and_a_foreign_skill_wi
     assert_eq!(
         (
             states(&report),
-            report.warnings().len(),
+            report.warnings.len(),
             ["outdated", "newer", "foreign"]
                 .map(|name| fs::read_to_string(path(name).join(STUB_FILE)).ok()),
             path("foreign").join("reference.md").exists(),
@@ -243,9 +243,11 @@ fn two_targets_that_resolve_to_one_directory_are_written_once_and_removed_with_t
     fs::create_dir_all(&shared).expect("create the shared directory");
     fs::create_dir_all(linked.parent().expect("a parent")).expect("create the linking directory");
     std::os::unix::fs::symlink(&shared, &linked).expect("link the Claude Code skill");
+    // The link comes second, so the first target's change would move where it resolves to if
+    // targets were resolved one at a time.
     let targets = [
-        target(Agent::ClaudeCode, &linked),
         target(Agent::Agents, &shared),
+        target(Agent::ClaudeCode, &linked),
     ];
     holding(&shared, "# the full skill\n");
 
@@ -325,5 +327,65 @@ fn an_unset_or_relative_home_is_an_error_naming_its_variable() {
                 "cannot find the agent skill directories: set {HOME_VARIABLE} to an absolute path"
             )),
         )
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn setup_with_force_leaves_a_skill_whose_link_leads_outside_the_skill_directories() {
+    let home = tempfile::tempdir().expect("a home");
+    let checkout = home.path().join("checkout/forager");
+    let linked = home.path().join("claude/skills/forager");
+    holding(&checkout, "# the full skill\n");
+    fs::create_dir_all(linked.parent().expect("a parent")).expect("create the skills directory");
+    std::os::unix::fs::symlink(&checkout, &linked).expect("link the skill to the checkout");
+
+    let report = setup(&[target(Agent::ClaudeCode, &linked)], true);
+
+    assert_eq!(
+        (
+            states(&report),
+            report.warnings.len(),
+            fs::read_to_string(checkout.join(STUB_FILE)).ok(),
+        ),
+        (
+            vec![(State::Foreign, Some(Action::Left))],
+            1,
+            Some("# the full skill\n".to_owned()),
+        )
+    );
+}
+
+#[test]
+fn remove_reports_a_skill_it_left_without_sending_the_user_to_install() {
+    let home = tempfile::tempdir().expect("a home");
+    let skill = home.path().join("forager");
+    holding(&skill, "# the full skill\n");
+
+    let report = remove(&[target(Agent::Agents, &skill)]);
+
+    assert_eq!(
+        report
+            .warnings
+            .iter()
+            .map(|warning| warning.contains("setup"))
+            .collect::<Vec<_>>(),
+        [false]
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn remove_keeps_a_target_link_that_pointed_at_nothing_before_it_ran() {
+    let home = tempfile::tempdir().expect("a home");
+    let linked = home.path().join("claude/skills/forager");
+    fs::create_dir_all(linked.parent().expect("a parent")).expect("create the skills directory");
+    std::os::unix::fs::symlink(home.path().join("gone"), &linked).expect("link to nothing");
+
+    let report = remove(&[target(Agent::ClaudeCode, &linked)]);
+
+    assert_eq!(
+        (states(&report), fs::symlink_metadata(&linked).is_ok()),
+        (vec![(State::Missing, Some(Action::Absent))], true)
     );
 }
