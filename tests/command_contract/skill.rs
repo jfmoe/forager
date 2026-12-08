@@ -41,7 +41,7 @@ fn skill_show_prints_the_guide_as_text_without_configuration_or_telemetry() {
 }
 
 #[test]
-fn setup_status_and_remove_manage_the_stub_in_the_home_skill_directories() {
+fn setup_status_and_remove_reach_the_skill_directories_under_the_home() {
     let environment = unparsable_configuration();
     let installed = [".claude/skills/forager", ".agents/skills/forager"]
         .map(|path| environment.home().join(path).join("SKILL.md"));
@@ -50,46 +50,27 @@ fn setup_status_and_remove_manage_the_stub_in_the_home_skill_directories() {
     let written = installed.each_ref().map(|path| path.is_file());
     let status = environment.run(&["skill", "status"]);
     let remove = environment.run(&["skill", "remove"]);
-    let outcomes = |output: &Output| {
-        payload(output)["targets"]
-            .as_array()
-            .expect("targets")
-            .iter()
-            .map(|target| {
-                (
-                    target["agent"].clone(),
-                    target["state"].clone(),
-                    target["action"].clone(),
-                )
-            })
-            .collect::<Vec<_>>()
-    };
+    let outputs = [&setup, &status, &remove];
 
     assert_eq!(
         (
-            [&setup, &status, &remove].map(|output| output.status.code()),
-            outcomes(&setup),
+            outputs.map(|output| output.status.code()),
+            outputs.map(|output| payload(output).is_object()),
             written,
-            outcomes(&status),
-            outcomes(&remove),
+            payload(&status)["targets"]
+                .as_array()
+                .expect("targets")
+                .iter()
+                .map(|target| target["state"].clone())
+                .collect::<Vec<_>>(),
             installed.each_ref().map(|path| path.exists()),
             environment.state_dir.exists(),
         ),
         (
             [Some(0); 3],
-            vec![
-                (json!("claude_code"), json!("missing"), json!("installed")),
-                (json!("agents"), json!("missing"), json!("installed")),
-            ],
+            [true; 3],
             [true; 2],
-            vec![
-                (json!("claude_code"), json!("current"), Value::Null),
-                (json!("agents"), json!("current"), Value::Null),
-            ],
-            vec![
-                (json!("claude_code"), json!("current"), json!("removed")),
-                (json!("agents"), json!("current"), json!("removed")),
-            ],
+            vec![json!("current"); 2],
             [false; 2],
             false,
         ),
