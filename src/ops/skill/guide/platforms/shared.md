@@ -24,7 +24,7 @@ A body read from elsewhere than the item's `url` adds `content_url` and `content
 
 `next_cursor` continues a search: pass it alone with `--cursor`, without the query, options or
 `--limit`; it restores the whole request. Without it no page follows, up to a cap the platform
-file names. A search that cannot continue gives `has_more` instead; its topic says what to do.
+topic names. A search that cannot continue gives `has_more` instead; its topic says what to do.
 
 ## Recover
 
