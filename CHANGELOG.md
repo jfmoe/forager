@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.24.2](https://github.com/jfmoe/forager/compare/v0.24.1...v0.24.2) - 2026-12-08
+
+### Fixed
+
+- *(schedules)* run the weekly job after the workflows really start
+
+### Other
+
+- *(deps)* bump the cargo group with 2 updates
+
 ## [0.24.1](https://github.com/jfmoe/forager/compare/v0.24.0...v0.24.1) - 2026-11-30
 
 ### Fixed
