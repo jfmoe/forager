@@ -1,7 +1,7 @@
 # YouTube
 
-YouTube holds talks, lectures, tutorials and reviews. Read Failures below after a non-zero exit. Three evidence layers never stand in for
-each other:
+YouTube holds talks, lectures, tutorials and reviews. Read Failures below after a non-zero exit.
+Three evidence layers never stand in for each other:
 
 - **What the publisher wrote** (title, description, chapters): `forager platform youtube fetch
   'REF_OR_URL' --depth abstract`. Never report it as what the video says or shows.

@@ -33,7 +33,7 @@ and the Platform Operation Price History.
   condition ID and events by event ID.
 - **On by default.** The route calls only public read APIs that Polymarket documents as needing no
   key, reads no site pages, and paces far below the official limits. The terms' two restrictions
-  are written into the product skill's platform reference for users to judge by their own status.
+  are written into the product skill's platform topic for users to judge by their own status.
 - **Price series and settlement stay apart.** Price History holds only market prices; a settled
   market's payout is given separately. Polymarket does not say whether a history point is a trade
   or a midpoint, so it is not called a probability history.

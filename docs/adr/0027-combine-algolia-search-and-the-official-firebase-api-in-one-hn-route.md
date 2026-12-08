@@ -62,4 +62,4 @@ Measured on 2026-10-17:
   shared access policy keeps a margin below Algolia's limit across processes.
 - Callers need a complete mirror of HN pages. Threads leave out deleted and dead comments and may
   miss the last few minutes of comments, and search and Stories counts may lag by minutes; the
-  product skill's platform reference tells callers this.
+  product skill's platform topic tells callers this.

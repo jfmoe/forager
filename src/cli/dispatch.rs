@@ -39,7 +39,7 @@ pub enum CommandOutput {
         /// Why the command failed, or `None` when it succeeded.
         failure: Option<ErrorReport>,
     },
-    /// The text of a command whose output is text, printed as it is.
+    /// A command's text output, printed with its trailing whitespace replaced by one newline.
     Text(String),
     /// A Default Search Invocation that failed after journal configuration was available.
     SearchPreflight {
