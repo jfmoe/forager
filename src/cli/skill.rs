@@ -35,9 +35,13 @@ fn parse_topic(value: &str) -> Result<Topic, String> {
     Topic::parse(value).ok_or_else(|| {
         format!(
             "unknown topic `{value}`; expected one of: {}",
-            Topic::all().map(Topic::name).collect::<Vec<_>>().join(", ")
+            topic_names().join(", ")
         )
     })
+}
+
+fn topic_names() -> Vec<String> {
+    Topic::all().map(Topic::name).collect()
 }
 
 pub(super) fn run(command: SkillCommand) -> Result<CommandOutput, AppError> {
@@ -46,9 +50,7 @@ pub(super) fn run(command: SkillCommand) -> Result<CommandOutput, AppError> {
             .map_err(|error| AppError::SkillDirectories(error.to_string()))
     };
     match command {
-        SkillCommand::Show { list: true, .. } => Ok(CommandOutput::Text(
-            Topic::all().map(Topic::name).collect::<Vec<_>>().join("\n"),
-        )),
+        SkillCommand::Show { list: true, .. } => Ok(CommandOutput::Text(topic_names().join("\n"))),
         SkillCommand::Show { topics, .. } => Ok(CommandOutput::Text(skill::show(&topics))),
         SkillCommand::Setup { force } => finish(&skill::setup(&targets()?, force)),
         SkillCommand::Status => finish(&skill::status(&targets()?)),
@@ -63,7 +65,7 @@ fn finish(report: &InstallReport) -> Result<CommandOutput, AppError> {
     Ok(CommandOutput::Report {
         fields: serde_json::to_value(report)
             .map_err(|error| AppError::Runtime(error.to_string()))?,
-        warnings: report.warnings(),
+        warnings: report.warnings.clone(),
         failure: (report.failures() > 0).then(|| {
             ErrorReport::new(
                 ErrorKind::Config,
@@ -92,6 +94,7 @@ mod tests {
                 action: Some(Action::Failed),
                 error: Some("permission denied".to_owned()),
             }],
+            warnings: Vec::new(),
         };
 
         let Ok(CommandOutput::Report { failure, .. }) = finish(&report) else {
