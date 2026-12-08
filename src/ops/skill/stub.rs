@@ -119,7 +119,7 @@ pub(crate) struct InstallReport {
     /// The version of the stub this binary carries.
     pub(crate) stub_version: u32,
     pub(crate) targets: Vec<TargetReport>,
-    /// One notice per target the command left alone, saying what to do about it.
+    /// One notice per directory the command left alone, saying what to do about it.
     #[serde(skip)]
     pub(crate) warnings: Vec<String>,
 }
@@ -236,10 +236,11 @@ pub(crate) fn remove(targets: &[Target]) -> InstallReport {
 }
 
 /// Runs `act` once per directory the targets resolve to, in target order, and reports its
-/// outcome for every target that resolves there. Every target is resolved before any acts, so
-/// one target's change cannot move where another resolves to. A target link that points at
-/// nothing resolves to where it leads when that is another target's own directory, so writing
-/// there once serves both; any other such link stands for a directory of its own.
+/// outcome for every target that resolves there, with one notice for a directory it leaves.
+/// Every target is resolved before any acts, so one target's change cannot move where another
+/// resolves to. A target link that points at nothing resolves to where it leads when that is
+/// another target's own directory, so writing there once serves both; any other such link stands
+/// for a directory of its own.
 fn each_directory(
     targets: &[Target],
     mut act: impl FnMut(&Directory, State) -> Decision,
@@ -256,19 +257,16 @@ fn each_directory(
                 .unwrap_or_else(|| resolve(&target.path))
         })
         .collect::<Vec<_>>();
-    let mut reports: Vec<(TargetReport, Option<String>)> = Vec::new();
+    let mut reports: Vec<TargetReport> = Vec::new();
+    let mut warnings = Vec::new();
     for (index, (target, directory)) in targets.iter().zip(&resolved).enumerate() {
-        let (report, notice) =
+        let report =
             if let Some(earlier) = resolved[..index].iter().position(|seen| seen == directory) {
-                let (report, notice) = reports[earlier].clone();
-                (
-                    TargetReport {
-                        agent: target.agent,
-                        path: target.path.clone(),
-                        ..report
-                    },
-                    notice,
-                )
+                TargetReport {
+                    agent: target.agent,
+                    path: target.path.clone(),
+                    ..reports[earlier].clone()
+                }
             } else {
                 let (state, version) = inspect(directory);
                 let decision = act(
@@ -279,33 +277,30 @@ fn each_directory(
                     },
                     state,
                 );
-                let (action, error, notice) = match decision {
-                    Decision::Report => (None, None, None),
-                    Decision::Change(Ok(action)) => (Some(action), None, None),
-                    Decision::Change(Err(error)) => {
-                        (Some(Action::Failed), Some(error.to_string()), None)
+                let (action, error) = match decision {
+                    Decision::Report => (None, None),
+                    Decision::Change(Ok(action)) => (Some(action), None),
+                    Decision::Change(Err(error)) => (Some(Action::Failed), Some(error.to_string())),
+                    Decision::Leave(notice) => {
+                        warnings.push(notice);
+                        (Some(Action::Left), None)
                     }
-                    Decision::Leave(notice) => (Some(Action::Left), None, Some(notice)),
                 };
-                (
-                    TargetReport {
-                        agent: target.agent,
-                        path: target.path.clone(),
-                        state,
-                        version,
-                        action,
-                        error,
-                    },
-                    notice,
-                )
+                TargetReport {
+                    agent: target.agent,
+                    path: target.path.clone(),
+                    state,
+                    version,
+                    action,
+                    error,
+                }
             };
-        reports.push((report, notice));
+        reports.push(report);
     }
-    let (reports, notices): (Vec<_>, Vec<_>) = reports.into_iter().unzip();
     InstallReport {
         stub_version: carried_version(),
         targets: reports,
-        warnings: notices.into_iter().flatten().collect(),
+        warnings,
     }
 }
 
