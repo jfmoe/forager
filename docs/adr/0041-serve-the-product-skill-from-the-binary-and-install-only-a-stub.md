@@ -28,7 +28,7 @@ other agent.
   because the top-level help points at the guide.
 - The load of each task stays within its target. Counted from the stub's body, the entry and the
   topics printed, a known-URL fetch loads 7,476 characters and an ordinary search 8,520, against
-  9,000; the heaviest single-platform task, Xiaohongshu, loads 11,773 against 12,000, and 12,000
+  9,000; the heaviest single-platform task, Xiaohongshu, loads 11,774 against 12,000, and 12,000
   with the skill installed whole. The entry carries no front matter, no fallback for a missing
   command and no pointer to the shared platform text: the stub and the bundling of the shared
   text carry them.
