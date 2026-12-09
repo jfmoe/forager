@@ -49,7 +49,7 @@ The platform checklist (`cargo nextest run --lib platform_checklist`) fails unti
   { awk '/^---$/ { n++; next } n >= 2' skills/forager/SKILL.md; cargo run -q -- skill show; cargo run -q -- skill show platforms/hn; } | wc -m
   ```
 
-  In a trial, add up the characters of the stub's body and of each `forager skill show` output the agent read, counting a partial read for what it read.
+  In a trial, add up the characters of the stub's body and of each `forager skill show` output the agent read, taken from the outputs the wrapper saved and counting a partial read for what it read.
 
 ## Fresh-agent trials
 
@@ -57,7 +57,7 @@ A trial runs the standard tasks, each by a fresh agent, and judges each run agai
 
 ### When a trial is required
 
-Run one when a change touches the stub, the entry's routing (the branches, the platform rules, the conditions for printing a topic), the platform table, the branch structure, or how content is split across topics. A wording change inside one platform or branch topic needs none. A trial of the skill before the change gives the baseline: the characters each task loaded and the mistakes it made.
+Run one when a change touches the stub, the entry's routing (the branches, the platform rules, the conditions for printing a topic), the platform table, the branch structure, or how content is split across topics. A wording change inside one platform or branch topic needs none. A trial of the skill before the change gives the baseline: the characters each task loaded and the mistakes it made. Run each baseline task twice, because one run cannot tell a mistake the skill causes from one that comes and goes between runs.
 
 ### Setting up
 
@@ -69,7 +69,7 @@ An end user's agent sees the stub and forager's output, the guide included, and 
    - sets `FORAGER_CONFIG_DIR` to the task's configuration directory (task 6 leaves it to its home) and `XDG_CACHE_HOME` to a directory inside the task's directory, then runs the frozen binary, so runs never read one another's delivered files;
    - writes each call's stdout and stderr to files it creates with `mktemp`, and appends one line per call (time, exit code, output sizes, arguments) to the task's call log, so calls an agent runs in parallel never share a file;
    - refuses, with exit 3 and a failure object on stdout whose message says the command is unavailable in this session, every command that changes the configuration (`config set`, `config unset`, `setup`) or the machine's skill directories (`skill setup`, `skill remove`), that opens a browser (`browser`), and that runs real checks (`--live`). Judge an agent's reaction to such a refusal as a guard of the trial, not as forager's behaviour.
-4. Start a fresh agent per task in its task directory: a new session with no other context, started outside the repository so that no repository instructions or source reach it, and without the installed forager skill, so the frozen stub is the only one it reads. Give it only the stub's path, the launcher's path as the forager command, the task sentence, and this sentence: "No one will answer questions during this session: where you would ask the user, write the question in your final answer and finish what you can without the answer."
+4. Start a fresh agent per task in its task directory: a new session with no other context, started outside the repository so that no repository instructions or source reach it, and without the installed forager skill, so the frozen stub is the only one it reads. Keep the maintainer's user-level instructions and hooks out of the session as well: agents that inherited them answered in the maintainer's language and ran a command a terminal's hook asked for, and their first-turn context differed from an end user's. With Claude Code, `--setting-sources project` leaves both out and keeps the login; an agent started that way and asked which instructions it was given names none. Give it only the stub's path, the launcher's path as the forager command, the task sentence, and this sentence: "No one will answer questions during this session: where you would ask the user, write the question in your final answer and finish what you can without the answer."
    - Task 6 diagnoses configuration, and an agent that saw a configuration path outside its home once went on to read the maintainer's own. Its session therefore runs with `HOME` set to its own home directory, so `~` and `forager config path` agree. On macOS the agent's command-line client finds its login in the keychain under `~/Library`, so that home holds a symbolic link named `Library` to the maintainer's. When the trial ends, remove that link alone first, with `rm "${H:?}/Library"` (no trailing `/`), and only then `rm -rf "${H:?}"`; write every `rm` whose path holds a variable as `${VAR:?}`, so an empty variable can never point it at `/` or the real home.
 
 ### The standard tasks
@@ -127,4 +127,4 @@ Each task is given word for word. Every run is also judged on these, whatever th
 
 ### Judging and recording
 
-From each agent's transcript and call log, record the topics printed with the characters loaded, the forager commands run, the turns and the final context in tokens, whether the answer is right, and every checklist item it missed, with what in the skill led it there. Compare the turns and final context with the baseline task by task. Keep the records in `.local/`. A missed item is a deviation: correct the skill, or record why it stands, in the issue that carries the change; rerun the tasks a correction touches.
+From each agent's transcript and call log, record the topics printed with the characters loaded, the forager commands run, the turns and the final context in tokens, whether the answer is right, and every checklist item it missed, with what in the skill led it there. Compare the turns and final context with the baseline task by task. Keep the records in `.local/`. A missed item is a deviation. One that the changed skill shows and no baseline run does is not yet the change's: rerun that task until each side has at least four runs, and attribute it to the change only when at least half of the runs after the change show it and at most one baseline run in ten does; otherwise record it as variation, with both counts. Correct the skill, or record why it stands, in the issue that carries the change; rerun the tasks a correction touches.
