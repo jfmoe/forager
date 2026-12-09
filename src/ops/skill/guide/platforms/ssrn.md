@@ -15,14 +15,20 @@ text. It needs no key. Read Failures below after a non-zero exit.
   registered the DOI, `--updated-*` when the record changed. None of them is SSRN's own posting
   or revision date.
 - **One paper**: `forager platform ssrn fetch 'REF_OR_URL'` returns its metadata with the abstract
-  when Crossref has one. `--depth abstract` insists on the abstract. For the full text, give the
-  user the abstract page `url`.
+  when Crossref has one. `--depth abstract` insists on the abstract.
+- **Full text**: SSRN hands its PDF only to a person in a browser, so skip every ssrn.com link and
+  look for another copy, each request spending one search of the user's SerpApi quota: run
+  `forager platform scholar search` with the exact title in quotes; when the matching result's
+  `version_count` is above 1, run `forager platform scholar fetch` on its ref and read a
+  `versions[].link` outside ssrn.com: an arxiv.org link with `forager platform arxiv fetch`, any
+  other with `forager fetch`. A copy can be an earlier draft: name the copy you read. Without a
+  copy, or when Scholar fails, give the user the abstract page `url`.
 - **Evidence**: cite the ref (`ssrn:2042750`) and the abstract page `url`. SSRN refs carry no
   version. Use only URLs forager returns; a download link is never derived from the ID.
 - **Pace**: one request a second, shared by every forager process on the machine.
 
 The step is done when each paper the task needs is read with its abstract, or reported as having
-none.
+none, and each paper whose full text the task needs is read from a copy or handed to the user.
 
 ## Refs
 
