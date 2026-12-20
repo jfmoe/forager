@@ -1,5 +1,7 @@
-//! The product skill's size rule: how much each source file of the guide may hold. It counts
-//! characters, never reads wording.
+//! The product skill's size rules: how much each source file of the guide may hold in characters,
+//! and how many rendered UTF-8 bytes a single unit (including the shared platform text prepended
+//! to every platform topic, plus the trailing newline written to stdout) may produce. They never
+//! read wording.
 
 /// One source file of the guide, by its path from the guide's root with `/` between parts.
 pub(crate) struct File {
@@ -10,14 +12,26 @@ pub(crate) struct File {
 /// The most characters the whole guide may hold.
 const WHOLE_BUDGET: usize = 70_000;
 
-/// The most characters a file may hold: the entry and each platform's topic carry more than a
-/// branch, diagnostics or feedback topic or the text every platform shares.
+/// The most UTF-8 bytes one rendered guide unit (`entry.md`, a non-platform topic, or
+/// `platforms/shared.md` + `"\n\n"` + a platform topic, plus the trailing `\n`) may produce.
+const SINGLE_RENDERED_BYTE_BUDGET: usize = 6_500;
+
+const SHARED_PLATFORM_PATH: &str = "platforms/shared.md";
+
+fn is_platform_topic(path: &str) -> bool {
+    path.strip_prefix("platforms/")
+        .is_some_and(|name| name != "shared.md")
+}
+
+/// The most characters a file may hold: the entry holds the most, platform topics leave room for
+/// the shared platform text prepended at show time, and other topics sit in between.
 fn budget(path: &str) -> usize {
-    let platform_topic = path
-        .strip_prefix("platforms/")
-        .is_some_and(|name| name != "shared.md");
-    if path == "entry.md" || platform_topic {
+    if path == "entry.md" {
         6_000
+    } else if path == SHARED_PLATFORM_PATH {
+        2_400
+    } else if is_platform_topic(path) {
+        4_500
     } else {
         4_000
     }
@@ -42,6 +56,36 @@ pub(crate) fn budget_violations(files: &[File]) -> Vec<String> {
         found.push(format!(
             "the whole guide: {whole} characters, budget {WHOLE_BUDGET}"
         ));
+    }
+    found
+}
+
+/// Each rendered guide unit over [`SINGLE_RENDERED_BYTE_BUDGET`] UTF-8 bytes, matching how
+/// `forager skill show` trims each file, joins `platforms/shared.md` before a platform topic with
+/// `"\n\n"`, and writes a trailing `"\n"` to stdout.
+pub(crate) fn rendered_byte_violations(files: &[File]) -> Vec<String> {
+    let shared = files
+        .iter()
+        .find(|file| file.path == SHARED_PLATFORM_PATH)
+        .map(|file| file.text.trim_end());
+    let mut found = Vec::new();
+    for file in files {
+        if file.path == SHARED_PLATFORM_PATH {
+            continue;
+        }
+        let body = file.text.trim_end();
+        let body_bytes = if is_platform_topic(&file.path) {
+            shared.map_or(body.len(), |shared| shared.len() + 2 + body.len())
+        } else {
+            body.len()
+        };
+        let rendered_bytes = body_bytes + 1;
+        if rendered_bytes > SINGLE_RENDERED_BYTE_BUDGET {
+            found.push(format!(
+                "{}: {rendered_bytes} rendered bytes, budget {SINGLE_RENDERED_BYTE_BUDGET}",
+                file.path
+            ));
+        }
     }
     found
 }
