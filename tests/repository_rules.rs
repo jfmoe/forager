@@ -468,13 +468,16 @@ fn repository_exposes_only_the_named_installable_skill_and_it_holds_only_the_stu
 
 #[test]
 fn the_product_skill_stays_within_its_size_budgets() {
-    let found = skill::budget_violations(&guide_files());
+    let files = guide_files();
+    let mut found = skill::budget_violations(&files);
+    found.extend(skill::rendered_byte_violations(&files));
 
     assert!(
         found.is_empty(),
         "an agent reads the entry and one or two topics per task, often only their first lines, so \
-         each source file and the whole guide keep a budget; remove or split before you add, and \
-         change a budget only in a commit that says what the room is for: {found:#?}"
+         each source file, each rendered unit and the whole guide keep a budget; remove or split \
+         before you add, and change a budget only in a commit that says what the room is for: \
+         {found:#?}"
     );
 }
 
@@ -487,16 +490,17 @@ fn a_guide_file_or_the_whole_guide_over_its_budget_is_reported() {
     let within = [
         file("entry.md", 6_000),
         file("ordinary-search.md", 4_000),
-        file("platforms/invented.md", 6_000),
+        file("platforms/shared.md", 2_400),
+        file("platforms/invented.md", 4_500),
     ];
     let over = [
         file("entry.md", 6_001),
-        file("platforms/shared.md", 4_001),
-        file("platforms/invented.md", 6_001),
+        file("platforms/shared.md", 2_401),
+        file("platforms/invented.md", 4_501),
         file("invented.md", 4_001),
     ];
-    let whole = (0..12)
-        .map(|index| file(&format!("platforms/p{index}.md"), 6_000))
+    let whole = (0..16)
+        .map(|index| file(&format!("platforms/p{index}.md"), 4_500))
         .collect::<Vec<_>>();
 
     assert_eq!(
@@ -509,11 +513,46 @@ fn a_guide_file_or_the_whole_guide_over_its_budget_is_reported() {
             Vec::<String>::new(),
             vec![
                 "entry.md: 6001 characters, budget 6000".to_owned(),
-                "platforms/shared.md: 4001 characters, budget 4000".to_owned(),
-                "platforms/invented.md: 6001 characters, budget 6000".to_owned(),
+                "platforms/shared.md: 2401 characters, budget 2400".to_owned(),
+                "platforms/invented.md: 4501 characters, budget 4500".to_owned(),
                 "invented.md: 4001 characters, budget 4000".to_owned(),
             ],
             vec!["the whole guide: 72000 characters, budget 70000".to_owned()],
+        )
+    );
+}
+
+#[test]
+fn a_rendered_guide_unit_over_its_byte_budget_is_reported() {
+    let file = |path: &str, text: String| skill::File {
+        path: path.to_owned(),
+        text,
+    };
+    let within = [
+        file("entry.md", format!("{}\n", "a".repeat(6_499))),
+        file("ordinary-search.md", format!("{}\n", "a".repeat(4_000))),
+        file("platforms/shared.md", format!("{}\n", "a".repeat(2_000))),
+        file("platforms/invented.md", format!("{}\n", "a".repeat(4_497))),
+    ];
+    let over = [
+        file("entry.md", format!("{}\n", "a".repeat(6_500))),
+        file("ordinary-search.md", "é".repeat(3_250)),
+        file("platforms/shared.md", format!("{}\n", "a".repeat(2_000))),
+        file("platforms/invented.md", format!("{}\n", "a".repeat(4_498))),
+    ];
+
+    assert_eq!(
+        (
+            skill::rendered_byte_violations(&within),
+            skill::rendered_byte_violations(&over),
+        ),
+        (
+            Vec::<String>::new(),
+            vec![
+                "entry.md: 6501 rendered bytes, budget 6500".to_owned(),
+                "ordinary-search.md: 6501 rendered bytes, budget 6500".to_owned(),
+                "platforms/invented.md: 6501 rendered bytes, budget 6500".to_owned(),
+            ],
         )
     );
 }
