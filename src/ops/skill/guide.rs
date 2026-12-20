@@ -129,7 +129,7 @@ pub(crate) fn show(topics: &[Topic]) -> Result<String, ShowError> {
     if rendered_bytes <= MAX_SHOW_BYTES {
         return Ok(rendered);
     }
-    let batches = split_batches(&unique, MAX_SHOW_BYTES);
+    let batches = split_batches(&unique);
     Err(ShowError::TooLarge {
         topic_count: unique.len(),
         rendered_bytes,
@@ -165,12 +165,12 @@ fn stdout_bytes(text: &str) -> usize {
     text.len() + 1
 }
 
-fn split_batches(topics: &[Topic], limit_bytes: usize) -> Vec<Vec<Topic>> {
+fn split_batches(topics: &[Topic]) -> Vec<Vec<Topic>> {
     let mut batches = Vec::new();
     let mut current = Vec::new();
     for &topic in topics {
         current.push(topic);
-        if current.len() > 1 && stdout_bytes(&render(&current)) > limit_bytes {
+        if current.len() > 1 && stdout_bytes(&render(&current)) > MAX_SHOW_BYTES {
             let overflow = current.pop().expect("non-empty batch");
             batches.push(current);
             current = vec![overflow];
