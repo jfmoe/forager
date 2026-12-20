@@ -1,6 +1,6 @@
 //! The `forager skill` command group: printing the guide, and installing, checking and removing
-//! the skill stub. The guide and the stub are in `ops/skill`; `show` prints text, the others one
-//! JSON object.
+//! the skill stub. The guide and the stub are in `ops/skill`; `show` prints text on success and
+//! a JSON failure object when rejected, and the others print one JSON object.
 
 use clap::Subcommand;
 
@@ -11,6 +11,8 @@ use crate::types::{ErrorKind, ErrorReport};
 #[derive(Debug, Subcommand)]
 pub(super) enum SkillCommand {
     /// Print the guide to using forager as Markdown: its entry, or the topics named, in order.
+    ///
+    /// Output is capped per call; request large topic sets in smaller batches.
     Show {
         /// Topics to print, such as `direct-retrieval` or `platforms/hn`.
         #[arg(value_parser = parse_topic, conflicts_with = "list")]
@@ -51,7 +53,12 @@ pub(super) fn run(command: SkillCommand) -> Result<CommandOutput, AppError> {
     };
     match command {
         SkillCommand::Show { list: true, .. } => Ok(CommandOutput::Text(topic_names().join("\n"))),
-        SkillCommand::Show { topics, .. } => Ok(CommandOutput::Text(skill::show(&topics))),
+        SkillCommand::Show { topics, .. } => match skill::show(&topics) {
+            Ok(text) => Ok(CommandOutput::Text(text)),
+            Err(error) => Ok(CommandOutput::failed(
+                ErrorReport::new(ErrorKind::Argument, &error.to_string()).with_hint(error.hint()),
+            )),
+        },
         SkillCommand::Setup { force } => finish(&skill::setup(&targets()?, force)),
         SkillCommand::Status => finish(&skill::status(&targets()?)),
         SkillCommand::Remove => finish(&skill::remove(&targets()?)),
@@ -104,6 +111,41 @@ mod tests {
         assert_eq!(
             failure.map(|failure| failure.exit_code()),
             Some(ErrorKind::Config.exit_code())
+        );
+    }
+
+    #[test]
+    fn a_skill_show_over_the_output_cap_is_an_argument_failure_with_split_batches() {
+        let output = run(SkillCommand::Show {
+            topics: Topic::all().collect(),
+            list: false,
+        })
+        .expect("over-cap show returns a failure report");
+
+        let CommandOutput::Report {
+            failure: Some(failure),
+            ..
+        } = output
+        else {
+            panic!("expected a failure report, got {output:?}");
+        };
+        let report = serde_json::to_value(&failure).expect("serialize error report");
+        let hint = report["hint"].as_str().unwrap_or_default();
+
+        assert_eq!(
+            (
+                failure.exit_code(),
+                report["code"].as_str(),
+                hint.starts_with("run smaller batches: `forager skill show "),
+                hint.contains("` then `forager skill show "),
+            ),
+            (
+                ErrorKind::Argument.exit_code(),
+                Some("argument"),
+                true,
+                true
+            ),
+            "report: {report}"
         );
     }
 }
