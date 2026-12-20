@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.25.1](https://github.com/jfmoe/forager/compare/v0.25.0...v0.25.1) - 2026-12-20
+
+### Added
+
+- *(skill)* cap skill show output and deduplicate topics
+- *(skill)* send SSRN full-text needs to Scholar copies
+
+### Other
+
+- *(skill)* keep show output cap note free of runtime mechanics
+- *(skill)* read MAX_SHOW_BYTES directly in split_batches
+- *(skill)* document skill show output cap and failure shape
+- *(skill)* tighten guide budgets and cap single-unit bytes
+- *(skill)* isolate trial agents and set the attribution rule
+
 ## [0.25.0](https://github.com/jfmoe/forager/compare/v0.24.2...v0.25.0) - 2026-12-08
 
 ### Added
