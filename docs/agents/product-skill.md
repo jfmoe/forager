@@ -41,7 +41,8 @@ The platform checklist (`cargo nextest run --lib platform_checklist`) fails unti
 
 ## Budgets and load targets
 
-- **Budgets** cap each source file of the guide and the whole guide, in characters. The repository rule `the_product_skill_stays_within_its_size_budgets` holds them; their values are in its code. Raise one only in a commit whose message says what the extra room is for and why splitting or removing content did not serve.
+- **Budgets** cap each source file and the whole guide in characters, and cap each single rendered unit (`entry.md`, any non-platform topic, or a platform topic with the shared platform text prepended, plus the trailing newline) in UTF-8 bytes. The repository rule `the_product_skill_stays_within_its_size_budgets` holds them; their values are in its code. Raise one only in a commit whose message says what the extra room is for and why splitting or removing content did not serve.
+- **Show output cap**: one `forager skill show` call caps its rendered UTF-8 output (including the trailing newline), deduplicates repeated topics in first-appearance order, and rejects larger topic sets with an argument failure whose hint gives ordered smaller batches; the limit lives in `src/ops/skill/guide.rs`.
 - **Load targets** cap what one task loads: the stub's body, the entry, and every topic the task must print. They are targets, not rules; no test checks them, and a trial reports them. A known-URL fetch or an ordinary search loads at most 9,000 characters; a single-platform task, whose platform topic arrives with the shared platform text, at most 12,000.
 - **Measure** a task's load from its route by counting what the agent would load, run in the repository with the topics the route prints:
 
